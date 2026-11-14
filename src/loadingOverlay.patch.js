@@ -48,14 +48,156 @@ function resolveShittimHtml(foregroundColor, backgroundColor) {
 }
 
 /**
- * 探测底层 Antigravity 主界面 (#root) 是否已经真正完成了异步网络初始化与 React 树渲染，
- * 並且内部不再显示过渡态的 `.ripple-container` 加载动画。
+ * 创建 Windows 原生右上角窗口控制按钮（titleBarOverlay）隐形守卫。
  *
  * 原理说明：
- * Antigravity 的 index.html 下载完触发 `did-finish-load` 时，`<div id="root"></div>` 仍然是空的，
- * 随后 main.js 会执行 `await zAc()`（等待远程 Feature Flags、账号状态与 Language Server 配置），
- * 在网络不佳时这一步可能耗时数秒至数十秒。只有当 `#root` 挂载了实质 DOM 节点且完成了首帧绘制后，
- * 本函数才会 Resolve，从而彻底杜绝启动画面提前退出导致的黑屏/白屏空窗期。
+ * 在 Windows 下，BrowserWindow 的 titleBarOverlay 最小化/最大化/关闭按钮由系统级视图绘制在最顶层。
+ * 此外，Antigravity 主界面的 main.js 在后台加载中途会通过 IPC 调用 win.setTitleBarOverlay 刷新按钮颜色。
+ * 本守卫通过：
+ * 1. 临时接管 win.setTitleBarOverlay 实例方法，将主界面后台发来的颜色配置缓存到 savedHostOptions 中，阻止其破坏动画画面；
+ * 2. 将按钮区的底色 (color) 与图标线条色 (symbolColor) 同时设置为与当前动画最顶部像素一致的色值（#000000 <-> #bfe7fb 平滑插值），使右上角三个图标与矩形色块 100% 融于背景、肉眼完全隐形；
+ * 3. 在动画卸载瞬间，还原原生 win.setTitleBarOverlay 并立即应用缓存的主界面主题色。
+ *
+ * @param {import('electron').BrowserWindow} win 主窗口实例
+ * @param {string} initialFg 初始前景色
+ * @param {string} initialBg 初始背景色
+ */
+function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
+    if (process.platform !== "win32" || typeof win.setTitleBarOverlay !== "function") {
+        return {
+            transitionTo() {},
+            restore() {},
+        };
+    }
+
+    const originalSetTitleBarOverlay = win.setTitleBarOverlay.bind(win);
+    let savedHostOptions = {
+        color: initialBg,
+        symbolColor: initialFg,
+        height: 30,
+    };
+    let isCamouflaged = true;
+    let interpTimer = null;
+
+    // 拦截主界面在后台加载期间通过 window:set-title-bar-overlay IPC 发起的调用
+    win.setTitleBarOverlay = (options) => {
+        if (options && typeof options === "object") {
+            savedHostOptions = {
+                color: options.color || savedHostOptions.color,
+                symbolColor: options.symbolColor || savedHostOptions.symbolColor,
+                height: options.height || 30,
+            };
+        }
+        if (!isCamouflaged && !win.isDestroyed()) {
+            try {
+                originalSetTitleBarOverlay(savedHostOptions);
+            }
+            catch (_) {
+                // Ignore
+            }
+        }
+    };
+
+    const applyRawColor = (hexColor) => {
+        if (!isCamouflaged || win.isDestroyed()) {
+            return;
+        }
+        try {
+            originalSetTitleBarOverlay({
+                color: hexColor,
+                symbolColor: hexColor,
+                height: 30,
+            });
+        }
+        catch (_) {
+            // Ignore
+        }
+    };
+
+    const parseHex = (hex) => {
+        const clean = hex.replace("#", "");
+        return [
+            parseInt(clean.substring(0, 2), 16) || 0,
+            parseInt(clean.substring(2, 4), 16) || 0,
+            parseInt(clean.substring(4, 6), 16) || 0,
+        ];
+    };
+
+    const toHex = (r, g, b) => {
+        const pad = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+        return `#${pad(r)}${pad(g)}${pad(b)}`;
+    };
+
+    // 初始階段（0~520ms）动画背景为全黑 #000000，立即将右上角设为全黑同色隐形
+    applyRawColor("#000000");
+
+    return {
+        /**
+         * 随动画背景淡入/淡出平滑过渡右上角隐形色值（与 Easing.out(Easing.cubic) 同步）
+         */
+        transitionTo(fromHex, toHex, durationMs) {
+            if (!isCamouflaged || win.isDestroyed()) {
+                return;
+            }
+            if (interpTimer) {
+                clearInterval(interpTimer);
+                interpTimer = null;
+            }
+            if (durationMs <= 0) {
+                applyRawColor(toHex);
+                return;
+            }
+            const [r1, g1, b1] = parseHex(fromHex);
+            const [r2, g2, b2] = parseHex(toHex);
+            const start = Date.now();
+            interpTimer = setInterval(() => {
+                if (!isCamouflaged || win.isDestroyed()) {
+                    clearInterval(interpTimer);
+                    interpTimer = null;
+                    return;
+                }
+                const rawT = Math.min(1, (Date.now() - start) / durationMs);
+                const easedT = 1 - Math.pow(1 - rawT, 3);
+                const curHex = toHex(
+                    r1 + (r2 - r1) * easedT,
+                    g1 + (g2 - g1) * easedT,
+                    b1 + (b2 - b1) * easedT
+                );
+                applyRawColor(curHex);
+                if (rawT >= 1) {
+                    clearInterval(interpTimer);
+                    interpTimer = null;
+                }
+            }, 32);
+        },
+
+        /**
+         * 动画结束卸载时，恢复原生 setTitleBarOverlay 并还原主界面右上角按钮显示
+         */
+        restore() {
+            if (!isCamouflaged) {
+                return;
+            }
+            isCamouflaged = false;
+            if (interpTimer) {
+                clearInterval(interpTimer);
+                interpTimer = null;
+            }
+            try {
+                win.setTitleBarOverlay = originalSetTitleBarOverlay;
+                if (!win.isDestroyed()) {
+                    originalSetTitleBarOverlay(savedHostOptions);
+                }
+            }
+            catch (_) {
+                // Ignore
+            }
+        },
+    };
+}
+
+/**
+ * 探测底层 Antigravity 主界面 (#root) 是否已经真正完成了异步网络初始化与 React 树渲染。
  *
  * @param {import('electron').BrowserWindow} win 主窗口实例
  * @returns {Promise<void>}
@@ -75,7 +217,6 @@ function waitForMainAppRootRendered(win) {
           if (!root || root.childElementCount === 0) {
             return false;
           }
-          // 确保 #root 内部不仅挂载了节点，且已经拥有可见的布局尺寸
           const rect = root.firstElementChild ? root.firstElementChild.getBoundingClientRect() : null;
           if (!rect || (rect.width === 0 && rect.height === 0)) {
             return false;
@@ -111,9 +252,7 @@ function waitForMainAppRootRendered(win) {
         if (win.isDestroyed() || win.webContents.isDestroyed()) {
             return Promise.resolve();
         }
-        return win.webContents.executeJavaScript(probeScript).catch(() => {
-            // 若页面在探测期间发生重定向（例如 Auto-Restart 端口切换），等待下一次 did-finish-load
-        });
+        return win.webContents.executeJavaScript(probeScript).catch(() => {});
     };
 
     return new Promise((resolve) => {
@@ -135,16 +274,14 @@ function waitForMainAppRootRendered(win) {
 
 /**
  * 挂载什亭之匣 (Shittim Chest) 全屏启动动画遮罩层（WebContentsView）。
- * 采用「第二阶段夏莱徽标动态驻留 + 底层 #root 真实渲染探测 + 丝滑退场」机制：
- * 1. 动画正常播放完阶段 1（阿罗娜光环 0%->100% -> 粉红爱心 Complete!）并进入阶段 2（夏莱徽标 + 双环旋转 + 故障副标题）；
- * 2. 若此时网络较慢、底层 Antigravity 的 #root React 界面尚未挂载完成，则画面一直保持在阶段 2（双圆环持续旋转、背景粉蓝三角持续漂浮、副标题持续闪烁乱码），绝不提前黑屏或退出；
- * 3. 一旦探测到底层 #root 真正挂载渲染完毕（且阶段 2 已满 900ms 最低展示时间），立即通知动画执行 500ms blackout 与 320ms 淡出卸载。
  *
  * @param {import('electron').BrowserWindow} win 主窗口实例
  * @param {string} foregroundColor 前景色
  * @param {string} backgroundColor 背景色
  */
 function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
+    const titleBarCamouflage = createTitleBarOverlayCamouflage(win, foregroundColor, backgroundColor);
+
     const view = new electron_1.WebContentsView({
         webPreferences: {
             nodeIntegration: false,
@@ -184,7 +321,7 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     let overlayRemoved = false;
 
     /**
-     * 最终从主窗口卸载遮罩视图并清理监听器
+     * 最终从主窗口卸载遮罩视图、恢复右上角窗口控制按钮并清理监听器
      */
     const removeOverlayCleanly = () => {
         if (overlayRemoved) {
@@ -192,6 +329,7 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
         }
         overlayRemoved = true;
         clearTimeout(safetyTimer);
+        titleBarCamouflage.restore();
         try {
             if (!win.isDestroyed()) {
                 win.off("resize", updateBounds);
@@ -211,6 +349,7 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
             return;
         }
         fadeOutStarted = true;
+        titleBarCamouflage.restore();
         try {
             if (!view.webContents.isDestroyed()) {
                 void view.webContents
@@ -244,7 +383,6 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
                     .catch(() => {
                         triggerImmediateFadeOut();
                     });
-                // 兜底：500ms blackout + 340ms fadeout = 840ms，最多 1000ms 后确保移除
                 setTimeout(removeOverlayCleanly, 1000);
                 return;
             }
@@ -255,14 +393,20 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
         triggerImmediateFadeOut();
     };
 
-    // 监听渲染层通过 document.title 发来的状态信号
+    // 监听渲染层通过 document.title 发来的状态与背景色过渡信号
     view.webContents.on("page-title-updated", (_event, title) => {
-        if (title === "SHITTIM_FORCE_SKIP") {
-            // 用户按 Esc 主动跳过：立即淡出
+        if (title === "SHITTIM_BG_LIGHT") {
+            // 动画背景从 #000000 淡入到粉蓝顶部色 #bfe7fb（800ms）
+            titleBarCamouflage.transitionTo("#000000", "#bfe7fb", 800);
+        }
+        else if (title === "SHITTIM_BG_BLACK") {
+            // 动画末尾 blackout 从 #bfe7fb 过渡到 #000000（500ms）
+            titleBarCamouflage.transitionTo("#bfe7fb", "#000000", 500);
+        }
+        else if (title === "SHITTIM_FORCE_SKIP") {
             triggerImmediateFadeOut();
         }
         else if (title === "SHITTIM_STAGE2_READY") {
-            // 动画已到达第二阶段（夏莱徽标+双环旋转+乱码字幕）并展示了 900ms
             stage2Ready = true;
             checkReadyToProceedBlackout();
         }
@@ -277,7 +421,7 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
         checkReadyToProceedBlackout();
     });
 
-    // 极端断网安全兜底放宽至 60 秒（期间用户随时可按 Esc 手动跳过）
+    // 极端断网安全兜底（60 秒）
     const safetyTimer = setTimeout(() => {
         triggerImmediateFadeOut();
     }, 60000);

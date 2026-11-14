@@ -590,6 +590,7 @@
         if (cancelled) return;
 
         // 2. animate(bgOpacity, 1, 800); await animate(progress, 20, 400);
+        document.title = "SHITTIM_BG_LIGHT";
         animateValue(0, 1, 800, (v) => {
           bgLayer.style.opacity = String(v);
         });
@@ -653,6 +654,7 @@
         if (cancelled) return;
 
         // 9. await animate(blackout, 1, 500); onFinish();
+        document.title = "SHITTIM_BG_BLACK";
         await animateValue(0, 1, 500, (v) => {
           blackoutLayer.style.opacity = String(v);
         });
