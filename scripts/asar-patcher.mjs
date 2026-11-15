@@ -17,6 +17,8 @@ const DEFAULT_ASAR_PATH = path.join(
 
 const HTML_SOURCE_PATH = path.join(PROJECT_ROOT, "src", "shittim-chest.html");
 const PATCH_TEMPLATE_PATH = path.join(PROJECT_ROOT, "src", "loadingOverlay.patch.js");
+const BG_DAY_PATH = path.join(PROJECT_ROOT, "assets", "BG_AronaRoom.jpg");
+const BG_NIGHT_PATH = path.join(PROJECT_ROOT, "assets", "BG_AronaRoom_Night.jpg");
 
 const ASAR_BLOCK_SIZE = 4 * 1024 * 1024; // 4MB per block (Electron standard)
 
@@ -139,9 +141,22 @@ function buildPatchedLoadingOverlayBuffer() {
   const htmlBase64 = Buffer.from(htmlContent, "utf-8").toString("base64");
   const normalizedHtmlPath = HTML_SOURCE_PATH.replace(/\\/g, "\\\\");
 
+  const bgDayBase64 = fs.existsSync(BG_DAY_PATH)
+    ? fs.readFileSync(BG_DAY_PATH).toString("base64")
+    : "";
+  const bgNightBase64 = fs.existsSync(BG_NIGHT_PATH)
+    ? fs.readFileSync(BG_NIGHT_PATH).toString("base64")
+    : "";
+  const normalizedBgDayPath = BG_DAY_PATH.replace(/\\/g, "\\\\");
+  const normalizedBgNightPath = BG_NIGHT_PATH.replace(/\\/g, "\\\\");
+
   let patchJs = fs.readFileSync(PATCH_TEMPLATE_PATH, "utf-8");
-  patchJs = patchJs.replace("__SHITTIM_HOT_RELOAD_HTML_PATH__", normalizedHtmlPath);
-  patchJs = patchJs.replace("__SHITTIM_FALLBACK_HTML_BASE64__", htmlBase64);
+  patchJs = patchJs.replace("__SHITTIM_HOT_RELOAD_HTML_PATH__", () => normalizedHtmlPath);
+  patchJs = patchJs.replace("__SHITTIM_FALLBACK_HTML_BASE64__", () => htmlBase64);
+  patchJs = patchJs.replace("__SHITTIM_BG_DAY_PATH__", () => normalizedBgDayPath);
+  patchJs = patchJs.replace("__SHITTIM_BG_DAY_BASE64__", () => bgDayBase64);
+  patchJs = patchJs.replace("__SHITTIM_BG_NIGHT_PATH__", () => normalizedBgNightPath);
+  patchJs = patchJs.replace("__SHITTIM_BG_NIGHT_BASE64__", () => bgNightBase64);
 
   return Buffer.from(patchJs, "utf-8");
 }

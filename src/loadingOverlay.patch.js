@@ -4,19 +4,164 @@ exports.attachLoadingOverlay = attachLoadingOverlay;
 
 const electron_1 = require("electron");
 const fs = require("fs");
+const path = require("path");
+const os = require("os");
 
 /**
- * 本地热加载 HTML 绝对路径占位符：
- * 在执行 scripts/asar-patcher.mjs 时，会自动替换为工程目录下 src/shittim-chest.html 的真实路径。
- * 这样用户直接用编辑器修改 src/shittim-chest.html 后，无需重新打包 app.asar，重启 Antigravity 即可生效。
+ * 本地热加载路径与 Base64 内联保底占位符：
+ * 在执行 scripts/asar-patcher.mjs 时，会自动替换为工程真实路径与 Base64 数据。
  */
 const HOT_RELOAD_HTML_PATH = "__SHITTIM_HOT_RELOAD_HTML_PATH__";
+const FALLBACK_HTML_BASE64 = "__SHITTIM_FALLBACK_HTML_BASE64__";
+
+const BG_DAY_PATH = "__SHITTIM_BG_DAY_PATH__";
+const BG_DAY_BASE64 = "__SHITTIM_BG_DAY_BASE64__";
+const BG_NIGHT_PATH = "__SHITTIM_BG_NIGHT_PATH__";
+const BG_NIGHT_BASE64 = "__SHITTIM_BG_NIGHT_BASE64__";
+
+const DEFAULT_CONFIG = {
+    bootEnabled: true,
+    shortcut: "Ctrl+Shift+A",
+    shortcutVersion: 2,
+    backgroundMode: "auto", // "auto" | "day" | "night" | "off"
+    backgroundOpacity: 0.25,
+    uiPanelOpacity: 0.78,
+};
+
+/** 记录所有已挂载的窗口同步回调，修改设置后可实时广播至所有打开的窗口 */
+const activeWindowControllers = new Set();
+
+/** 缓存已解析的背景图 Data URL，避免重复读取大文件 */
+let cachedBgDataUrls = null;
 
 /**
- * 内联保底 HTML 内容（由补丁脚本在打包时将 src/shittim-chest.html Base64 编码注入此处）。
- * 当外部工程文件夹被移动或删除时，自动无缝回退至内联版本，绝不白屏。
+ * 获取持久化配置文件路径（%APPDATA%/Antigravity/shittim-config.json）
+ * @returns {string}
  */
-const FALLBACK_HTML_BASE64 = "__SHITTIM_FALLBACK_HTML_BASE64__";
+function getConfigFilePath() {
+    try {
+        if (electron_1.app && typeof electron_1.app.getPath === "function") {
+            return path.join(electron_1.app.getPath("userData"), "shittim-config.json");
+        }
+    }
+    catch (_) {
+        // Fallback below
+    }
+    return path.join(os.homedir(), ".shittim-config.json");
+}
+
+/**
+ * 规范化并校验配置对象
+ * @param {object} raw
+ */
+function normalizeConfig(raw) {
+    const incoming = raw && typeof raw === "object" ? raw : {};
+    const cfg = { ...DEFAULT_CONFIG, ...incoming };
+    cfg.bootEnabled = typeof cfg.bootEnabled === "boolean" ? cfg.bootEnabled : DEFAULT_CONFIG.bootEnabled;
+
+    // 从旧版 Ctrl+Alt+A 自动迁移至新版默认 Ctrl+Shift+A
+    if (!incoming.shortcutVersion && cfg.shortcut === "Ctrl+Alt+A") {
+        cfg.shortcut = DEFAULT_CONFIG.shortcut;
+    }
+    cfg.shortcutVersion = 2;
+    cfg.shortcut = typeof cfg.shortcut === "string" && cfg.shortcut.trim() ? cfg.shortcut.trim() : DEFAULT_CONFIG.shortcut;
+
+    if (!["auto", "day", "night", "off"].includes(cfg.backgroundMode)) {
+        cfg.backgroundMode = DEFAULT_CONFIG.backgroundMode;
+    }
+    const bgOpacityNum = Number(cfg.backgroundOpacity);
+    cfg.backgroundOpacity = Number.isFinite(bgOpacityNum)
+        ? Math.max(0.05, Math.min(1.0, Math.round(bgOpacityNum * 100) / 100))
+        : DEFAULT_CONFIG.backgroundOpacity;
+
+    const uiOpacityNum = Number(cfg.uiPanelOpacity);
+    cfg.uiPanelOpacity = Number.isFinite(uiOpacityNum)
+        ? Math.max(0.0, Math.min(1.0, Math.round(uiOpacityNum * 100) / 100))
+        : DEFAULT_CONFIG.uiPanelOpacity;
+
+    return cfg;
+}
+
+/**
+ * 读取本地持久化配置
+ */
+function loadConfig() {
+    try {
+        const filePath = getConfigFilePath();
+        if (fs.existsSync(filePath)) {
+            const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+            return normalizeConfig(parsed);
+        }
+    }
+    catch (_) {
+        // Ignore corrupt config and use defaults
+    }
+    return { ...DEFAULT_CONFIG };
+}
+
+/**
+ * 保存配置到本地文件并广播到所有已打开窗口
+ * @param {object} partial
+ */
+function updateAndBroadcastConfig(partial) {
+    const nextConfig = normalizeConfig({ ...loadConfig(), ...partial });
+    try {
+        const filePath = getConfigFilePath();
+        const dir = path.dirname(filePath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        fs.writeFileSync(filePath, JSON.stringify(nextConfig, null, 2), "utf-8");
+    }
+    catch (err) {
+        console.warn("[ShittimOverlay] Failed to save config:", err);
+    }
+
+    for (const ctrl of activeWindowControllers) {
+        try {
+            ctrl.applyConfig(nextConfig);
+        }
+        catch (_) {
+            // Ignore destroyed windows
+        }
+    }
+    return nextConfig;
+}
+
+/**
+ * 读取图片文件并转为 Data URL（优先本地热加载，失败则使用 Base64 内联保底）
+ * @param {string} localPath
+ * @param {string} fallbackBase64
+ * @param {string} mimeType
+ */
+function resolveImageDataUrl(localPath, fallbackBase64, mimeType = "image/jpeg") {
+    try {
+        if (localPath && !localPath.startsWith("__SHITTIM_") && fs.existsSync(localPath)) {
+            const b64 = fs.readFileSync(localPath).toString("base64");
+            return `data:${mimeType};base64,${b64}`;
+        }
+    }
+    catch (_) {
+        // Fallback to embedded base64
+    }
+    if (fallbackBase64 && !fallbackBase64.startsWith("__SHITTIM_")) {
+        return `data:${mimeType};base64,${fallbackBase64}`;
+    }
+    return "";
+}
+
+/**
+ * 获取白天与黑夜背景图 Data URL
+ */
+function getBackgroundDataUrls() {
+    if (!cachedBgDataUrls) {
+        cachedBgDataUrls = {
+            day: resolveImageDataUrl(BG_DAY_PATH, BG_DAY_BASE64, "image/jpeg"),
+            night: resolveImageDataUrl(BG_NIGHT_PATH, BG_NIGHT_BASE64, "image/jpeg"),
+        };
+    }
+    return cachedBgDataUrls;
+}
 
 /**
  * 读取什亭之匣启动动画 HTML 源码（优先热加载本地文件，失败则使用内联 Base64 保底）
@@ -43,20 +188,11 @@ function resolveShittimHtml(foregroundColor, backgroundColor) {
         }
     }
 
-    // 极端情况下的最小保底模板
     return `<!DOCTYPE html><html><body style="margin:0;background:${backgroundColor};color:${foregroundColor};display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">SHITTIM CHEST OS INITIALIZING...</body></html>`;
 }
 
 /**
- * 创建 Windows 原生右上角窗口控制按钮（titleBarOverlay）隐形守卫。
- *
- * 原理说明：
- * 在 Windows 下，BrowserWindow 的 titleBarOverlay 最小化/最大化/关闭按钮由系统级视图绘制在最顶层。
- * 此外，Antigravity 主界面的 main.js 在后台加载中途会通过 IPC 调用 win.setTitleBarOverlay 刷新按钮颜色。
- * 本守卫通过：
- * 1. 临时接管 win.setTitleBarOverlay 实例方法，将主界面后台发来的颜色配置缓存到 savedHostOptions 中，阻止其破坏动画画面；
- * 2. 将按钮区的底色 (color) 与图标线条色 (symbolColor) 同时设置为与当前动画最顶部像素一致的色值（#000000 <-> #bfe7fb 平滑插值），使右上角三个图标与矩形色块 100% 融于背景、肉眼完全隐形；
- * 3. 在动画卸载瞬间，还原原生 win.setTitleBarOverlay 并立即应用缓存的主界面主题色。
+ * 创建 Windows 原生右上角窗口控制按钮（titleBarOverlay）Alpha 透明与同色隐形守卫。
  *
  * @param {import('electron').BrowserWindow} win 主窗口实例
  * @param {string} initialFg 初始前景色
@@ -79,7 +215,6 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
     let isCamouflaged = true;
     let interpTimer = null;
 
-    // 拦截主界面在后台加载期间通过 window:set-title-bar-overlay IPC 发起的调用
     win.setTitleBarOverlay = (options) => {
         if (options && typeof options === "object") {
             savedHostOptions = {
@@ -98,24 +233,33 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
         }
     };
 
-    const applyRawColor = (hexColor) => {
+    const applyTransparentOverlay = (symbolHex) => {
         if (!isCamouflaged || win.isDestroyed()) {
             return;
         }
         try {
             originalSetTitleBarOverlay({
-                color: hexColor,
-                symbolColor: hexColor,
+                color: "#00000000",
+                symbolColor: symbolHex,
                 height: 30,
             });
         }
         catch (_) {
-            // Ignore
+            try {
+                originalSetTitleBarOverlay({
+                    color: symbolHex,
+                    symbolColor: symbolHex,
+                    height: 30,
+                });
+            }
+            catch (__) {
+                // Ignore
+            }
         }
     };
 
-    const parseHex = (hex) => {
-        const clean = hex.replace("#", "");
+    const parseHexRgb = (hexStr) => {
+        const clean = String(hexStr || "#000000").replace("#", "");
         return [
             parseInt(clean.substring(0, 2), 16) || 0,
             parseInt(clean.substring(2, 4), 16) || 0,
@@ -123,19 +267,15 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
         ];
     };
 
-    const toHex = (r, g, b) => {
+    const rgbToHex = (r, g, b) => {
         const pad = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
         return `#${pad(r)}${pad(g)}${pad(b)}`;
     };
 
-    // 初始階段（0~520ms）动画背景为全黑 #000000，立即将右上角设为全黑同色隐形
-    applyRawColor("#000000");
+    applyTransparentOverlay("#000000");
 
     return {
-        /**
-         * 随动画背景淡入/淡出平滑过渡右上角隐形色值（与 Easing.out(Easing.cubic) 同步）
-         */
-        transitionTo(fromHex, toHex, durationMs) {
+        transitionTo(startHex, targetHex, durationMs) {
             if (!isCamouflaged || win.isDestroyed()) {
                 return;
             }
@@ -144,26 +284,26 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
                 interpTimer = null;
             }
             if (durationMs <= 0) {
-                applyRawColor(toHex);
+                applyTransparentOverlay(targetHex);
                 return;
             }
-            const [r1, g1, b1] = parseHex(fromHex);
-            const [r2, g2, b2] = parseHex(toHex);
-            const start = Date.now();
+            const [r1, g1, b1] = parseHexRgb(startHex);
+            const [r2, g2, b2] = parseHexRgb(targetHex);
+            const startTime = Date.now();
             interpTimer = setInterval(() => {
                 if (!isCamouflaged || win.isDestroyed()) {
                     clearInterval(interpTimer);
                     interpTimer = null;
                     return;
                 }
-                const rawT = Math.min(1, (Date.now() - start) / durationMs);
+                const rawT = Math.min(1, (Date.now() - startTime) / durationMs);
                 const easedT = 1 - Math.pow(1 - rawT, 3);
-                const curHex = toHex(
+                const curHex = rgbToHex(
                     r1 + (r2 - r1) * easedT,
                     g1 + (g2 - g1) * easedT,
                     b1 + (b2 - b1) * easedT
                 );
-                applyRawColor(curHex);
+                applyTransparentOverlay(curHex);
                 if (rawT >= 1) {
                     clearInterval(interpTimer);
                     interpTimer = null;
@@ -171,9 +311,6 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
             }, 32);
         },
 
-        /**
-         * 动画结束卸载时，恢复原生 setTitleBarOverlay 并还原主界面右上角按钮显示
-         */
         restore() {
             if (!isCamouflaged) {
                 return;
@@ -273,13 +410,17 @@ function waitForMainAppRootRendered(win) {
 }
 
 /**
- * 挂载什亭之匣 (Shittim Chest) 全屏启动动画遮罩层（WebContentsView）。
+ * 播放一次什亭之匣全屏启动动画遮罩层（WebContentsView）
  *
- * @param {import('electron').BrowserWindow} win 主窗口实例
- * @param {string} foregroundColor 前景色
- * @param {string} backgroundColor 背景色
+ * @param {import('electron').BrowserWindow} win
+ * @param {string} foregroundColor
+ * @param {string} backgroundColor
  */
-function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
+function playBootOverlay(win, foregroundColor, backgroundColor) {
+    if (win.isDestroyed()) {
+        return;
+    }
+
     const titleBarCamouflage = createTitleBarOverlayCamouflage(win, foregroundColor, backgroundColor);
 
     const view = new electron_1.WebContentsView({
@@ -320,9 +461,6 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     let fadeOutStarted = false;
     let overlayRemoved = false;
 
-    /**
-     * 最终从主窗口卸载遮罩视图、恢复右上角窗口控制按钮并清理监听器
-     */
     const removeOverlayCleanly = () => {
         if (overlayRemoved) {
             return;
@@ -335,15 +473,15 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
                 win.off("resize", updateBounds);
                 win.contentView.removeChildView(view);
             }
+            if (!view.webContents.isDestroyed()) {
+                view.webContents.close();
+            }
         }
         catch (_) {
             // Ignore if window was closed rapidly
         }
     };
 
-    /**
-     * 紧急跳过或完成 blackout 后的淡出卸载（340ms）
-     */
     const triggerImmediateFadeOut = () => {
         if (fadeOutStarted || overlayRemoved) {
             return;
@@ -367,10 +505,6 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
         removeOverlayCleanly();
     };
 
-    /**
-     * 当「阶段 2 已展示满 900ms」与「底层 #root React 界面已真实挂载」同时满足时，
-     * 通知动画解除阶段 2 驻留，进入最后的 500ms blackout + 320ms 淡出
-     */
     const checkReadyToProceedBlackout = () => {
         if (!mainUiRendered || !stage2Ready || blackoutTriggered || overlayRemoved) {
             return;
@@ -393,15 +527,12 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
         triggerImmediateFadeOut();
     };
 
-    // 监听渲染层通过 document.title 发来的状态与背景色过渡信号
     view.webContents.on("page-title-updated", (_event, title) => {
         if (title === "SHITTIM_BG_LIGHT") {
-            // 动画背景从 #000000 淡入到粉蓝顶部色 #bfe7fb（800ms）
-            titleBarCamouflage.transitionTo("#000000", "#bfe7fb", 800);
+            titleBarCamouflage.transitionTo("#000000", "#c7e5f9", 800);
         }
         else if (title === "SHITTIM_BG_BLACK") {
-            // 动画末尾 blackout 从 #bfe7fb 过渡到 #000000（500ms）
-            titleBarCamouflage.transitionTo("#bfe7fb", "#000000", 500);
+            titleBarCamouflage.transitionTo("#c7e5f9", "#000000", 500);
         }
         else if (title === "SHITTIM_FORCE_SKIP") {
             triggerImmediateFadeOut();
@@ -415,14 +546,856 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
         }
     });
 
-    // 启动底层 #root 真实 React 树挂载探测
     void waitForMainAppRootRendered(win).then(() => {
         mainUiRendered = true;
         checkReadyToProceedBlackout();
     });
 
-    // 极端断网安全兜底（60 秒）
     const safetyTimer = setTimeout(() => {
         triggerImmediateFadeOut();
     }, 60000);
+}
+
+/**
+ * 向主窗口注入阿罗娜房间动态背景控制器，支持：
+ * - auto（跟随 Antigravity 页面亮度，兼容 Ctrl+Shift+P 的 Toggle Between Light/Dark Themes）
+ * - day（强制使用 BG_AronaRoom）
+ * - night（强制使用 BG_AronaRoom_Night）
+ * - off（关闭背景）
+ *
+ * @param {import('electron').BrowserWindow} win
+ */
+function setupBackgroundController(win) {
+    const bgUrls = getBackgroundDataUrls();
+
+    const syncBackgroundToRenderer = (cfg) => {
+        if (win.isDestroyed() || win.webContents.isDestroyed()) {
+            return;
+        }
+        const payload = JSON.stringify({
+            mode: cfg.backgroundMode,
+            opacity: cfg.backgroundOpacity,
+            uiOpacity: cfg.uiPanelOpacity,
+            dayUrl: bgUrls.day,
+            nightUrl: bgUrls.night,
+        });
+
+        const script = `
+          (() => {
+            const cfg = ${payload};
+            window.__shittimBgConfig = cfg;
+
+            const ensureLayer = () => {
+              let layer = document.getElementById("shittim-arona-bg-layer");
+              if (!layer && document.body) {
+                layer = document.createElement("div");
+                layer.id = "shittim-arona-bg-layer";
+                layer.style.cssText = [
+                  "position: fixed",
+                  "inset: 0",
+                  "width: 100vw",
+                  "height: 100vh",
+                  "pointer-events: none",
+                  "z-index: 0",
+                  "background-size: cover",
+                  "background-position: center center",
+                  "background-repeat: no-repeat",
+                  "transition: opacity 0.28s ease, background-image 0.45s ease",
+                  "opacity: 0"
+                ].join(";");
+                document.body.prepend(layer);
+              }
+              return layer;
+            };
+
+            const parseRgba = (colorStr) => {
+              if (!colorStr || colorStr === "transparent") return null;
+              const match = colorStr.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/i);
+              if (!match) return null;
+              const a = match[4] !== undefined ? parseFloat(match[4]) : 1;
+              if (a <= 0.02) return null;
+              return {
+                r: parseInt(match[1], 10),
+                g: parseInt(match[2], 10),
+                b: parseInt(match[3], 10),
+                a
+              };
+            };
+
+            const clearPreviousOverrides = () => {
+              document.querySelectorAll("[data-shittim-bg-cleared='1']").forEach((el) => {
+                el.style.removeProperty("background-color");
+                el.style.removeProperty("background-image");
+                el.removeAttribute("data-shittim-bg-cleared");
+              });
+              document.querySelectorAll("[data-shittim-ui-target='1']").forEach((el) => {
+                el.style.removeProperty("background-color");
+                el.removeAttribute("data-shittim-ui-target");
+              });
+            };
+
+            const detectIsDarkTheme = () => {
+              const candidates = [
+                document.getElementById("root")?.firstElementChild,
+                document.getElementById("root"),
+                document.body,
+                document.documentElement
+              ];
+              for (const el of candidates) {
+                if (!el) continue;
+                const rgba = parseRgba(getComputedStyle(el).backgroundColor);
+                if (rgba) {
+                  const lum = (0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b) / 255;
+                  return lum < 0.5;
+                }
+              }
+              const attrTheme = (
+                document.documentElement.getAttribute("data-theme") ||
+                document.documentElement.getAttribute("data-color-mode") ||
+                document.documentElement.className ||
+                document.body?.className ||
+                ""
+              ).toLowerCase();
+              if (attrTheme.includes("light")) return false;
+              if (attrTheme.includes("dark")) return true;
+              return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+            };
+
+            const collectUiTargets = () => {
+              const vw = window.innerWidth || 1;
+              const vh = window.innerHeight || 1;
+              const targets = new Set();
+              const fullWrappers = new Set();
+              const stickyWrappers = new Set();
+
+              const root = document.getElementById("root");
+              if (root) {
+                if (getComputedStyle(root).position === "static") {
+                  root.style.position = "relative";
+                }
+                root.style.zIndex = "1";
+                fullWrappers.add(root);
+              }
+
+              const isSkippedTag = (el) => {
+                const tag = el.tagName;
+                return (
+                  tag === "HTML" || tag === "BODY" || tag === "SCRIPT" || tag === "STYLE" ||
+                  tag === "SVG" || tag === "PATH" || tag === "IMG" || tag === "BUTTON" ||
+                  tag === "INPUT" || tag === "SELECT" || tag === "A"
+                );
+              };
+
+              const addPanelAndInnerLayers = (panelEl, panelRect) => {
+                targets.add(panelEl);
+                panelEl.querySelectorAll("div, aside, nav, section, header, footer, ul").forEach((child) => {
+                  if (isSkippedTag(child)) return;
+                  const cRect = child.getBoundingClientRect();
+                  if (cRect.width < panelRect.width * 0.65 && cRect.height < panelRect.height * 0.5) return;
+                  if (parseRgba(getComputedStyle(child).backgroundColor)) {
+                    targets.add(child);
+                  }
+                });
+              };
+
+              // 1. 定位对话输入框外层卡片容器及其内部背景层
+              document.querySelectorAll("textarea, [contenteditable='true']").forEach((inputEl) => {
+                if (parseRgba(getComputedStyle(inputEl).backgroundColor)) {
+                  targets.add(inputEl);
+                }
+                const chain = [];
+                let p = inputEl.parentElement;
+                for (let depth = 0; p && depth < 6 && p !== document.body; depth += 1, p = p.parentElement) {
+                  const rect = p.getBoundingClientRect();
+                  if (rect.width < 180 || rect.height < 36 || rect.height > 420) continue;
+                  const cs = getComputedStyle(p);
+                  const rgba = parseRgba(cs.backgroundColor);
+                  if (rgba) {
+                    chain.push(p);
+                  }
+                  const br = parseFloat(cs.borderTopLeftRadius) || 0;
+                  if (rgba && (br >= 6 || p.tagName === "FORM")) {
+                    chain.forEach((node) => targets.add(node));
+                    break;
+                  }
+                }
+              });
+
+              // 2. 扫描布局容器：全屏底色透出 + 左侧边栏 + 右侧 Overview + 中间对话气泡及外层黑边
+              const allEls = document.querySelectorAll("#root div, #root aside, #root section, #root nav, #root main");
+              allEls.forEach((el) => {
+                if (isSkippedTag(el) || el.tagName === "TEXTAREA" || el.id === "shittim-arona-bg-layer") return;
+                const rect = el.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+
+                const cs = getComputedStyle(el);
+                const rgba = parseRgba(cs.backgroundColor);
+                if (!rgba) return;
+
+                // 全屏/准全屏底色包装层：透出底层阿罗娜房间背景
+                if (rect.width >= vw * 0.85 && rect.height >= vh * 0.85) {
+                  fullWrappers.add(el);
+                  return;
+                }
+
+                // 左侧边栏 / 历史窗口
+                if (
+                  rect.left <= 32 &&
+                  rect.width >= 150 &&
+                  rect.width <= 480 &&
+                  rect.height >= vh * 0.45
+                ) {
+                  addPanelAndInnerLayers(el, rect);
+                  return;
+                }
+
+                // 右侧 Overview 组件
+                if (
+                  rect.right >= vw - 32 &&
+                  rect.width >= 180 &&
+                  rect.width <= 640 &&
+                  rect.height >= vh * 0.35
+                ) {
+                  addPanelAndInnerLayers(el, rect);
+                  return;
+                }
+
+                // 中间对话记录气泡（兼容侧边栏/Overview收起时的宽度变化）
+                const br = parseFloat(cs.borderTopLeftRadius) || 0;
+                if (
+                  br >= 6 &&
+                  rect.width >= 100 &&
+                  rect.width <= vw * 0.88 &&
+                  rect.height >= 26 &&
+                  rect.height <= vh * 0.85
+                ) {
+                  targets.add(el);
+
+                  // 向上清理紧邻的 sticky/row 矩形黑边父容器（含实色底或渐变遮罩）
+                  let wp = el.parentElement;
+                  for (let d = 0; wp && d < 3 && wp !== document.body && wp.id !== "root"; d += 1, wp = wp.parentElement) {
+                    const wpRect = wp.getBoundingClientRect();
+                    if (wpRect.height <= rect.height + 72 && wpRect.width <= rect.width + 160) {
+                      const wpCs = getComputedStyle(wp);
+                      if (parseRgba(wpCs.backgroundColor) || (wpCs.backgroundImage && wpCs.backgroundImage !== "none")) {
+                        stickyWrappers.add(wp);
+                      }
+                    }
+                  }
+                }
+              });
+
+              return { targets, fullWrappers, stickyWrappers };
+            };
+
+            const applyLayer = () => {
+              const cur = window.__shittimBgConfig;
+              const layer = ensureLayer();
+              if (!layer || !cur) return;
+
+              // 先临时清除旧的覆写，确保能读取当前真实主题颜色
+              clearPreviousOverrides();
+
+              const isBgEnabled = cur.mode !== "off";
+              let useNight = false;
+              if (cur.mode === "night") {
+                useNight = true;
+              } else if (cur.mode === "day") {
+                useNight = false;
+              } else {
+                useNight = detectIsDarkTheme();
+              }
+
+              const targetUrl = useNight ? cur.nightUrl : cur.dayUrl;
+              if (!isBgEnabled || !targetUrl) {
+                layer.style.opacity = "0";
+              } else {
+                const nextBgImage = 'url("' + targetUrl + '")';
+                if (layer.style.backgroundImage !== nextBgImage) {
+                  layer.style.backgroundImage = nextBgImage;
+                }
+                layer.style.opacity = String(cur.opacity);
+              }
+
+              const uiAlpha = typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.78;
+              const needUiAlpha = uiAlpha < 0.999;
+              if (!isBgEnabled && !needUiAlpha) {
+                return;
+              }
+
+              const { targets, fullWrappers, stickyWrappers } = collectUiTargets();
+
+              if (isBgEnabled) {
+                fullWrappers.forEach((el) => {
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                });
+                stickyWrappers.forEach((el) => {
+                  if (targets.has(el)) return;
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                  el.style.setProperty("background-image", "none", "important");
+                });
+              }
+
+              if (needUiAlpha) {
+                targets.forEach((el) => {
+                  const rgba = parseRgba(getComputedStyle(el).backgroundColor);
+                  if (!rgba) return;
+                  const finalAlpha = Math.max(0, Math.min(1, rgba.a * uiAlpha));
+                  el.setAttribute("data-shittim-ui-target", "1");
+                  el.style.setProperty(
+                    "background-color",
+                    "rgba(" + rgba.r + ", " + rgba.g + ", " + rgba.b + ", " + finalAlpha.toFixed(3) + ")",
+                    "important"
+                  );
+                });
+              }
+            };
+
+            if (!window.__shittimBgObserverInstalled) {
+              window.__shittimBgObserverInstalled = true;
+              let rafPending = false;
+              const scheduleApply = () => {
+                if (rafPending) return;
+                rafPending = true;
+                requestAnimationFrame(() => {
+                  rafPending = false;
+                  applyLayer();
+                });
+              };
+
+              const obs = new MutationObserver(scheduleApply);
+              obs.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ["class", "style", "data-theme", "data-color-mode"]
+              });
+              if (document.body) {
+                obs.observe(document.body, {
+                  attributes: true,
+                  attributeFilter: ["class", "style", "data-theme", "data-color-mode"]
+                });
+              }
+
+              if (window.matchMedia) {
+                const mq = window.matchMedia("(prefers-color-scheme: dark)");
+                if (typeof mq.addEventListener === "function") {
+                  mq.addEventListener("change", scheduleApply);
+                }
+              }
+
+              // 兜底监听：当用户通过 Ctrl+Shift+P 切换主题或切换会话时及时同步
+              window.addEventListener("keyup", () => setTimeout(scheduleApply, 120), true);
+              window.addEventListener("click", () => setTimeout(scheduleApply, 120), true);
+              setInterval(applyLayer, 1500);
+            }
+
+            applyLayer();
+          })();
+        `;
+
+        void win.webContents.executeJavaScript(script).catch(() => {});
+    };
+
+    const onDidFinishLoad = () => {
+        syncBackgroundToRenderer(loadConfig());
+    };
+    win.webContents.on("did-finish-load", onDidFinishLoad);
+
+    if (!win.webContents.isLoading()) {
+        syncBackgroundToRenderer(loadConfig());
+    }
+
+    return {
+        applyConfig(nextCfg) {
+            syncBackgroundToRenderer(nextCfg);
+        },
+        dispose() {
+            win.webContents.off("did-finish-load", onDidFinishLoad);
+        },
+    };
+}
+
+/**
+ * 构建什亭之匣设置面板（WebContentsView）HTML
+ * @param {object} cfg
+ */
+function buildSettingsPanelHtml(cfg) {
+    const safeCfg = JSON.stringify(cfg);
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>SHITTIM_SETTINGS</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: rgba(8, 12, 20, 0.42);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #f3f7ff;
+      user-select: none;
+    }
+    .panel {
+      width: 440px;
+      max-width: calc(100vw - 32px);
+      background: linear-gradient(145deg, rgba(22, 29, 43, 0.96), rgba(14, 19, 30, 0.97));
+      border: 1px solid rgba(143, 211, 244, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(246, 215, 239, 0.12) inset;
+      padding: 20px 22px 18px;
+      animation: popIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 16px;
+    }
+    .title-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      background: linear-gradient(90deg, #bfe7fb, #f6d7ef);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle { font-size: 11px; color: #8ea0ba; }
+    .close-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #b7c5db;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .close-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .section { margin-bottom: 16px; }
+    .section:last-of-type { margin-bottom: 10px; }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #8ea0ba;
+      letter-spacing: 0.6px;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .row-info { display: flex; flex-direction: column; gap: 2px; }
+    .row-title { font-size: 13px; font-weight: 500; color: #eef4ff; }
+    .row-desc { font-size: 11px; color: #8698b3; }
+    .btn {
+      border: 1px solid rgba(191, 231, 251, 0.35);
+      background: rgba(191, 231, 251, 0.14);
+      color: #dff3ff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: rgba(191, 231, 251, 0.26); }
+    .btn.is-off {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #9baabf;
+    }
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .seg-btn {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: #b7c5db;
+      padding: 8px 6px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .seg-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+    .seg-btn.active {
+      border-color: #9cd6f7;
+      background: linear-gradient(135deg, rgba(191, 231, 251, 0.22), rgba(246, 215, 239, 0.18));
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .slider-wrap {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 8px;
+      color: #dbe6f7;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #9cd6f7;
+      cursor: pointer;
+    }
+    .footer {
+      text-align: right;
+      font-size: 11px;
+      color: #7789a5;
+      padding-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel" id="panelCard">
+    <div class="header">
+      <div class="title-wrap">
+        <div class="title">SHITTIM CHEST OS // 控制面板</div>
+        <div class="subtitle">快捷键：<span id="shortcutLabel"></span></div>
+      </div>
+      <button class="close-btn" id="closeBtn" title="关闭 (Esc)">✕</button>
+    </div>
+
+    <div class="section">
+      <div class="section-label">启动动画</div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">重播启动动画</div>
+          <div class="row-desc">立即在当前窗口播放一次什亭之匣启动画面</div>
+        </div>
+        <button class="btn" id="replayBtn">立即重播</button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">自动播放启动动画</div>
+          <div class="row-desc">启动或新建窗口时自动显示启动动画</div>
+        </div>
+        <button class="btn" id="toggleBootBtn"></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">阿罗娜房间背景</div>
+      <div class="seg-group" id="modeGroup">
+        <button class="seg-btn" data-mode="auto">跟随主题</button>
+        <button class="seg-btn" data-mode="day">指定白天</button>
+        <button class="seg-btn" data-mode="night">指定黑夜</button>
+        <button class="seg-btn" data-mode="off">关闭背景</button>
+      </div>
+      <div class="slider-wrap" style="margin-bottom: 8px;">
+        <div class="slider-head">
+          <span>阿罗娜背景透明度（实时预览）</span>
+          <span id="opacityValue">25%</span>
+        </div>
+        <input type="range" id="opacityRange" min="5" max="100" step="1" />
+      </div>
+      <div class="slider-wrap">
+        <div class="slider-head">
+          <span>UI 组件背景透明度（侧边栏 / Overview / 输入框 / 气泡）</span>
+          <span id="uiOpacityValue">78%</span>
+        </div>
+        <input type="range" id="uiOpacityRange" min="0" max="100" step="1" />
+      </div>
+    </div>
+
+    <div class="footer">按 Esc 或点击空白区域关闭</div>
+  </div>
+
+  <script>
+    const state = ${safeCfg};
+
+    const sendCmd = (cmd, payload = {}) => {
+      console.log("__SHITTIM_CMD__:" + JSON.stringify({ cmd, ...payload }));
+    };
+
+    const renderState = () => {
+      document.getElementById("shortcutLabel").textContent = state.shortcut || "Ctrl+Shift+A";
+
+      const toggleBtn = document.getElementById("toggleBootBtn");
+      toggleBtn.textContent = state.bootEnabled ? "已启用" : "已禁用";
+      toggleBtn.classList.toggle("is-off", !state.bootEnabled);
+
+      document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === state.backgroundMode);
+      });
+
+      const pct = Math.round((state.backgroundOpacity ?? 0.25) * 100);
+      document.getElementById("opacityRange").value = String(pct);
+      document.getElementById("opacityValue").textContent = pct + "%";
+
+      const uiPct = Math.round((state.uiPanelOpacity ?? 0.78) * 100);
+      document.getElementById("uiOpacityRange").value = String(uiPct);
+      document.getElementById("uiOpacityValue").textContent = uiPct + "%";
+    };
+
+    document.getElementById("closeBtn").addEventListener("click", () => sendCmd("close"));
+    document.getElementById("replayBtn").addEventListener("click", () => sendCmd("replayBoot"));
+    document.getElementById("toggleBootBtn").addEventListener("click", () => {
+      state.bootEnabled = !state.bootEnabled;
+      renderState();
+      sendCmd("updateConfig", { bootEnabled: state.bootEnabled });
+    });
+
+    document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.backgroundMode = btn.dataset.mode;
+        renderState();
+        sendCmd("updateConfig", { backgroundMode: state.backgroundMode });
+      });
+    });
+
+    const opacityRange = document.getElementById("opacityRange");
+    opacityRange.addEventListener("input", () => {
+      const pct = Number(opacityRange.value);
+      state.backgroundOpacity = Math.round(pct) / 100;
+      document.getElementById("opacityValue").textContent = pct + "%";
+      sendCmd("updateConfig", { backgroundOpacity: state.backgroundOpacity });
+    });
+
+    const uiOpacityRange = document.getElementById("uiOpacityRange");
+    uiOpacityRange.addEventListener("input", () => {
+      const pct = Number(uiOpacityRange.value);
+      state.uiPanelOpacity = Math.round(pct) / 100;
+      document.getElementById("uiOpacityValue").textContent = pct + "%";
+      sendCmd("updateConfig", { uiPanelOpacity: state.uiPanelOpacity });
+    });
+
+    document.body.addEventListener("click", (e) => {
+      if (e.target === document.body) {
+        sendCmd("close");
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        sendCmd("close");
+      }
+    });
+
+    renderState();
+  </script>
+</body>
+</html>`;
+}
+
+/**
+ * 判断 Electron before-input-event 的按键是否匹配配置快捷键（如 "Ctrl+Shift+A"）
+ * @param {Electron.Input} input
+ * @param {string} shortcutStr
+ */
+function matchesShortcut(input, shortcutStr) {
+    if (!input || input.type !== "keyDown") {
+        return false;
+    }
+    const parts = String(shortcutStr || "Ctrl+Shift+A")
+        .split("+")
+        .map((p) => p.trim().toLowerCase())
+        .filter(Boolean);
+    if (parts.length === 0) {
+        return false;
+    }
+    const keyPart = parts[parts.length - 1];
+    const needCtrl = parts.includes("ctrl") || parts.includes("control") || parts.includes("cmdorctrl");
+    const needAlt = parts.includes("alt") || parts.includes("option");
+    const needShift = parts.includes("shift");
+
+    const hasCtrl = process.platform === "darwin" ? Boolean(input.meta || input.control) : Boolean(input.control);
+    if (hasCtrl !== needCtrl || Boolean(input.alt) !== needAlt || Boolean(input.shift) !== needShift) {
+        return false;
+    }
+    return String(input.key || "").toLowerCase() === keyPart;
+}
+
+/**
+ * 为主窗口注册快捷键（默认 Ctrl+Shift+A）与什亭之匣设置面板
+ *
+ * @param {import('electron').BrowserWindow} win
+ * @param {string} foregroundColor
+ * @param {string} backgroundColor
+ */
+function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
+    let panelView = null;
+    let resizeHandler = null;
+
+    const closePanel = () => {
+        if (!panelView) {
+            return;
+        }
+        const closingView = panelView;
+        panelView = null;
+        try {
+            if (resizeHandler && !win.isDestroyed()) {
+                win.off("resize", resizeHandler);
+            }
+            resizeHandler = null;
+            if (!win.isDestroyed()) {
+                win.contentView.removeChildView(closingView);
+            }
+            if (!closingView.webContents.isDestroyed()) {
+                closingView.webContents.close();
+            }
+        }
+        catch (_) {
+            // Ignore
+        }
+    };
+
+    const openPanel = () => {
+        if (win.isDestroyed() || panelView) {
+            return;
+        }
+        const cfg = loadConfig();
+        const view = new electron_1.WebContentsView({
+            webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true,
+            },
+        });
+        panelView = view;
+
+        if (typeof view.setBackgroundColor === "function") {
+            try {
+                view.setBackgroundColor("#00000000");
+            }
+            catch (_) {
+                // Ignore
+            }
+        }
+
+        const updateBounds = () => {
+            if (win.isDestroyed() || panelView !== view) {
+                return;
+            }
+            const [width, height] = win.getContentSize();
+            view.setBounds({ x: 0, y: 0, width, height });
+        };
+        resizeHandler = updateBounds;
+        updateBounds();
+        win.on("resize", updateBounds);
+
+        view.webContents.on("console-message", (eventOrLevel, _level, messageArg) => {
+            const rawMsg = typeof eventOrLevel === "object" && eventOrLevel !== null
+                ? eventOrLevel.message
+                : messageArg;
+            if (typeof rawMsg !== "string" || !rawMsg.startsWith("__SHITTIM_CMD__:")) {
+                return;
+            }
+            try {
+                const payload = JSON.parse(rawMsg.slice("__SHITTIM_CMD__:".length));
+                if (payload.cmd === "close") {
+                    closePanel();
+                }
+                else if (payload.cmd === "replayBoot") {
+                    closePanel();
+                    playBootOverlay(win, foregroundColor, backgroundColor);
+                }
+                else if (payload.cmd === "updateConfig") {
+                    const { cmd: _cmd, ...rest } = payload;
+                    updateAndBroadcastConfig(rest);
+                }
+            }
+            catch (_) {
+                // Ignore malformed payload
+            }
+        });
+
+        const html = buildSettingsPanelHtml(cfg);
+        void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+        win.contentView.addChildView(view);
+        view.webContents.focus();
+    };
+
+    const togglePanel = () => {
+        if (panelView) {
+            closePanel();
+        }
+        else {
+            openPanel();
+        }
+    };
+
+    const onBeforeInput = (event, input) => {
+        const cfg = loadConfig();
+        if (matchesShortcut(input, cfg.shortcut)) {
+            event.preventDefault();
+            togglePanel();
+        }
+    };
+
+    win.webContents.on("before-input-event", onBeforeInput);
+
+    return {
+        dispose() {
+            closePanel();
+            if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+                win.webContents.off("before-input-event", onBeforeInput);
+            }
+        },
+    };
+}
+
+/**
+ * 入口函数：挂载什亭之匣（Shittim Chest）启动动画、动态主题背景与控制面板。
+ *
+ * @param {import('electron').BrowserWindow} win 主窗口实例
+ * @param {string} foregroundColor 前景色
+ * @param {string} backgroundColor 背景色
+ */
+function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
+    const cfg = loadConfig();
+
+    const bgController = setupBackgroundController(win);
+    const panelController = setupSettingsPanelController(win, foregroundColor, backgroundColor);
+
+    const windowEntry = {
+        applyConfig(nextCfg) {
+            bgController.applyConfig(nextCfg);
+        },
+    };
+    activeWindowControllers.add(windowEntry);
+
+    win.once("closed", () => {
+        activeWindowControllers.delete(windowEntry);
+        bgController.dispose();
+        panelController.dispose();
+    });
+
+    if (cfg.bootEnabled) {
+        playBootOverlay(win, foregroundColor, backgroundColor);
+    }
 }
