@@ -631,37 +631,114 @@ function setupBackgroundController(win) {
             const cfg = ${payload};
             window.__shittimBgConfig = cfg;
 
-            const colorCanvas = window.__shittimColorCanvas || document.createElement("canvas");
+            const ensureLayer = () => {
+              let layer = document.getElementById("shittim-arona-bg-layer");
+              if (!layer && document.body) {
+                layer = document.createElement("div");
+                layer.id = "shittim-arona-bg-layer";
+                layer.style.cssText = [
+                  "position: fixed",
+                  "inset: 0",
+                  "width: 100vw",
+                  "height: 100vh",
+                  "pointer-events: none",
+                  "z-index: 0",
+                  "background-size: cover",
+                  "background-position: center center",
+                  "background-repeat: no-repeat",
+                  "transition: opacity 0.28s ease, background-image 0.45s ease",
+                  "opacity: 0"
+                ].join(";");
+                document.body.prepend(layer);
+              }
+              return layer;
+            };
+
+            const colorCanvas = document.createElement("canvas");
             colorCanvas.width = 1;
             colorCanvas.height = 1;
-            window.__shittimColorCanvas = colorCanvas;
             const colorCtx = colorCanvas.getContext("2d", { willReadFrequently: true });
+            const colorCache = new Map();
 
             const parseRgba = (colorStr) => {
               if (!colorStr || colorStr === "transparent" || colorStr === "none") return null;
+              if (colorCache.has(colorStr)) return colorCache.get(colorStr);
+              let res = null;
               const match = colorStr.match(/rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)(?:[,/\\s]+([\\d.]+%?))?\\s*\\)/i);
               if (match) {
                 let a = 1;
                 if (match[4] !== undefined) {
                   a = match[4].endsWith("%") ? parseFloat(match[4]) / 100 : parseFloat(match[4]);
                 }
-                if (a <= 0.02) return null;
-                return { r: parseInt(match[1], 10), g: parseInt(match[2], 10), b: parseInt(match[3], 10), a };
-              }
-              if (colorCtx) {
+                if (a > 0.02) {
+                  res = { r: parseInt(match[1], 10), g: parseInt(match[2], 10), b: parseInt(match[3], 10), a };
+                }
+              } else if (colorCtx) {
                 colorCtx.clearRect(0, 0, 1, 1);
                 colorCtx.fillStyle = "rgba(0,0,0,0)";
                 colorCtx.fillStyle = colorStr;
                 colorCtx.fillRect(0, 0, 1, 1);
                 const d = colorCtx.getImageData(0, 0, 1, 1).data;
                 if (d[3] > 5) {
-                  return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+                  res = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
                 }
               }
-              return null;
+              if (colorCache.size > 500) colorCache.clear();
+              colorCache.set(colorStr, res);
+              return res;
+            };
+
+            const clearPreviousOverrides = () => {
+              document.querySelectorAll("[data-shittim-bg-cleared='1']").forEach((el) => {
+                el.style.removeProperty("background-color");
+                el.style.removeProperty("background-image");
+                el.style.removeProperty("box-shadow");
+                el.removeAttribute("data-shittim-bg-cleared");
+              });
+              document.querySelectorAll("[data-shittim-ui-target='1']").forEach((el) => {
+                el.style.removeProperty("background-color");
+                el.removeAttribute("data-shittim-ui-target");
+              });
+            };
+
+            const ensureStickyClearStyle = (enabled) => {
+              let styleEl = document.getElementById("shittim-anti-sticky-style");
+              if (!enabled) {
+                if (styleEl) styleEl.remove();
+                return;
+              }
+              if (!styleEl && document.head) {
+                styleEl = document.createElement("style");
+                styleEl.id = "shittim-anti-sticky-style";
+                styleEl.textContent = [
+                  "[data-shittim-bg-cleared='1'],",
+                  "[data-shittim-bg-cleared='1']::before,",
+                  "[data-shittim-bg-cleared='1']::after {",
+                  "  background-color: transparent !important;",
+                  "  background-image: none !important;",
+                  "  box-shadow: none !important;",
+                  "}"
+                ].join(" ");
+                document.head.appendChild(styleEl);
+              }
             };
 
             const detectIsDarkTheme = () => {
+              const candidates = [
+                document.getElementById("root")?.firstElementChild,
+                document.getElementById("root"),
+                document.body?.firstElementChild,
+                document.body,
+                document.documentElement
+              ];
+              for (const el of candidates) {
+                if (!el || el.id === "shittim-arona-bg-layer") continue;
+                const rgba = parseRgba(getComputedStyle(el).backgroundColor);
+                if (rgba) {
+                  const lum = (0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b) / 255;
+                  return lum < 0.5;
+                }
+              }
               const attrTheme = (
                 document.documentElement.getAttribute("data-theme") ||
                 document.documentElement.getAttribute("data-color-mode") ||
@@ -671,155 +748,193 @@ function setupBackgroundController(win) {
               ).toLowerCase();
               if (attrTheme.includes("light")) return false;
               if (attrTheme.includes("dark")) return true;
-
-              const candidates = [document.documentElement, document.body, document.getElementById("root")];
-              for (const el of candidates) {
-                if (!el) continue;
-                const rgba = parseRgba(getComputedStyle(el).backgroundColor);
-                if (rgba) {
-                  const lum = (0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b) / 255;
-                  return lum < 0.5;
-                }
-              }
               return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
             };
 
-            const ensureThemeStyleTag = () => {
-              let styleEl = document.getElementById("shittim-hybrid-theme-style");
-              if (!styleEl && document.head) {
-                styleEl = document.createElement("style");
-                styleEl.id = "shittim-hybrid-theme-style";
-                styleEl.textContent = [
-                  "html.shittim-bg-active {",
-                  "  background-color: var(--shittim-base-color) !important;",
-                  "}",
-                  "html.shittim-bg-active body {",
-                  "  background-color: transparent !important;",
-                  "  background: transparent !important;",
-                  "  position: relative !important;",
-                  "  z-index: 0 !important;",
-                  "}",
-                  "html.shittim-bg-active body::before {",
-                  "  content: '' !important;",
-                  "  position: fixed !important;",
-                  "  inset: 0 !important;",
-                  "  width: 100vw !important;",
-                  "  height: 100vh !important;",
-                  "  z-index: -1 !important;",
-                  "  pointer-events: none !important;",
-                  "  background-image: var(--shittim-bg-image) !important;",
-                  "  background-size: cover !important;",
-                  "  background-position: center center !important;",
-                  "  background-repeat: no-repeat !important;",
-                  "  opacity: var(--shittim-bg-opacity, 0) !important;",
-                  "  transition: opacity 0.25s ease !important;",
-                  "}",
-                  "html.shittim-bg-active #root,",
-                  "html.shittim-bg-active #root .h-screen.w-screen,",
-                  "html.shittim-bg-active #root [class*='h-screen'][class*='w-screen'],",
-                  "html.shittim-bg-active #root .bg-background:not([data-mention-menu]):not([role='listbox']):not([role='menu']):not([role='dialog']),",
-                  "html.shittim-bg-active #root [class*='bg-background']:not([data-mention-menu]):not([role='listbox']):not([role='menu']):not([role='dialog']) {",
-                  "  background-color: transparent !important;",
-                  "  background: transparent !important;",
-                  "}",
-                  /* 根除用户提问吸顶黑色渐变遮罩条 (.md-sticky-message-bleed 与 ::after) */
-                  "html.shittim-bg-active div[role='article'].sticky,",
-                  "html.shittim-bg-active .sticky.top-0,",
-                  "html.shittim-bg-active .md-sticky-message-bleed {",
-                  "  background-color: transparent !important;",
-                  "  background: transparent !important;",
-                  "  background-image: none !important;",
-                  "  box-shadow: none !important;",
-                  "}",
-                  "html.shittim-bg-active .md-sticky-message-bleed::after,",
-                  "html.shittim-bg-active .md-sticky-message-bleed::before {",
-                  "  display: none !important;",
-                  "  content: none !important;",
-                  "}",
-                  /* 纯平半透明：用户提问卡片、底部输入框、AI 卡片与对话气泡 */
-                  "html.shittim-ui-alpha [data-testid='user-input-step'] [data-testid='lifted-context-menu-trigger'],",
-                  "html.shittim-ui-alpha [data-testid='user-input-step'] .bg-card-border,",
-                  "html.shittim-ui-alpha [data-testid='user-input-step'] .bg-card,",
-                  "html.shittim-ui-alpha [data-testid='agent-input-box'],",
-                  "html.shittim-ui-alpha [data-testid='agent-input-box'] .bg-card-border,",
-                  "html.shittim-ui-alpha [data-testid='agent-input-box'] .bg-card,",
-                  "html.shittim-ui-alpha [data-shittim-panel='1'] {",
-                  "  background-color: rgba(var(--shittim-panel-rgb), var(--shittim-ui-alpha)) !important;",
-                  "}",
-                  /* 左侧 New Conversation 与项目文件夹条目：跟随滑块但保留最低 18% 边界可见度 */
-                  "html.shittim-ui-alpha [data-shittim-side-item='1'] {",
-                  "  background-color: rgba(var(--shittim-item-rgb), var(--shittim-side-item-alpha)) !important;",
-                  "}"
-                ].join(" ");
-                document.head.appendChild(styleEl);
-              }
-              return styleEl;
-            };
-
-            const markDynamicPanels = () => {
+            const collectUiTargets = () => {
               const vw = window.innerWidth || 1;
               const vh = window.innerHeight || 1;
-              if (!document.body) return;
+              const targets = new Set();
+              const sidebarItems = new Set();
+              const fullWrappers = new Set();
+              const stickyWrappers = new Set();
 
-              // 标记顶部菜单栏、左侧边栏、右侧 Overview、输入框容器及左侧边栏按钮/项目文件夹（排除弹出浮层）
-              const popupSelector = "[data-radix-popper-content-wrapper], [role='menu'], [role='listbox'], [role='dialog'], [data-mention-menu]";
-              const els = document.body.querySelectorAll("div, aside, section, nav, main, header, form");
-              els.forEach((el) => {
-                if (el.id === "shittim-arona-bg-layer" || el.closest(popupSelector)) return;
+              const root = document.getElementById("root") || (document.body ? document.body.children[1] : null);
+              if (root && root.id !== "shittim-arona-bg-layer") {
+                if (getComputedStyle(root).position === "static") {
+                  root.style.position = "relative";
+                }
+                root.style.zIndex = "1";
+                fullWrappers.add(root);
+              }
+
+              const isSkippedTag = (el) => {
+                const tag = el.tagName;
+                return (
+                  tag === "HTML" || tag === "BODY" || tag === "SCRIPT" || tag === "STYLE" ||
+                  tag === "SVG" || tag === "PATH" || tag === "IMG" || tag === "BUTTON" ||
+                  tag === "INPUT" || tag === "SELECT" || tag === "A"
+                );
+              };
+
+              const addPanelAndInnerLayers = (panelEl, panelRect, isLeftSidebar) => {
+                targets.add(panelEl);
+                panelEl.querySelectorAll("div, aside, nav, section, header, footer, ul").forEach((child) => {
+                  if (isSkippedTag(child)) return;
+                  const cRect = child.getBoundingClientRect();
+                  if (cRect.width < panelRect.width * 0.55 && cRect.height < panelRect.height * 0.4) return;
+                  if (parseRgba(getComputedStyle(child).backgroundColor)) {
+                    targets.add(child);
+                  }
+                });
+
+                if (isLeftSidebar) {
+                  panelEl.querySelectorAll("button, a, [role='button'], div").forEach((item) => {
+                    const iRect = item.getBoundingClientRect();
+                    if (iRect.width < panelRect.width * 0.48 || iRect.height < 22 || iRect.height > 64) return;
+                    if (parseRgba(getComputedStyle(item).backgroundColor)) {
+                      sidebarItems.add(item);
+                    }
+                  });
+                }
+              };
+
+              // 1. 定位对话输入框外层卡片容器及其内部背景层
+              document.querySelectorAll("textarea, [contenteditable='true']").forEach((inputEl) => {
+                if (parseRgba(getComputedStyle(inputEl).backgroundColor)) {
+                  targets.add(inputEl);
+                }
+                const chain = [];
+                let p = inputEl.parentElement;
+                for (let depth = 0; p && depth < 7 && p !== document.body; depth += 1, p = p.parentElement) {
+                  const rect = p.getBoundingClientRect();
+                  if (rect.width < 180 || rect.height < 36 || rect.height > 420) continue;
+                  const cs = getComputedStyle(p);
+                  const rgba = parseRgba(cs.backgroundColor);
+                  if (rgba) {
+                    chain.push(p);
+                  }
+                  const br = parseFloat(cs.borderTopLeftRadius) || 0;
+                  if (rgba && (br >= 6 || p.tagName === "FORM")) {
+                    chain.forEach((node) => targets.add(node));
+                    break;
+                  }
+                }
+              });
+
+              // 2. 扫描布局容器：全屏底色透出 + 左侧边栏 + 右侧 Overview + 中间对话气泡及外层黑边
+              const allEls = document.body
+                ? document.body.querySelectorAll("div, aside, section, nav, main, header, footer, article, ul, form")
+                : [];
+              allEls.forEach((el) => {
+                if (isSkippedTag(el) || el.tagName === "TEXTAREA" || el.id === "shittim-arona-bg-layer") return;
                 const rect = el.getBoundingClientRect();
                 if (rect.width <= 0 || rect.height <= 0) return;
 
-                // 顶部菜单栏 (Antigravity / File / View / Window)
-                if (rect.top <= 10 && rect.height >= 24 && rect.height <= 56 && rect.width >= vw * 0.55) {
-                  el.setAttribute("data-shittim-panel", "1");
+                const cs = getComputedStyle(el);
+                const rgba = parseRgba(cs.backgroundColor);
+                const hasGradient = Boolean(cs.backgroundImage && cs.backgroundImage.includes("gradient"));
+                const isStickyBar = cs.position === "sticky" && rect.height <= 220 && rect.width >= 180;
+
+                // 独立的渐变遮罩条 / sticky 遮罩条（即使 background-color 为透明也清理）
+                if ((hasGradient || isStickyBar) && rect.left >= 100 && rect.width >= 180 && rect.height <= 220) {
+                  stickyWrappers.add(el);
+                }
+
+                if (!rgba) return;
+
+                // 全屏/准全屏底色包装层：透出底层阿罗娜房间背景
+                if (rect.width >= vw * 0.85 && rect.height >= vh * 0.85) {
+                  fullWrappers.add(el);
+                  return;
+                }
+
+                // 顶部标题栏 / 菜单栏（Antigravity / File / View / Window）
+                if (
+                  rect.top <= 10 &&
+                  rect.height >= 24 &&
+                  rect.height <= 56 &&
+                  rect.width >= vw * 0.55
+                ) {
+                  targets.add(el);
                   return;
                 }
 
                 // 左侧边栏 / 历史窗口
-                if (rect.left <= 32 && rect.width >= 150 && rect.width <= 480 && rect.height >= vh * 0.45) {
-                  el.setAttribute("data-shittim-panel", "1");
-                  el.querySelectorAll("button, a, [role='button']").forEach((btn) => {
-                    const bRect = btn.getBoundingClientRect();
-                    if (bRect.width >= rect.width * 0.48 && bRect.height >= 22 && bRect.height <= 64) {
-                      btn.setAttribute("data-shittim-side-item", "1");
-                    }
-                  });
+                if (
+                  rect.left <= 32 &&
+                  rect.width >= 150 &&
+                  rect.width <= 480 &&
+                  rect.height >= vh * 0.45
+                ) {
+                  addPanelAndInnerLayers(el, rect, true);
                   return;
                 }
 
                 // 右侧 Overview 组件
-                if (rect.right >= vw - 32 && rect.width >= 180 && rect.width <= 640 && rect.height >= vh * 0.35) {
-                  el.setAttribute("data-shittim-panel", "1");
+                if (
+                  rect.right >= vw - 32 &&
+                  rect.width >= 180 &&
+                  rect.width <= 640 &&
+                  rect.height >= vh * 0.35
+                ) {
+                  addPanelAndInnerLayers(el, rect, false);
                   return;
                 }
-              });
 
-              document.querySelectorAll("textarea, [contenteditable='true']").forEach((inputEl) => {
-                let p = inputEl.parentElement;
-                for (let d = 0; p && d < 6 && p !== document.body; d += 1, p = p.parentElement) {
-                  const r = p.getBoundingClientRect();
-                  if (r.width >= 180 && r.height >= 36 && r.height <= 420) {
-                    const cs = getComputedStyle(p);
-                    const br = parseFloat(cs.borderTopLeftRadius) || 0;
-                    if (br >= 6 || p.tagName === "FORM") {
-                      p.setAttribute("data-shittim-panel", "1");
-                      break;
+                // 中间对话记录气泡（兼容侧边栏/Overview收起时的宽度变化）
+                const br = parseFloat(cs.borderTopLeftRadius) || 0;
+                if (
+                  br >= 6 &&
+                  rect.width >= 100 &&
+                  rect.width <= vw * 0.88 &&
+                  rect.height >= 26 &&
+                  rect.height <= vh * 0.85
+                ) {
+                  targets.add(el);
+
+                  // 向上清理紧邻的 sticky/row 矩形黑边父容器及其兄弟遮罩节点
+                  let wp = el.parentElement;
+                  for (let d = 0; wp && d < 5 && wp !== document.body && wp.id !== "root"; d += 1, wp = wp.parentElement) {
+                    const wpRect = wp.getBoundingClientRect();
+                    if (wpRect.height <= rect.height + 120 && wpRect.width <= vw * 0.92) {
+                      const wpCs = getComputedStyle(wp);
+                      if (
+                        parseRgba(wpCs.backgroundColor) ||
+                        (wpCs.backgroundImage && wpCs.backgroundImage !== "none") ||
+                        (wpCs.boxShadow && wpCs.boxShadow !== "none")
+                      ) {
+                        stickyWrappers.add(wp);
+                      }
+                      Array.from(wp.children).forEach((sib) => {
+                        if (sib === el || sib.contains(el) || isSkippedTag(sib)) return;
+                        const sRect = sib.getBoundingClientRect();
+                        if (sRect.height <= 120 && sRect.width >= 120) {
+                          const sCs = getComputedStyle(sib);
+                          if (parseRgba(sCs.backgroundColor) || (sCs.backgroundImage && sCs.backgroundImage.includes("gradient"))) {
+                            stickyWrappers.add(sib);
+                          }
+                        }
+                      });
                     }
                   }
                 }
               });
+
+              return { targets, sidebarItems, fullWrappers, stickyWrappers };
             };
 
             const applyLayer = () => {
               const cur = window.__shittimBgConfig;
-              if (!cur || !document.documentElement) return;
-              ensureThemeStyleTag();
+              const layer = ensureLayer();
+              if (!layer || !cur) return;
 
-              // 清理旧版内联 DOM 节点（如有）
-              const oldLayer = document.getElementById("shittim-arona-bg-layer");
-              if (oldLayer) oldLayer.remove();
+              // 先临时清除旧的覆写，确保能读取当前真实主题颜色
+              clearPreviousOverrides();
 
               const isBgEnabled = cur.mode !== "off";
+              ensureStickyClearStyle(isBgEnabled);
+
               let useNight = false;
               if (cur.mode === "night") {
                 useNight = true;
@@ -830,30 +945,64 @@ function setupBackgroundController(win) {
               }
 
               const targetUrl = useNight ? cur.nightUrl : cur.dayUrl;
-              const rootStyle = document.documentElement.style;
-
-              if (isBgEnabled && targetUrl) {
-                document.documentElement.classList.add("shittim-bg-active");
-                rootStyle.setProperty("--shittim-base-color", useNight ? "#14161c" : "#f5f7fb");
-                rootStyle.setProperty("--shittim-bg-image", 'url("' + targetUrl + '")');
-                rootStyle.setProperty("--shittim-bg-opacity", String(cur.opacity));
+              if (!isBgEnabled || !targetUrl) {
+                layer.style.opacity = "0";
               } else {
-                document.documentElement.classList.remove("shittim-bg-active");
-                rootStyle.removeProperty("--shittim-bg-image");
-                rootStyle.setProperty("--shittim-bg-opacity", "0");
+                const nextBgImage = 'url("' + targetUrl + '")';
+                if (layer.style.backgroundImage !== nextBgImage) {
+                  layer.style.backgroundImage = nextBgImage;
+                }
+                layer.style.opacity = String(cur.opacity);
               }
 
               const uiAlpha = typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.78;
-              if (uiAlpha < 0.999) {
+              const needUiAlpha = uiAlpha < 0.999;
+              if (!isBgEnabled && !needUiAlpha) {
+                return;
+              }
+
+              const { targets, sidebarItems, fullWrappers, stickyWrappers } = collectUiTargets();
+
+              if (isBgEnabled) {
+                fullWrappers.forEach((el) => {
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                });
+                stickyWrappers.forEach((el) => {
+                  if (targets.has(el)) return;
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                  el.style.setProperty("background-image", "none", "important");
+                  el.style.setProperty("box-shadow", "none", "important");
+                });
+              }
+
+              if (needUiAlpha) {
+                targets.forEach((el) => {
+                  const rgba = parseRgba(getComputedStyle(el).backgroundColor);
+                  if (!rgba) return;
+                  const finalAlpha = Math.max(0, Math.min(1, rgba.a * uiAlpha));
+                  el.setAttribute("data-shittim-ui-target", "1");
+                  el.style.setProperty(
+                    "background-color",
+                    "rgba(" + rgba.r + ", " + rgba.g + ", " + rgba.b + ", " + finalAlpha.toFixed(3) + ")",
+                    "important"
+                  );
+                });
+
                 const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
-                rootStyle.setProperty("--shittim-panel-rgb", useNight ? "22, 24, 30" : "248, 250, 253");
-                rootStyle.setProperty("--shittim-item-rgb", useNight ? "30, 33, 42" : "235, 240, 248");
-                rootStyle.setProperty("--shittim-ui-alpha", String(uiAlpha));
-                rootStyle.setProperty("--shittim-side-item-alpha", sideItemAlpha.toFixed(3));
-                document.documentElement.classList.add("shittim-ui-alpha");
-                markDynamicPanels();
-              } else {
-                document.documentElement.classList.remove("shittim-ui-alpha");
+                sidebarItems.forEach((el) => {
+                  if (targets.has(el)) return;
+                  const rgba = parseRgba(getComputedStyle(el).backgroundColor);
+                  if (!rgba) return;
+                  const finalAlpha = Math.max(0.18, Math.min(1, rgba.a * sideItemAlpha));
+                  el.setAttribute("data-shittim-ui-target", "1");
+                  el.style.setProperty(
+                    "background-color",
+                    "rgba(" + rgba.r + ", " + rgba.g + ", " + rgba.b + ", " + finalAlpha.toFixed(3) + ")",
+                    "important"
+                  );
+                });
               }
             };
 
@@ -872,12 +1021,12 @@ function setupBackgroundController(win) {
               const obs = new MutationObserver(scheduleApply);
               obs.observe(document.documentElement, {
                 attributes: true,
-                attributeFilter: ["class", "style", "data-theme", "data-color-mode", "data-newux-theme", "data-agy-theme"]
+                attributeFilter: ["class", "style", "data-theme", "data-color-mode"]
               });
               if (document.body) {
                 obs.observe(document.body, {
                   attributes: true,
-                  attributeFilter: ["class", "style", "data-theme", "data-color-mode", "data-newux-theme", "data-agy-theme"]
+                  attributeFilter: ["class", "style", "data-theme", "data-color-mode"]
                 });
               }
 
@@ -888,9 +1037,10 @@ function setupBackgroundController(win) {
                 }
               }
 
+              // 兜底监听：当用户通过 Ctrl+Shift+P 切换主题或切换会话时及时同步
               window.addEventListener("keyup", () => setTimeout(scheduleApply, 120), true);
               window.addEventListener("click", () => setTimeout(scheduleApply, 120), true);
-              setInterval(markDynamicPanels, 2000);
+              setInterval(applyLayer, 1500);
             }
 
             applyLayer();
