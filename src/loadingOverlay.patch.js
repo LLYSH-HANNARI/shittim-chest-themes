@@ -192,6 +192,81 @@ function resolveShittimHtml(foregroundColor, backgroundColor) {
 }
 
 /**
+ * 在主窗口上安装统一的 titleBarOverlay 托管器，兼顾启动动画伪装与主界面透明底色保持。
+ *
+ * @param {import('electron').BrowserWindow} win
+ * @param {string} initialFg
+ * @param {string} initialBg
+ */
+function ensureTitleBarHost(win, initialFg, initialBg) {
+    if (win.__shittimTitleBarHost) {
+        return win.__shittimTitleBarHost;
+    }
+    if (process.platform !== "win32" || typeof win.setTitleBarOverlay !== "function") {
+        win.__shittimTitleBarHost = null;
+        return null;
+    }
+
+    const originalSetTitleBarOverlay = win.setTitleBarOverlay.bind(win);
+    const host = {
+        originalSetTitleBarOverlay,
+        savedHostOptions: {
+            color: initialBg,
+            symbolColor: initialFg,
+            height: 30,
+        },
+        bootCamouflageActive: false,
+    };
+
+    win.setTitleBarOverlay = (options) => {
+        if (options && typeof options === "object") {
+            host.savedHostOptions = {
+                color: options.color || host.savedHostOptions.color,
+                symbolColor: options.symbolColor || host.savedHostOptions.symbolColor,
+                height: options.height || 30,
+            };
+        }
+        if (!host.bootCamouflageActive && !win.isDestroyed()) {
+            syncTitleBarOverlayForConfig(win, loadConfig());
+        }
+    };
+
+    win.__shittimTitleBarHost = host;
+    return host;
+}
+
+/**
+ * 根据当前配置同步主界面右上角窗口控制按钮（titleBarOverlay）：
+ * - 当背景开启或 UI 组件透明度 < 100% 时，保持按钮底色全透明 (#00000000)，图标色跟随宿主主题；
+ * - 当背景关闭且 UI 透明度为 100% 时，还原宿主原版底色。
+ *
+ * @param {import('electron').BrowserWindow} win
+ * @param {object} cfg
+ */
+function syncTitleBarOverlayForConfig(win, cfg) {
+    const host = win && win.__shittimTitleBarHost;
+    if (!host || host.bootCamouflageActive || win.isDestroyed()) {
+        return;
+    }
+    const needTransparent = cfg.backgroundMode !== "off" || (typeof cfg.uiPanelOpacity === "number" && cfg.uiPanelOpacity < 0.999);
+    try {
+        if (needTransparent) {
+            host.originalSetTitleBarOverlay({
+                color: "#00000000",
+                symbolColor: host.savedHostOptions.symbolColor,
+                height: host.savedHostOptions.height || 30,
+            });
+        }
+        else {
+            host.originalSetTitleBarOverlay(host.savedHostOptions);
+        }
+    }
+    catch (_) {
+        // Ignore if unsupported
+    }
+}
+
+/**
  * 创建 Windows 原生右上角窗口控制按钮（titleBarOverlay）Alpha 透明与同色隐形守卫。
  *
  * @param {import('electron').BrowserWindow} win 主窗口实例
@@ -199,46 +274,24 @@ function resolveShittimHtml(foregroundColor, backgroundColor) {
  * @param {string} initialBg 初始背景色
  */
 function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
-    if (process.platform !== "win32" || typeof win.setTitleBarOverlay !== "function") {
+    const host = ensureTitleBarHost(win, initialFg, initialBg);
+    if (!host) {
         return {
             transitionTo() {},
             restore() {},
         };
     }
 
-    const originalSetTitleBarOverlay = win.setTitleBarOverlay.bind(win);
-    let savedHostOptions = {
-        color: initialBg,
-        symbolColor: initialFg,
-        height: 30,
-    };
+    host.bootCamouflageActive = true;
     let isCamouflaged = true;
     let interpTimer = null;
-
-    win.setTitleBarOverlay = (options) => {
-        if (options && typeof options === "object") {
-            savedHostOptions = {
-                color: options.color || savedHostOptions.color,
-                symbolColor: options.symbolColor || savedHostOptions.symbolColor,
-                height: options.height || 30,
-            };
-        }
-        if (!isCamouflaged && !win.isDestroyed()) {
-            try {
-                originalSetTitleBarOverlay(savedHostOptions);
-            }
-            catch (_) {
-                // Ignore
-            }
-        }
-    };
 
     const applyTransparentOverlay = (symbolHex) => {
         if (!isCamouflaged || win.isDestroyed()) {
             return;
         }
         try {
-            originalSetTitleBarOverlay({
+            host.originalSetTitleBarOverlay({
                 color: "#00000000",
                 symbolColor: symbolHex,
                 height: 30,
@@ -246,7 +299,7 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
         }
         catch (_) {
             try {
-                originalSetTitleBarOverlay({
+                host.originalSetTitleBarOverlay({
                     color: symbolHex,
                     symbolColor: symbolHex,
                     height: 30,
@@ -316,19 +369,12 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
                 return;
             }
             isCamouflaged = false;
+            host.bootCamouflageActive = false;
             if (interpTimer) {
                 clearInterval(interpTimer);
                 interpTimer = null;
             }
-            try {
-                win.setTitleBarOverlay = originalSetTitleBarOverlay;
-                if (!win.isDestroyed()) {
-                    originalSetTitleBarOverlay(savedHostOptions);
-                }
-            }
-            catch (_) {
-                // Ignore
-            }
+            syncTitleBarOverlayForConfig(win, loadConfig());
         },
     };
 }
@@ -800,6 +846,17 @@ function setupBackgroundController(win) {
                 // 全屏/准全屏底色包装层：透出底层阿罗娜房间背景
                 if (rect.width >= vw * 0.85 && rect.height >= vh * 0.85) {
                   fullWrappers.add(el);
+                  return;
+                }
+
+                // 顶部标题栏 / 菜单栏（Antigravity / File / View / Window）
+                if (
+                  rect.top <= 10 &&
+                  rect.height >= 24 &&
+                  rect.height <= 56 &&
+                  rect.width >= vw * 0.55
+                ) {
+                  targets.add(el);
                   return;
                 }
 
@@ -1481,6 +1538,7 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
  */
 function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     const cfg = loadConfig();
+    ensureTitleBarHost(win, foregroundColor, backgroundColor);
 
     const bgController = setupBackgroundController(win);
     const panelController = setupSettingsPanelController(win, foregroundColor, backgroundColor);
@@ -1488,6 +1546,7 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     const windowEntry = {
         applyConfig(nextCfg) {
             bgController.applyConfig(nextCfg);
+            syncTitleBarOverlayForConfig(win, nextCfg);
         },
     };
     activeWindowControllers.add(windowEntry);
@@ -1495,10 +1554,18 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     win.once("closed", () => {
         activeWindowControllers.delete(windowEntry);
         bgController.dispose();
-        panelController.dispose();
+        try {
+            panelController.dispose();
+        }
+        catch (_) {
+            // Ignore already-destroyed webContents
+        }
     });
 
     if (cfg.bootEnabled) {
         playBootOverlay(win, foregroundColor, backgroundColor);
+    }
+    else {
+        syncTitleBarOverlayForConfig(win, cfg);
     }
 }
