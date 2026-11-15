@@ -608,24 +608,45 @@ function setupBackgroundController(win) {
               return layer;
             };
 
+            const colorCanvas = document.createElement("canvas");
+            colorCanvas.width = 1;
+            colorCanvas.height = 1;
+            const colorCtx = colorCanvas.getContext("2d", { willReadFrequently: true });
+            const colorCache = new Map();
+
             const parseRgba = (colorStr) => {
-              if (!colorStr || colorStr === "transparent") return null;
-              const match = colorStr.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/i);
-              if (!match) return null;
-              const a = match[4] !== undefined ? parseFloat(match[4]) : 1;
-              if (a <= 0.02) return null;
-              return {
-                r: parseInt(match[1], 10),
-                g: parseInt(match[2], 10),
-                b: parseInt(match[3], 10),
-                a
-              };
+              if (!colorStr || colorStr === "transparent" || colorStr === "none") return null;
+              if (colorCache.has(colorStr)) return colorCache.get(colorStr);
+              let res = null;
+              const match = colorStr.match(/rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)(?:[,/\\s]+([\\d.]+%?))?\\s*\\)/i);
+              if (match) {
+                let a = 1;
+                if (match[4] !== undefined) {
+                  a = match[4].endsWith("%") ? parseFloat(match[4]) / 100 : parseFloat(match[4]);
+                }
+                if (a > 0.02) {
+                  res = { r: parseInt(match[1], 10), g: parseInt(match[2], 10), b: parseInt(match[3], 10), a };
+                }
+              } else if (colorCtx) {
+                colorCtx.clearRect(0, 0, 1, 1);
+                colorCtx.fillStyle = "rgba(0,0,0,0)";
+                colorCtx.fillStyle = colorStr;
+                colorCtx.fillRect(0, 0, 1, 1);
+                const d = colorCtx.getImageData(0, 0, 1, 1).data;
+                if (d[3] > 5) {
+                  res = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+                }
+              }
+              if (colorCache.size > 500) colorCache.clear();
+              colorCache.set(colorStr, res);
+              return res;
             };
 
             const clearPreviousOverrides = () => {
               document.querySelectorAll("[data-shittim-bg-cleared='1']").forEach((el) => {
                 el.style.removeProperty("background-color");
                 el.style.removeProperty("background-image");
+                el.style.removeProperty("box-shadow");
                 el.removeAttribute("data-shittim-bg-cleared");
               });
               document.querySelectorAll("[data-shittim-ui-target='1']").forEach((el) => {
@@ -634,15 +655,38 @@ function setupBackgroundController(win) {
               });
             };
 
+            const ensureStickyClearStyle = (enabled) => {
+              let styleEl = document.getElementById("shittim-anti-sticky-style");
+              if (!enabled) {
+                if (styleEl) styleEl.remove();
+                return;
+              }
+              if (!styleEl && document.head) {
+                styleEl = document.createElement("style");
+                styleEl.id = "shittim-anti-sticky-style";
+                styleEl.textContent = [
+                  "[data-shittim-bg-cleared='1'],",
+                  "[data-shittim-bg-cleared='1']::before,",
+                  "[data-shittim-bg-cleared='1']::after {",
+                  "  background-color: transparent !important;",
+                  "  background-image: none !important;",
+                  "  box-shadow: none !important;",
+                  "}"
+                ].join(" ");
+                document.head.appendChild(styleEl);
+              }
+            };
+
             const detectIsDarkTheme = () => {
               const candidates = [
                 document.getElementById("root")?.firstElementChild,
                 document.getElementById("root"),
+                document.body?.firstElementChild,
                 document.body,
                 document.documentElement
               ];
               for (const el of candidates) {
-                if (!el) continue;
+                if (!el || el.id === "shittim-arona-bg-layer") continue;
                 const rgba = parseRgba(getComputedStyle(el).backgroundColor);
                 if (rgba) {
                   const lum = (0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b) / 255;
@@ -665,11 +709,12 @@ function setupBackgroundController(win) {
               const vw = window.innerWidth || 1;
               const vh = window.innerHeight || 1;
               const targets = new Set();
+              const sidebarItems = new Set();
               const fullWrappers = new Set();
               const stickyWrappers = new Set();
 
-              const root = document.getElementById("root");
-              if (root) {
+              const root = document.getElementById("root") || (document.body ? document.body.children[1] : null);
+              if (root && root.id !== "shittim-arona-bg-layer") {
                 if (getComputedStyle(root).position === "static") {
                   root.style.position = "relative";
                 }
@@ -686,16 +731,26 @@ function setupBackgroundController(win) {
                 );
               };
 
-              const addPanelAndInnerLayers = (panelEl, panelRect) => {
+              const addPanelAndInnerLayers = (panelEl, panelRect, isLeftSidebar) => {
                 targets.add(panelEl);
                 panelEl.querySelectorAll("div, aside, nav, section, header, footer, ul").forEach((child) => {
                   if (isSkippedTag(child)) return;
                   const cRect = child.getBoundingClientRect();
-                  if (cRect.width < panelRect.width * 0.65 && cRect.height < panelRect.height * 0.5) return;
+                  if (cRect.width < panelRect.width * 0.55 && cRect.height < panelRect.height * 0.4) return;
                   if (parseRgba(getComputedStyle(child).backgroundColor)) {
                     targets.add(child);
                   }
                 });
+
+                if (isLeftSidebar) {
+                  panelEl.querySelectorAll("button, a, [role='button'], div").forEach((item) => {
+                    const iRect = item.getBoundingClientRect();
+                    if (iRect.width < panelRect.width * 0.48 || iRect.height < 22 || iRect.height > 64) return;
+                    if (parseRgba(getComputedStyle(item).backgroundColor)) {
+                      sidebarItems.add(item);
+                    }
+                  });
+                }
               };
 
               // 1. 定位对话输入框外层卡片容器及其内部背景层
@@ -705,7 +760,7 @@ function setupBackgroundController(win) {
                 }
                 const chain = [];
                 let p = inputEl.parentElement;
-                for (let depth = 0; p && depth < 6 && p !== document.body; depth += 1, p = p.parentElement) {
+                for (let depth = 0; p && depth < 7 && p !== document.body; depth += 1, p = p.parentElement) {
                   const rect = p.getBoundingClientRect();
                   if (rect.width < 180 || rect.height < 36 || rect.height > 420) continue;
                   const cs = getComputedStyle(p);
@@ -722,7 +777,9 @@ function setupBackgroundController(win) {
               });
 
               // 2. 扫描布局容器：全屏底色透出 + 左侧边栏 + 右侧 Overview + 中间对话气泡及外层黑边
-              const allEls = document.querySelectorAll("#root div, #root aside, #root section, #root nav, #root main");
+              const allEls = document.body
+                ? document.body.querySelectorAll("div, aside, section, nav, main, header, footer, article, ul, form")
+                : [];
               allEls.forEach((el) => {
                 if (isSkippedTag(el) || el.tagName === "TEXTAREA" || el.id === "shittim-arona-bg-layer") return;
                 const rect = el.getBoundingClientRect();
@@ -730,6 +787,14 @@ function setupBackgroundController(win) {
 
                 const cs = getComputedStyle(el);
                 const rgba = parseRgba(cs.backgroundColor);
+                const hasGradient = Boolean(cs.backgroundImage && cs.backgroundImage.includes("gradient"));
+                const isStickyBar = cs.position === "sticky" && rect.height <= 220 && rect.width >= 180;
+
+                // 独立的渐变遮罩条 / sticky 遮罩条（即使 background-color 为透明也清理）
+                if ((hasGradient || isStickyBar) && rect.left >= 100 && rect.width >= 180 && rect.height <= 220) {
+                  stickyWrappers.add(el);
+                }
+
                 if (!rgba) return;
 
                 // 全屏/准全屏底色包装层：透出底层阿罗娜房间背景
@@ -745,7 +810,7 @@ function setupBackgroundController(win) {
                   rect.width <= 480 &&
                   rect.height >= vh * 0.45
                 ) {
-                  addPanelAndInnerLayers(el, rect);
+                  addPanelAndInnerLayers(el, rect, true);
                   return;
                 }
 
@@ -756,7 +821,7 @@ function setupBackgroundController(win) {
                   rect.width <= 640 &&
                   rect.height >= vh * 0.35
                 ) {
-                  addPanelAndInnerLayers(el, rect);
+                  addPanelAndInnerLayers(el, rect, false);
                   return;
                 }
 
@@ -771,21 +836,35 @@ function setupBackgroundController(win) {
                 ) {
                   targets.add(el);
 
-                  // 向上清理紧邻的 sticky/row 矩形黑边父容器（含实色底或渐变遮罩）
+                  // 向上清理紧邻的 sticky/row 矩形黑边父容器及其兄弟遮罩节点
                   let wp = el.parentElement;
-                  for (let d = 0; wp && d < 3 && wp !== document.body && wp.id !== "root"; d += 1, wp = wp.parentElement) {
+                  for (let d = 0; wp && d < 5 && wp !== document.body && wp.id !== "root"; d += 1, wp = wp.parentElement) {
                     const wpRect = wp.getBoundingClientRect();
-                    if (wpRect.height <= rect.height + 72 && wpRect.width <= rect.width + 160) {
+                    if (wpRect.height <= rect.height + 120 && wpRect.width <= vw * 0.92) {
                       const wpCs = getComputedStyle(wp);
-                      if (parseRgba(wpCs.backgroundColor) || (wpCs.backgroundImage && wpCs.backgroundImage !== "none")) {
+                      if (
+                        parseRgba(wpCs.backgroundColor) ||
+                        (wpCs.backgroundImage && wpCs.backgroundImage !== "none") ||
+                        (wpCs.boxShadow && wpCs.boxShadow !== "none")
+                      ) {
                         stickyWrappers.add(wp);
                       }
+                      Array.from(wp.children).forEach((sib) => {
+                        if (sib === el || sib.contains(el) || isSkippedTag(sib)) return;
+                        const sRect = sib.getBoundingClientRect();
+                        if (sRect.height <= 120 && sRect.width >= 120) {
+                          const sCs = getComputedStyle(sib);
+                          if (parseRgba(sCs.backgroundColor) || (sCs.backgroundImage && sCs.backgroundImage.includes("gradient"))) {
+                            stickyWrappers.add(sib);
+                          }
+                        }
+                      });
                     }
                   }
                 }
               });
 
-              return { targets, fullWrappers, stickyWrappers };
+              return { targets, sidebarItems, fullWrappers, stickyWrappers };
             };
 
             const applyLayer = () => {
@@ -797,6 +876,8 @@ function setupBackgroundController(win) {
               clearPreviousOverrides();
 
               const isBgEnabled = cur.mode !== "off";
+              ensureStickyClearStyle(isBgEnabled);
+
               let useNight = false;
               if (cur.mode === "night") {
                 useNight = true;
@@ -823,7 +904,7 @@ function setupBackgroundController(win) {
                 return;
               }
 
-              const { targets, fullWrappers, stickyWrappers } = collectUiTargets();
+              const { targets, sidebarItems, fullWrappers, stickyWrappers } = collectUiTargets();
 
               if (isBgEnabled) {
                 fullWrappers.forEach((el) => {
@@ -835,6 +916,7 @@ function setupBackgroundController(win) {
                   el.setAttribute("data-shittim-bg-cleared", "1");
                   el.style.setProperty("background-color", "transparent", "important");
                   el.style.setProperty("background-image", "none", "important");
+                  el.style.setProperty("box-shadow", "none", "important");
                 });
               }
 
@@ -843,6 +925,20 @@ function setupBackgroundController(win) {
                   const rgba = parseRgba(getComputedStyle(el).backgroundColor);
                   if (!rgba) return;
                   const finalAlpha = Math.max(0, Math.min(1, rgba.a * uiAlpha));
+                  el.setAttribute("data-shittim-ui-target", "1");
+                  el.style.setProperty(
+                    "background-color",
+                    "rgba(" + rgba.r + ", " + rgba.g + ", " + rgba.b + ", " + finalAlpha.toFixed(3) + ")",
+                    "important"
+                  );
+                });
+
+                const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
+                sidebarItems.forEach((el) => {
+                  if (targets.has(el)) return;
+                  const rgba = parseRgba(getComputedStyle(el).backgroundColor);
+                  if (!rgba) return;
+                  const finalAlpha = Math.max(0.18, Math.min(1, rgba.a * sideItemAlpha));
                   el.setAttribute("data-shittim-ui-target", "1");
                   el.style.setProperty(
                     "background-color",
@@ -911,7 +1007,14 @@ function setupBackgroundController(win) {
             syncBackgroundToRenderer(nextCfg);
         },
         dispose() {
-            win.webContents.off("did-finish-load", onDidFinishLoad);
+            try {
+                if (!win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+                    win.webContents.off("did-finish-load", onDidFinishLoad);
+                }
+            }
+            catch (_) {
+                // Ignore already-destroyed webContents on window close
+            }
         },
     };
 }
