@@ -370,8 +370,10 @@
       /**
        * 1:1 复刻 GradientTriangleBackground.tsx 的同余随机数与散落三角形平铺生成算法
        */
-      const initialW = Math.max(window.innerWidth || 1400, 1400);
-      const initialH = Math.max(window.innerHeight || 900, 900);
+      const screenW = (window.screen && window.screen.width) || 2560;
+      const screenH = (window.screen && window.screen.height) || 1440;
+      const initialW = Math.max(window.innerWidth || 1400, screenW, 2560);
+      const initialH = Math.max(window.innerHeight || 900, screenH, 1440);
       const LONGEST_EDGE = Math.max(initialW, initialH);
       const OVERSIZE = LONGEST_EDGE * 2;
       const OFFSET = -LONGEST_EDGE / 2;
@@ -582,80 +584,77 @@
        */
       let cancelled = false;
       async function runBootSequence() {
-        // 1. await animate(iconOpacity, 1, 400); await wait(120);
-        await animateValue(0, 1, 400, (v) => {
+        // 1. 初始图标入场
+        await animateValue(0, 1, 280, (v) => {
           iconGroup.style.opacity = String(v);
         });
-        await wait(120);
+        await wait(80);
         if (cancelled) return;
 
-        // 2. animate(bgOpacity, 1, 800); await animate(progress, 20, 400);
+        // 2. 背景渐显 + 进度条推进至 20%
         document.title = "SHITTIM_BG_LIGHT";
-        animateValue(0, 1, 800, (v) => {
+        animateValue(0, 1, 550, (v) => {
           bgLayer.style.opacity = String(v);
         });
-        await animateValue(0, 20, 400, (v) => {
+        await animateValue(0, 20, 260, (v) => {
           setProgressValue(v);
         });
         if (cancelled) return;
 
-        // 3. await Promise.all([updateSettled, wait(400)]);
-        await wait(400);
+        // 3. 短暂停顿后快速满进度
+        await wait(220);
         if (cancelled) return;
 
-        // 4. await animate(progress, 100, 300);
-        await animateValue(currentProgress, 100, 300, (v) => {
+        // 4. 进度推进至 100%
+        await animateValue(currentProgress, 100, 220, (v) => {
           setProgressValue(v);
         });
         if (cancelled) return;
 
-        // 5. setIconMode('heart'); await animate(completeOpacity, 1, 300); await wait(450);
+        // 5. 切换心形图标并显示完成文案
         aronaImg.src = HEART_DATA_URI;
         percentText.style.display = "none";
         completeText.style.display = "block";
-        await animateValue(0, 1, 300, (v) => {
+        await animateValue(0, 1, 200, (v) => {
           completeText.style.opacity = String(v);
         });
-        await wait(450);
+        await wait(240);
         if (cancelled) return;
 
-        // 6. animate(loaderGroupOpacity, 0, 400); await wait(150);
-        animateValue(1, 0, 400, (v) => {
+        // 6. 进度组退场
+        animateValue(1, 0, 260, (v) => {
           loaderGroup.style.opacity = String(v);
         });
-        await wait(150);
+        await wait(80);
         if (cancelled) return;
 
-        // 7. await Promise.all([animate(logoGroupOpacity, 1, 550), animate(logoScale, 1, 550)]);
+        // 7. 夏莱徽标 + 副标题入场（此时累计约 1.8~2.0 秒，达到最短展示门槛）
+        setGlitchActive(true);
         await Promise.all([
-          animateValue(0, 1, 550, (v) => {
+          animateValue(0, 1, 360, (v) => {
             logoGroup.style.opacity = String(v);
           }),
-          animateValue(0.85, 1, 550, (v) => {
+          animateValue(0.85, 1, 360, (v) => {
             logoGroup.style.transform = `scale(${v})`;
+          }),
+          animateValue(0, 1, 360, (v) => {
+            subtitleGroup.style.opacity = String(v);
           }),
         ]);
         if (cancelled) return;
 
-        // 8. setGlitchActive(true); await animate(subtitleOpacity, 1, 450); await wait(900);
-        setGlitchActive(true);
-        await animateValue(0, 1, 450, (v) => {
-          subtitleGroup.style.opacity = String(v);
-        });
-        await wait(900);
-        if (cancelled) return;
-
-        // 8.5 通知宿主：第二阶段（夏莱徽标 + 双环旋转 + 故障字幕）已满 900ms 最低展示时长。
-        // 若在 Electron 内部运行，则在此处保持动态旋转与乱码闪烁，直到宿主确认底层 #root 已真正渲染完毕！
+        // 8. 通知宿主已达到最短展示（夏莱徽标已出现）；若主界面已就绪则立即淡出，否则继续旋转等待
         document.title = "SHITTIM_STAGE2_READY";
         if (isEmbeddedInElectron) {
           await hostReadyPromise;
+        } else {
+          await wait(700);
         }
         if (cancelled) return;
 
-        // 9. await animate(blackout, 1, 500); onFinish();
+        // 9. 平滑黑场过渡并淡出进入主界面
         document.title = "SHITTIM_BG_BLACK";
-        await animateValue(0, 1, 500, (v) => {
+        await animateValue(0, 1, 280, (v) => {
           blackoutLayer.style.opacity = String(v);
         });
         if (!cancelled) {

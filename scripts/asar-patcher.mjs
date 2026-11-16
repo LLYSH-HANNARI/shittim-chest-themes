@@ -19,6 +19,8 @@ const HTML_SOURCE_PATH = path.join(PROJECT_ROOT, "src", "shittim-chest.html");
 const PATCH_TEMPLATE_PATH = path.join(PROJECT_ROOT, "src", "loadingOverlay.patch.js");
 const BG_DAY_PATH = path.join(PROJECT_ROOT, "assets", "BG_AronaRoom.jpg");
 const BG_NIGHT_PATH = path.join(PROJECT_ROOT, "assets", "BG_AronaRoom_Night.jpg");
+const AVATAR_ARONA_PATH = path.join(PROJECT_ROOT, "assets", "A.R.O.N.A-Arona-avatar.png");
+const AVATAR_PLANA_PATH = path.join(PROJECT_ROOT, "assets", "A.R.O.N.A-Plana-avatar.png");
 
 const ASAR_BLOCK_SIZE = 4 * 1024 * 1024; // 4MB per block (Electron standard)
 
@@ -147,8 +149,16 @@ function buildPatchedLoadingOverlayBuffer() {
   const bgNightBase64 = fs.existsSync(BG_NIGHT_PATH)
     ? fs.readFileSync(BG_NIGHT_PATH).toString("base64")
     : "";
+  const avatarAronaBase64 = fs.existsSync(AVATAR_ARONA_PATH)
+    ? fs.readFileSync(AVATAR_ARONA_PATH).toString("base64")
+    : "";
+  const avatarPlanaBase64 = fs.existsSync(AVATAR_PLANA_PATH)
+    ? fs.readFileSync(AVATAR_PLANA_PATH).toString("base64")
+    : "";
   const normalizedBgDayPath = BG_DAY_PATH.replace(/\\/g, "\\\\");
   const normalizedBgNightPath = BG_NIGHT_PATH.replace(/\\/g, "\\\\");
+  const normalizedAronaPath = AVATAR_ARONA_PATH.replace(/\\/g, "\\\\");
+  const normalizedPlanaPath = AVATAR_PLANA_PATH.replace(/\\/g, "\\\\");
 
   let patchJs = fs.readFileSync(PATCH_TEMPLATE_PATH, "utf-8");
   patchJs = patchJs.replace("__SHITTIM_HOT_RELOAD_HTML_PATH__", () => normalizedHtmlPath);
@@ -157,6 +167,10 @@ function buildPatchedLoadingOverlayBuffer() {
   patchJs = patchJs.replace("__SHITTIM_BG_DAY_BASE64__", () => bgDayBase64);
   patchJs = patchJs.replace("__SHITTIM_BG_NIGHT_PATH__", () => normalizedBgNightPath);
   patchJs = patchJs.replace("__SHITTIM_BG_NIGHT_BASE64__", () => bgNightBase64);
+  patchJs = patchJs.replace("__SHITTIM_AVATAR_ARONA_PATH__", () => normalizedAronaPath);
+  patchJs = patchJs.replace("__SHITTIM_AVATAR_ARONA_BASE64__", () => avatarAronaBase64);
+  patchJs = patchJs.replace("__SHITTIM_AVATAR_PLANA_PATH__", () => normalizedPlanaPath);
+  patchJs = patchJs.replace("__SHITTIM_AVATAR_PLANA_BASE64__", () => avatarPlanaBase64);
 
   return Buffer.from(patchJs, "utf-8");
 }
