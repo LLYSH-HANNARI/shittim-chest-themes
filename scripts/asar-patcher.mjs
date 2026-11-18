@@ -21,6 +21,8 @@ const BG_DAY_PATH = path.join(PROJECT_ROOT, "assets", "BG_AronaRoom.jpg");
 const BG_NIGHT_PATH = path.join(PROJECT_ROOT, "assets", "BG_AronaRoom_Night.jpg");
 const AVATAR_ARONA_PATH = path.join(PROJECT_ROOT, "assets", "A.R.O.N.A-Arona-avatar.png");
 const AVATAR_PLANA_PATH = path.join(PROJECT_ROOT, "assets", "A.R.O.N.A-Plana-avatar.png");
+const SCHALE_MARK_PATH = path.join(PROJECT_ROOT, "assets", "schale-mark.png");
+const ARONA_HALO_PATH = path.join(PROJECT_ROOT, "assets", "arona-halo.png");
 
 const ASAR_BLOCK_SIZE = 4 * 1024 * 1024; // 4MB per block (Electron standard)
 
@@ -155,10 +157,18 @@ function buildPatchedLoadingOverlayBuffer() {
   const avatarPlanaBase64 = fs.existsSync(AVATAR_PLANA_PATH)
     ? fs.readFileSync(AVATAR_PLANA_PATH).toString("base64")
     : "";
+  const schaleBase64 = fs.existsSync(SCHALE_MARK_PATH)
+    ? fs.readFileSync(SCHALE_MARK_PATH).toString("base64")
+    : "";
+  const haloBase64 = fs.existsSync(ARONA_HALO_PATH)
+    ? fs.readFileSync(ARONA_HALO_PATH).toString("base64")
+    : "";
   const normalizedBgDayPath = BG_DAY_PATH.replace(/\\/g, "\\\\");
   const normalizedBgNightPath = BG_NIGHT_PATH.replace(/\\/g, "\\\\");
   const normalizedAronaPath = AVATAR_ARONA_PATH.replace(/\\/g, "\\\\");
   const normalizedPlanaPath = AVATAR_PLANA_PATH.replace(/\\/g, "\\\\");
+  const normalizedSchalePath = SCHALE_MARK_PATH.replace(/\\/g, "\\\\");
+  const normalizedHaloPath = ARONA_HALO_PATH.replace(/\\/g, "\\\\");
 
   let patchJs = fs.readFileSync(PATCH_TEMPLATE_PATH, "utf-8");
   patchJs = patchJs.replace("__SHITTIM_HOT_RELOAD_HTML_PATH__", () => normalizedHtmlPath);
@@ -171,6 +181,10 @@ function buildPatchedLoadingOverlayBuffer() {
   patchJs = patchJs.replace("__SHITTIM_AVATAR_ARONA_BASE64__", () => avatarAronaBase64);
   patchJs = patchJs.replace("__SHITTIM_AVATAR_PLANA_PATH__", () => normalizedPlanaPath);
   patchJs = patchJs.replace("__SHITTIM_AVATAR_PLANA_BASE64__", () => avatarPlanaBase64);
+  patchJs = patchJs.replace("__SHITTIM_SCHALE_PATH__", () => normalizedSchalePath);
+  patchJs = patchJs.replace("__SHITTIM_SCHALE_BASE64__", () => schaleBase64);
+  patchJs = patchJs.replace("__SHITTIM_HALO_PATH__", () => normalizedHaloPath);
+  patchJs = patchJs.replace("__SHITTIM_HALO_BASE64__", () => haloBase64);
 
   return Buffer.from(patchJs, "utf-8");
 }

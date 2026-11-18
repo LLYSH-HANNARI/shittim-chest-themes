@@ -22,14 +22,19 @@ const AVATAR_ARONA_PATH = "__SHITTIM_AVATAR_ARONA_PATH__";
 const AVATAR_ARONA_BASE64 = "__SHITTIM_AVATAR_ARONA_BASE64__";
 const AVATAR_PLANA_PATH = "__SHITTIM_AVATAR_PLANA_PATH__";
 const AVATAR_PLANA_BASE64 = "__SHITTIM_AVATAR_PLANA_BASE64__";
+const SCHALE_MARK_PATH = "__SHITTIM_SCHALE_PATH__";
+const SCHALE_MARK_BASE64 = "__SHITTIM_SCHALE_BASE64__";
+const ARONA_HALO_PATH = "__SHITTIM_HALO_PATH__";
+const ARONA_HALO_BASE64 = "__SHITTIM_HALO_BASE64__";
 
 const DEFAULT_CONFIG = {
     bootEnabled: true,
     shortcut: "Ctrl+Shift+A",
     shortcutVersion: 2,
     backgroundMode: "auto", // "auto" | "day" | "night" | "off"
-    backgroundOpacity: 0.25,
+    backgroundOpacity: 0.42,
     uiPanelOpacity: 0.78,
+    glassLevel: "standard", // "standard" | "lite"
     showGeminiAvatar: true,
 };
 
@@ -41,6 +46,9 @@ let cachedBgDataUrls = null;
 
 /** 缓存已解析的 Arona / Plana 头像 Data URL */
 let cachedAvatarDataUrls = null;
+
+/** 缓存已解析的夏莱徽标 / 光环 Data URL */
+let cachedDecorDataUrls = null;
 
 /**
  * 获取持久化配置文件路径（%APPDATA%/Antigravity/shittim-config.json）
@@ -87,6 +95,7 @@ function normalizeConfig(raw) {
         ? Math.max(0.0, Math.min(1.0, Math.round(uiOpacityNum * 100) / 100))
         : DEFAULT_CONFIG.uiPanelOpacity;
 
+    cfg.glassLevel = ["standard", "lite"].includes(cfg.glassLevel) ? cfg.glassLevel : DEFAULT_CONFIG.glassLevel;
     cfg.showGeminiAvatar = typeof cfg.showGeminiAvatar === "boolean" ? cfg.showGeminiAvatar : DEFAULT_CONFIG.showGeminiAvatar;
 
     return cfg;
@@ -184,6 +193,41 @@ function getAvatarDataUrls() {
         };
     }
     return cachedAvatarDataUrls;
+}
+
+/**
+ * 获取夏莱徽标与光环剪影 Data URL
+ */
+function getDecorDataUrls() {
+    if (!cachedDecorDataUrls) {
+        cachedDecorDataUrls = {
+            schale: resolveImageDataUrl(SCHALE_MARK_PATH, SCHALE_MARK_BASE64, "image/png"),
+            halo: resolveImageDataUrl(ARONA_HALO_PATH, ARONA_HALO_BASE64, "image/png"),
+        };
+    }
+    return cachedDecorDataUrls;
+}
+
+/**
+ * 在主进程侧统一解析当前生效的日/夜模式（供标题栏图标色与设置面板使用）
+ * @param {object} cfg
+ */
+function resolveEffectiveIsNight(cfg) {
+    if (cfg && cfg.backgroundMode === "night") {
+        return true;
+    }
+    if (cfg && cfg.backgroundMode === "day") {
+        return false;
+    }
+    try {
+        if (electron_1.nativeTheme && typeof electron_1.nativeTheme.shouldUseDarkColors === "boolean") {
+            return electron_1.nativeTheme.shouldUseDarkColors;
+        }
+    }
+    catch (_) {
+        // Ignore
+    }
+    return true;
 }
 
 const shittimConvDbModelCache = new Map();
@@ -385,11 +429,16 @@ function syncTitleBarOverlayForConfig(win, cfg) {
         return;
     }
     const needTransparent = cfg.backgroundMode !== "off" || (typeof cfg.uiPanelOpacity === "number" && cfg.uiPanelOpacity < 0.999);
+    const symbolColor = cfg.backgroundMode === "day"
+        ? "#14263D"
+        : cfg.backgroundMode === "night"
+            ? "#E8F1FF"
+            : host.savedHostOptions.symbolColor;
     try {
         if (needTransparent) {
             host.originalSetTitleBarOverlay({
                 color: "#00000000",
-                symbolColor: host.savedHostOptions.symbolColor,
+                symbolColor,
                 height: host.savedHostOptions.height || 30,
             });
         }
@@ -762,6 +811,7 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
  */
 function setupBackgroundController(win) {
     const bgUrls = getBackgroundDataUrls();
+    const decorUrls = getDecorDataUrls();
 
     const syncBackgroundToRenderer = (cfg) => {
         if (win.isDestroyed() || win.webContents.isDestroyed()) {
@@ -772,8 +822,11 @@ function setupBackgroundController(win) {
             mode: cfg.backgroundMode,
             opacity: cfg.backgroundOpacity,
             uiOpacity: cfg.uiPanelOpacity,
+            glassLevel: cfg.glassLevel || "standard",
             dayUrl: bgUrls.day,
             nightUrl: bgUrls.night,
+            schaleUrl: decorUrls.schale,
+            haloUrl: decorUrls.halo,
             showAvatar: cfg.showGeminiAvatar !== false,
             aronaUrl: avatarUrls.day,
             planaUrl: avatarUrls.night,
@@ -854,6 +907,7 @@ function setupBackgroundController(win) {
               });
               document.querySelectorAll("[data-shittim-topbar='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-topbar");
+                el.removeAttribute("data-shittim-topbar-empty-center");
               });
               document.querySelectorAll("[data-shittim-topbar-controls='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-topbar-controls");
@@ -891,10 +945,24 @@ function setupBackgroundController(win) {
               }
             };
 
-            const ensureGlassThemeStyle = (enabled, uiAlpha, isDark) => {
+            const resolveShittimTheme = (latestCfg) => {
+              const hostIsDark = detectIsDarkTheme();
+              const mode = latestCfg && latestCfg.mode ? latestCfg.mode : "auto";
+              const isNight = mode === "night" ? true : mode === "day" ? false : hostIsDark;
+              return {
+                isNight,
+                hostIsDark,
+                persona: isNight ? "plana" : "arona",
+                mismatch: isNight !== hostIsDark
+              };
+            };
+
+            const ensureGlassThemeStyle = (enabled, uiAlpha, theme, glassLevel, decor) => {
               let styleEl = document.getElementById("shittim-arona-glass-style");
               if (!enabled) {
                 if (styleEl) styleEl.remove();
+                document.documentElement.removeAttribute("data-shittim-persona");
+                document.documentElement.removeAttribute("data-shittim-mismatch");
                 return;
               }
               if (!styleEl && document.head) {
@@ -904,92 +972,202 @@ function setupBackgroundController(win) {
               }
               if (!styleEl) return;
 
-              const modeKey = (isDark ? "dark" : "light") + ":" + uiAlpha.toFixed(2);
+              const isNight = Boolean(theme && theme.isNight);
+              const persona = theme && theme.persona ? theme.persona : (isNight ? "plana" : "arona");
+              const mismatch = Boolean(theme && theme.mismatch);
+              const isLite = glassLevel === "lite" || uiAlpha >= 0.95;
+              const schaleUrl = decor && decor.schaleUrl ? decor.schaleUrl : "";
+              const haloUrl = decor && decor.haloUrl ? decor.haloUrl : "";
+
+              document.documentElement.setAttribute("data-shittim-persona", persona);
+              if (mismatch) {
+                document.documentElement.setAttribute("data-shittim-mismatch", "1");
+              } else {
+                document.documentElement.removeAttribute("data-shittim-mismatch");
+              }
+
+              const modeKey = [
+                isNight ? "night" : "day",
+                mismatch ? "m1" : "m0",
+                uiAlpha.toFixed(2),
+                isLite ? "lite" : "std",
+                schaleUrl ? "s1" : "s0",
+                haloUrl ? "h1" : "h0"
+              ].join(":");
               if (styleEl.dataset.modeKey === modeKey) return;
               styleEl.dataset.modeKey = modeKey;
 
-              // 按日/夜模式统一计算与 uiAlpha 联动的玻璃表面透明度
-              const sidebarAlpha = (isDark ? 0.60 * uiAlpha : 0.74 * uiAlpha).toFixed(3);
-              const cardAlpha = (isDark ? 0.64 * uiAlpha : 0.80 * uiAlpha).toFixed(3);
-              const composerAlpha = (isDark ? 0.68 * uiAlpha : 0.84 * uiAlpha).toFixed(3);
-              const bubbleAlpha = (isDark ? 0.68 * uiAlpha : 0.84 * uiAlpha).toFixed(3);
-              const codeAlpha = (isDark ? 0.76 * Math.max(0.35, uiAlpha) : 0.88 * Math.max(0.5, uiAlpha)).toFixed(3);
+              const k = Math.max(0, Math.min(1, uiAlpha));
+              const calcAlpha = (floorVal, ceilVal, liteBoost = 0) => {
+                const base = floorVal + (ceilVal - floorVal) * k;
+                return Math.min(0.98, base + (isLite ? liteBoost : 0)).toFixed(3);
+              };
 
-              // 什亭之匣双生主题 Token（由宿主明暗主题驱动，确保与原生图标/组件无冲突）
-              const tokens = isDark
+              // 分层 α（L2 阅读层最轻透、L3 Chrome 适度磨砂、L4 浮层最实）
+              const chromeAlpha = calcAlpha(isNight ? 0.36 : 0.38, isNight ? 0.70 : 0.72, 0.12);
+              const topbarAlpha = (Number(chromeAlpha) * 0.62).toFixed(3);
+              const composerAlpha = calcAlpha(isNight ? 0.46 : 0.50, isNight ? 0.78 : 0.82, 0.10);
+              const readAlpha = calcAlpha(isNight ? 0.20 : 0.22, isNight ? 0.52 : 0.58, 0.08);
+              const bubbleAlpha = calcAlpha(isNight ? 0.34 : 0.40, isNight ? 0.62 : 0.78, 0.08);
+              const codeAlpha = calcAlpha(isNight ? 0.66 : 0.72, isNight ? 0.86 : 0.92, 0.04);
+
+              const blurChrome = isLite ? "none" : "blur(14px) saturate(160%)";
+              const blurComposer = isLite ? "none" : "blur(18px) saturate(170%)";
+              const blurFloat = isLite ? "none" : "blur(24px) saturate(170%)";
+
+              const tokens = isNight
                 ? [
-                    "--shittim-surface-sidebar: rgba(13, 21, 35, " + sidebarAlpha + ");",
-                    "--shittim-surface-card: rgba(16, 26, 44, " + cardAlpha + ");",
-                    "--shittim-surface-composer: rgba(18, 29, 48, " + composerAlpha + ");",
-                    "--shittim-surface-bubble: rgba(24, 42, 68, " + bubbleAlpha + ");",
-                    "--shittim-surface-code: rgba(10, 16, 28, " + codeAlpha + ");",
-                    "--shittim-surface-popup: rgba(14, 22, 38, 0.88);",
-                    "--shittim-surface-frosted: rgba(16, 26, 44, 0.66);",
-                    "--shittim-surface-hover: rgba(143, 211, 244, 0.12);",
-                    "--shittim-surface-active: rgba(143, 211, 244, 0.18);",
-                    "--shittim-cta-bg: rgba(143, 211, 244, 0.16);",
-                    "--shittim-cta-bg-hover: rgba(143, 211, 244, 0.26);",
-                    "--shittim-cta-border: rgba(143, 211, 244, 0.45);",
-                    "--shittim-cta-text: #EAF3FF;",
-                    "--shittim-border: rgba(155, 216, 250, 0.30);",
-                    "--shittim-border-subtle: rgba(143, 211, 244, 0.18);",
-                    "--shittim-border-active: rgba(143, 211, 244, 0.58);",
-                    "--shittim-focus-ring: 0 0 0 2px rgba(143, 211, 244, 0.22);",
-                    "--shittim-highlight-inset: inset 0 1px 0 rgba(210, 236, 255, 0.16);",
-                    "--shittim-shadow-sm: 0 4px 16px rgba(4, 10, 22, 0.28);",
-                    "--shittim-shadow-md: 0 8px 24px rgba(4, 10, 22, 0.36);",
-                    "--shittim-shadow-lg: 0 14px 36px rgba(2, 6, 16, 0.52);",
-                    "--shittim-text-primary: #EAF3FF;",
-                    "--shittim-text-secondary: #B4CBE3;",
-                    "--shittim-text-muted: #839EBA;",
-                    "--shittim-accent: #8FD3F4;"
+                    "--shittim-base-top: #0B1638;",
+                    "--shittim-base-bottom: #1B1848;",
+                    "--shittim-accent: #6EE7FF;",
+                    "--shittim-accent-strong: #9CF0FF;",
+                    "--shittim-accent-sub: #B9A6FF;",
+                    "--shittim-accent-sub-soft: rgba(185, 166, 255, 0.18);",
+                    "--shittim-accent-soft: rgba(110, 231, 255, 0.14);",
+                    "--shittim-accent-hud: rgba(110, 231, 255, 0.56);",
+                    "--shittim-warm: rgba(255, 217, 194, 0.55);",
+                    "--shittim-persona-ring: #B9A6FF;",
+                    "--shittim-persona-glow: rgba(185, 166, 255, 0.22);",
+                    "--shittim-surface-chrome: rgba(16, 26, 58, " + chromeAlpha + ");",
+                    "--shittim-surface-topbar: rgba(14, 24, 54, " + topbarAlpha + ");",
+                    "--shittim-surface-composer: rgba(20, 32, 70, " + composerAlpha + ");",
+                    "--shittim-surface-read: rgba(18, 30, 64, " + readAlpha + ");",
+                    "--shittim-surface-bubble: rgba(40, 78, 130, " + bubbleAlpha + ");",
+                    "--shittim-surface-code: rgba(8, 14, 34, " + codeAlpha + ");",
+                    "--shittim-surface-popup: rgba(16, 24, 54, 0.86);",
+                    "--shittim-surface-frosted: rgba(20, 32, 70, 0.68);",
+                    "--shittim-surface-hover: rgba(110, 231, 255, 0.10);",
+                    "--shittim-surface-active: rgba(110, 231, 255, 0.16);",
+                    "--shittim-text-primary: #E8F1FF;",
+                    "--shittim-text-secondary: #A9BEDD;",
+                    "--shittim-text-muted: #7489AD;",
+                    "--shittim-text-on-accent: #071230;",
+                    "--shittim-inline-code-text: #D7CCFF;",
+                    "--shittim-hairline: rgba(124, 200, 255, 0.16);",
+                    "--shittim-border: rgba(124, 200, 255, 0.28);",
+                    "--shittim-border-active: rgba(110, 231, 255, 0.62);",
+                    "--shittim-highlight-inset: inset 0 1px 0 rgba(190, 225, 255, 0.12);",
+                    "--shittim-edge-glow: 0 0 0 1px rgba(110, 231, 255, 0.08);",
+                    "--shittim-shadow-sm: 0 4px 16px rgba(2, 6, 24, 0.36);",
+                    "--shittim-shadow-md: 0 10px 30px rgba(2, 6, 24, 0.46);",
+                    "--shittim-shadow-lg: 0 18px 48px rgba(0, 4, 18, 0.60);",
+                    "--shittim-focus-ring: 0 0 0 3px rgba(110, 231, 255, 0.20);",
+                    "--shittim-header-tint: rgba(110, 231, 255, 0.10);",
+                    "--shittim-selected-start: rgba(110, 231, 255, 0.18);",
+                    "--shittim-selected-end: rgba(110, 231, 255, 0.04);"
                   ]
                 : [
-                    "--shittim-surface-sidebar: rgba(242, 248, 255, " + sidebarAlpha + ");",
-                    "--shittim-surface-card: rgba(247, 251, 255, " + cardAlpha + ");",
-                    "--shittim-surface-composer: rgba(250, 253, 255, " + composerAlpha + ");",
-                    "--shittim-surface-bubble: rgba(232, 244, 255, " + bubbleAlpha + ");",
-                    "--shittim-surface-code: rgba(238, 245, 253, " + codeAlpha + ");",
-                    "--shittim-surface-popup: rgba(248, 252, 255, 0.90);",
-                    "--shittim-surface-frosted: rgba(244, 250, 255, 0.72);",
-                    "--shittim-surface-hover: rgba(92, 168, 232, 0.12);",
-                    "--shittim-surface-active: rgba(92, 168, 232, 0.20);",
-                    "--shittim-cta-bg: rgba(92, 168, 232, 0.16);",
-                    "--shittim-cta-bg-hover: rgba(92, 168, 232, 0.26);",
-                    "--shittim-cta-border: rgba(72, 148, 224, 0.48);",
-                    "--shittim-cta-text: #124070;",
-                    "--shittim-border: rgba(92, 168, 232, 0.34);",
-                    "--shittim-border-subtle: rgba(92, 168, 232, 0.22);",
-                    "--shittim-border-active: rgba(72, 148, 224, 0.65);",
-                    "--shittim-focus-ring: 0 0 0 2px rgba(92, 168, 232, 0.26);",
-                    "--shittim-highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);",
-                    "--shittim-shadow-sm: 0 4px 16px rgba(24, 72, 128, 0.10);",
-                    "--shittim-shadow-md: 0 8px 24px rgba(24, 72, 128, 0.14);",
-                    "--shittim-shadow-lg: 0 14px 36px rgba(18, 56, 104, 0.18);",
-                    "--shittim-text-primary: #16263A;",
-                    "--shittim-text-secondary: #476280;",
-                    "--shittim-text-muted: #6E87A3;",
-                    "--shittim-accent: #3D95E0;"
+                    "--shittim-base-top: #DDF1FD;",
+                    "--shittim-base-bottom: #F8E6F3;",
+                    "--shittim-accent: #4AAEFF;",
+                    "--shittim-accent-strong: #1E8FEA;",
+                    "--shittim-accent-sub: #FF9EC7;",
+                    "--shittim-accent-sub-soft: #F6D7EF;",
+                    "--shittim-accent-soft: rgba(74, 174, 255, 0.12);",
+                    "--shittim-accent-hud: rgba(74, 174, 255, 0.55);",
+                    "--shittim-warm: #FFD9C2;",
+                    "--shittim-persona-ring: #4AAEFF;",
+                    "--shittim-persona-glow: rgba(74, 174, 255, 0.20);",
+                    "--shittim-surface-chrome: rgba(248, 252, 255, " + chromeAlpha + ");",
+                    "--shittim-surface-topbar: rgba(248, 252, 255, " + topbarAlpha + ");",
+                    "--shittim-surface-composer: rgba(255, 255, 255, " + composerAlpha + ");",
+                    "--shittim-surface-read: rgba(255, 255, 255, " + readAlpha + ");",
+                    "--shittim-surface-bubble: rgba(226, 242, 255, " + bubbleAlpha + ");",
+                    "--shittim-surface-code: rgba(244, 249, 255, " + codeAlpha + ");",
+                    "--shittim-surface-popup: rgba(250, 253, 255, 0.88);",
+                    "--shittim-surface-frosted: rgba(246, 251, 255, 0.74);",
+                    "--shittim-surface-hover: rgba(74, 174, 255, 0.10);",
+                    "--shittim-surface-active: rgba(74, 174, 255, 0.16);",
+                    "--shittim-text-primary: #14263D;",
+                    "--shittim-text-secondary: #4A6585;",
+                    "--shittim-text-muted: #7A91AB;",
+                    "--shittim-text-on-accent: #FFFFFF;",
+                    "--shittim-inline-code-text: #B83D78;",
+                    "--shittim-hairline: rgba(74, 174, 255, 0.20);",
+                    "--shittim-border: rgba(74, 174, 255, 0.34);",
+                    "--shittim-border-active: rgba(30, 143, 234, 0.70);",
+                    "--shittim-highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.90);",
+                    "--shittim-edge-glow: 0 0 0 1px rgba(255, 255, 255, 0.55);",
+                    "--shittim-shadow-sm: 0 4px 14px rgba(38, 110, 180, 0.08);",
+                    "--shittim-shadow-md: 0 10px 28px rgba(38, 110, 180, 0.12);",
+                    "--shittim-shadow-lg: 0 18px 44px rgba(28, 86, 150, 0.18);",
+                    "--shittim-focus-ring: 0 0 0 3px rgba(74, 174, 255, 0.22);",
+                    "--shittim-header-tint: rgba(191, 231, 251, 0.36);",
+                    "--shittim-selected-start: rgba(74, 174, 255, 0.18);",
+                    "--shittim-selected-end: rgba(74, 174, 255, 0.04);"
                   ];
+
+              // 共用几何、磨砂分级、素材 URL 与向后兼容旧变量别名
+              tokens.push(
+                "--shittim-blur-chrome: " + blurChrome + ";",
+                "--shittim-blur-composer: " + blurComposer + ";",
+                "--shittim-blur-float: " + blurFloat + ";",
+                "--shittim-radius-lg: 12px;",
+                "--shittim-radius-md: 8px;",
+                "--shittim-radius-sm: 6px;",
+                "--shittim-skew: -12deg;",
+                "--shittim-schale-url: " + (schaleUrl ? 'url("' + schaleUrl + '")' : "none") + ";",
+                "--shittim-halo-url: " + (haloUrl ? 'url("' + haloUrl + '")' : "none") + ";",
+                "--shittim-surface-sidebar: var(--shittim-surface-chrome);",
+                "--shittim-surface-card: var(--shittim-surface-read);",
+                "--shittim-border-subtle: var(--shittim-hairline);",
+                "--shittim-cta-bg: var(--shittim-accent);",
+                "--shittim-cta-bg-hover: var(--shittim-accent-strong);",
+                "--shittim-cta-border: var(--shittim-border);",
+                "--shittim-cta-text: var(--shittim-text-on-accent);"
+              );
+
+              const baseLayerBg = isNight
+                ? "radial-gradient(60% 40% at 80% 0%, rgba(185, 166, 255, 0.14), transparent), linear-gradient(180deg, var(--shittim-base-top) 0%, var(--shittim-base-bottom) 100%)"
+                : "linear-gradient(180deg, var(--shittim-base-top) 0%, var(--shittim-base-bottom) 100%)";
 
               const rules = [
                 ":root {",
                 tokens.join(" "),
                 "}",
 
-                /* 0. 顶部贴边玻璃导航栏与右上角 Toggle Side Panel 区域（清除 2.32.2 渐变黑底） */
+                /* 00. L0 品牌色基座（彻底取代宿主黑灰/透明底与发灰混合） */
+                "html, body {",
+                "  background: " + baseLayerBg + " fixed !important;",
+                "}",
+
+                /* 0. 顶部贴边玻璃导航栏与右上角 Toggle Side Panel 区域（L3 轻透磨砂 + OS 微标） */
                 '[data-shittim-topbar="1"] {',
-                "  background-color: var(--shittim-surface-sidebar) !important;",
-                "  background-image: none !important;",
+                "  background-color: var(--shittim-surface-topbar) !important;",
+                "  background-image: linear-gradient(90deg, transparent, var(--shittim-accent-hud) 30%, var(--shittim-accent-sub-soft) 70%, transparent) !important;",
+                "  background-size: 100% 1px !important;",
+                "  background-position: bottom center !important;",
+                "  background-repeat: no-repeat !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border-bottom: 1px solid var(--shittim-border-subtle) !important;",
+                "  border-bottom: 1px solid var(--shittim-hairline) !important;",
                 "  box-shadow: var(--shittim-highlight-inset) !important;",
-                "  backdrop-filter: none !important;",
-                "  -webkit-backdrop-filter: none !important;",
+                "  backdrop-filter: var(--shittim-blur-chrome) !important;",
+                "  -webkit-backdrop-filter: var(--shittim-blur-chrome) !important;",
+                "}",
+                '[data-shittim-topbar="1"][data-shittim-topbar-empty-center="1"] {',
+                "  position: relative !important;",
+                "}",
+                '[data-shittim-topbar="1"][data-shittim-topbar-empty-center="1"]::after {',
+                '  content: "SHITTIM CHEST OS \\00B7  ARONA";',
+                "  position: absolute;",
+                "  left: 50%;",
+                "  top: 50%;",
+                "  transform: translate(-50%, -50%);",
+                '  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;',
+                "  font-size: 10px;",
+                "  font-weight: 600;",
+                "  letter-spacing: 2px;",
+                "  color: var(--shittim-text-primary);",
+                "  opacity: 0.55;",
+                "  pointer-events: none;",
+                "  white-space: nowrap;",
+                "}",
+                ':root[data-shittim-persona="plana"] [data-shittim-topbar="1"][data-shittim-topbar-empty-center="1"]::after {',
+                '  content: "SHITTIM CHEST OS \\00B7  PLANA";',
                 "}",
                 '[data-shittim-topbar="1"] :is(button, a, [role="button"], [role="menuitem"]) {',
                 "  color: var(--shittim-text-primary) !important;",
-                "  border-radius: 6px !important;",
+                "  border-radius: var(--shittim-radius-sm) !important;",
                 "}",
                 '[data-shittim-topbar="1"] :is(button, a, [role="button"], [role="menuitem"]):hover {',
                 "  background-color: var(--shittim-surface-hover) !important;",
@@ -1013,57 +1191,98 @@ function setupBackgroundController(win) {
                 "  border-color: transparent !important;",
                 "  box-shadow: none !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border-radius: 6px !important;",
+                "  border-radius: var(--shittim-radius-sm) !important;",
                 "}",
                 ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell) :is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i]):is(:hover, :active, [data-state="open"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
                 "}",
 
-                /* 1. 统一玻璃侧边栏（Zero-Blur 高帧率 + 与主界面同色系表面 Token + New Conversation 胶囊按钮） */
-                ':is([data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]):not([role="navigation"] [data-testid="conversation-list-sidebar"]) {',
-                "  background-color: var(--shittim-surface-sidebar) !important;",
-                "  background-image: none !important;",
+                /* 1. 左侧边栏（L3 Chrome 磨砂 + 顶部淡粉蓝渐变带 + 夏莱微水印 + 斜切 New Conversation + 左侧选中竖条） */
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]):not([role="navigation"] [data-testid="conversation-list-sidebar"]) {',
+                "  background-color: var(--shittim-surface-chrome) !important;",
+                "  background-image: linear-gradient(180deg, var(--shittim-header-tint) 0px, transparent 52px) !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
-                "  border-radius: 14px !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
                 "  margin: 6px 0 6px 6px !important;",
                 "  width: calc(100% - 6px) !important;",
                 "  height: calc(100% - 12px) !important;",
                 "  overflow: hidden !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
-                "  backdrop-filter: none !important;",
-                "  -webkit-backdrop-filter: none !important;",
+                "  contain: paint;",
+                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-edge-glow), var(--shittim-shadow-md) !important;",
+                "  backdrop-filter: var(--shittim-blur-chrome) !important;",
+                "  -webkit-backdrop-filter: var(--shittim-blur-chrome) !important;",
                 "}",
-                'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"], [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"], [data-testid="settings-sidebar"] [class~="bg-sidebar"] {',
+                schaleUrl
+                  ? [
+                      '[data-shittim-sidebar="1"]::after {',
+                      '  content: "";',
+                      "  position: absolute;",
+                      "  right: 14px;",
+                      "  bottom: 14px;",
+                      "  width: 72px;",
+                      "  height: 106px;",
+                      "  background-color: var(--shittim-accent);",
+                      "  -webkit-mask-image: var(--shittim-schale-url);",
+                      "  mask-image: var(--shittim-schale-url);",
+                      "  -webkit-mask-size: contain;",
+                      "  mask-size: contain;",
+                      "  -webkit-mask-repeat: no-repeat;",
+                      "  mask-repeat: no-repeat;",
+                      "  -webkit-mask-position: center;",
+                      "  mask-position: center;",
+                      "  opacity: 0.08;",
+                      "  pointer-events: none;",
+                      "  z-index: 0;",
+                      "}"
+                    ].join(" ")
+                  : "",
+                'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"], [data-shittim-sidebar="1"] [class~="bg-sidebar"], [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"], [data-testid="settings-sidebar"] [class~="bg-sidebar"] {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
                 "  box-shadow: none !important;",
                 "}",
-                ':is([data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]) {',
-                "  background: var(--shittim-cta-bg) !important;",
-                "  background-color: var(--shittim-cta-bg) !important;",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]) {',
+                "  position: relative !important;",
+                "  isolation: isolate !important;",
+                "  overflow: visible !important;",
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
                 "  background-image: none !important;",
-                "  color: var(--shittim-cta-text) !important;",
-                "  border: 1px solid var(--shittim-cta-border) !important;",
-                "  border-radius: 9999px !important;",
-                "  box-shadow: var(--shittim-highlight-inset) !important;",
-                "  transition: background-color 0.15s ease, border-color 0.15s ease !important;",
+                "  color: var(--shittim-text-on-accent) !important;",
+                "  border: none !important;",
+                "  border-radius: 0 !important;",
+                "  box-shadow: none !important;",
+                "  font-weight: 600 !important;",
                 "}",
-                ':is([data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):hover {',
-                "  background: var(--shittim-cta-bg-hover) !important;",
-                "  background-color: var(--shittim-cta-bg-hover) !important;",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i])::before {',
+                '  content: "" !important;',
+                "  position: absolute !important;",
+                "  inset: 0 6px !important;",
+                "  z-index: -1 !important;",
+                "  background: linear-gradient(100deg, var(--shittim-accent) 0 86%, var(--shittim-accent-sub) 86% 100%) !important;",
+                "  transform: skewX(var(--shittim-skew)) !important;",
+                "  border-radius: 5px !important;",
+                "  box-shadow: var(--shittim-highlight-inset), 0 4px 12px rgba(74, 174, 255, 0.28) !important;",
+                "  transition: filter 0.15s ease, box-shadow 0.15s ease !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):hover::before {',
+                "  filter: brightness(1.06) saturate(1.08) !important;",
+                "}",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):focus-visible::before {',
+                "  box-shadow: var(--shittim-focus-ring) !important;",
+                "}",
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: 1px solid transparent !important;",
-                "  border-radius: 10px !important;",
+                "  border-radius: var(--shittim-radius-md) !important;",
                 "  color: var(--shittim-text-primary) !important;",
                 "  transition: background-color 0.15s ease, border-color 0.15s ease !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):is(:hover, :active) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):is(:hover, :active) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
                 "  border-color: transparent !important;",
@@ -1087,7 +1306,7 @@ function setupBackgroundController(win) {
                 "  backdrop-filter: blur(16px) saturate(150%) !important;",
                 "  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;",
                 "  border: 1px solid var(--shittim-border) !important;",
-                "  border-radius: 9px !important;",
+                "  border-radius: 7px !important;",
                 "  padding: 2px 4px !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
                 "}",
@@ -1100,7 +1319,7 @@ function setupBackgroundController(win) {
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
-                "  border-radius: 6px !important;",
+                "  border-radius: var(--shittim-radius-sm) !important;",
                 "  box-shadow: none !important;",
                 "}",
                 '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]):is(:hover, :active, [data-state="open"]) {',
@@ -1110,51 +1329,61 @@ function setupBackgroundController(win) {
                 "  -webkit-mask-image: none !important;",
                 "  mask-image: none !important;",
                 "}",
-                ':is([data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class~="bg-sidebar-secondary"], [data-selected="true"], [aria-selected="true"]) {',
-                "  background: var(--shittim-surface-active) !important;",
-                "  border: 1px solid var(--shittim-border-active) !important;",
-                "  border-radius: 10px !important;",
-                "  box-shadow: var(--shittim-highlight-inset) !important;",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class~="bg-sidebar-secondary"], [data-selected="true"], [aria-selected="true"]) {',
+                "  background: linear-gradient(90deg, var(--shittim-selected-start), var(--shittim-selected-end)) !important;",
+                "  border: 1px solid transparent !important;",
+                "  border-radius: var(--shittim-radius-md) !important;",
+                "  box-shadow: inset 3px 0 0 var(--shittim-accent), var(--shittim-highlight-inset) !important;",
                 "  color: var(--shittim-text-primary) !important;",
                 "}",
 
-                /* 2. 统一输入框与交互接管卡片（适配 2.32.2 Onyx 主题双层外框 + 锁死点击/聚焦防变灰 + 纯净冰蓝聚焦光环） */
+                /* 2. 输入框与交互接管卡片（L3 G2 磨砂 + 四角 HUD 括号 + 底部刻度线 + 聚焦防变灰） */
                 ':is(.surface-composer, .agy-takeover-frame, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"] [class~="bg-card-border"], [class~="p-px"][class~="bg-card-border"]:not(.agy-user-bubble-frame):not([data-testid="lifted-context-menu-trigger"]):not([role="listbox"]):not([role="menu"]):not([role="dialog"]):not([data-radix-popper-content-wrapper])) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
                 "  padding: 0 !important;",
-                "  border-radius: 14px !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
                 "  overflow: visible !important;",
                 "  box-shadow: none !important;",
                 "}",
                 ':is(.surface-composer > .surface-composer-card, .agy-takeover-card, [data-testid="agent-input-box"] [class~="bg-card-border"] > [class~="bg-card"], [data-testid="agent-input-box"] > div[class~="bg-card"], [class~="p-px"][class~="bg-card-border"]:not(.agy-user-bubble-frame):not([data-testid="lifted-context-menu-trigger"]) > [class~="bg-card"]:not([role="listbox"]):not([role="menu"]):not([role="dialog"])) {',
                 "  background-color: var(--shittim-surface-composer) !important;",
-                "  background-image: none !important;",
+                "  background-image: linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)) !important;",
+                "  background-size: 10px 1.5px, 1.5px 10px, 10px 1.5px, 1.5px 10px, 10px 1.5px, 1.5px 10px, 10px 1.5px, 1.5px 10px !important;",
+                "  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100% !important;",
+                "  background-repeat: no-repeat !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border: 1px solid var(--shittim-border) !important;",
-                "  border-radius: 14px !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
                 "  overflow: visible !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-md) !important;",
-                "  backdrop-filter: none !important;",
-                "  -webkit-backdrop-filter: none !important;",
-                "  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;",
+                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-edge-glow), var(--shittim-shadow-md) !important;",
+                "  backdrop-filter: var(--shittim-blur-composer) !important;",
+                "  -webkit-backdrop-filter: var(--shittim-blur-composer) !important;",
+                "  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;",
                 "}",
                 ':is(.surface-composer > .surface-composer-card, .agy-takeover-card, [data-testid="agent-input-box"] [class~="bg-card-border"] > [class~="bg-card"], [data-testid="agent-input-box"] > div[class~="bg-card"], [class~="p-px"][class~="bg-card-border"]:not(.agy-user-bubble-frame):not([data-testid="lifted-context-menu-trigger"]) > [class~="bg-card"]:not([role="listbox"]):not([role="menu"]):not([role="dialog"])):is(:hover, :active, :focus) {',
                 "  background-color: var(--shittim-surface-composer) !important;",
-                "  background-image: none !important;",
                 "}",
                 ':is(.surface-composer > .surface-composer-card, .agy-takeover-card, [data-testid="agent-input-box"] [class~="bg-card-border"] > [class~="bg-card"], [data-testid="agent-input-box"] > div[class~="bg-card"], [class~="p-px"][class~="bg-card-border"]:not(.agy-user-bubble-frame):not([data-testid="lifted-context-menu-trigger"]) > [class~="bg-card"]:not([role="listbox"]):not([role="menu"]):not([role="dialog"])):focus-within {',
                 "  background-color: var(--shittim-surface-composer) !important;",
-                "  background-image: none !important;",
+                "  background-image: linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)), linear-gradient(var(--shittim-accent), var(--shittim-accent)) !important;",
                 "  border-color: var(--shittim-border-active) !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-focus-ring), var(--shittim-shadow-md) !important;",
                 "}",
+                '[data-testid="input-box-bottom-toolbar"] {',
+                "  background-image: repeating-linear-gradient(90deg, var(--shittim-hairline) 0 1px, transparent 1px 8px) !important;",
+                "  background-size: 100% 1px !important;",
+                "  background-position: top center !important;",
+                "  background-repeat: no-repeat !important;",
+                "}",
                 '.surface-composer [data-testid="running-items-panel"].grid-rows-\\[1fr\\] > div > div, .surface-composer > :has(> [data-testid="input-box-bottom-toolbar"]) {',
-                "  background-color: var(--shittim-surface-card) !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
-                "  border-radius: 12px !important;",
+                "  background-color: var(--shittim-surface-chrome) !important;",
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
                 "  margin-bottom: 6px !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
                 "}",
@@ -1170,12 +1399,14 @@ function setupBackgroundController(win) {
                 "  color: var(--shittim-text-muted) !important;",
                 "}",
 
-                /* 3. 彻底清除 2.32.2 新增中间容器（.agy-inset-shell / [data-main-content-body] / [data-tiling-pane]）、对话区全宽底色、.md-sticky-message-bleed 吸顶条与底部渐变 */
+                /* 3. L1 壳层清透（2.32.2 .agy-inset-shell 等）与 L2 用户气泡（BA 右上切角） */
                 'html body :is(.agy-shell, .agy-inset-shell, .agy-sheet, .agy-sheet[data-sheet-inset], .browser-hole-opaque, .browser-hole-ancestor, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"], [data-split-sash], [data-testid="tiling-splitter"] > [data-splitter-band], .agy-home, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]), html body [class*="bg-background"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not([class*="bg-card"]):not(.agy-scroll-bottom), html body [class*="bg-content"], html body [class*="bg-editor"] {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  box-shadow: none !important;",
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
                 "}",
                 '.agy-sheet[data-sheet-inset] [data-main-content-body]::before, .agy-sheet[data-sheet-inset] [data-main-content-body]::after, [data-split-panes] .agy-sheet[data-sheet-inset] [data-tiling-pane]::before, [data-split-panes] .agy-sheet[data-sheet-inset] [data-tiling-pane]::after, .agy-inset-shell [data-side-panel-body]::before, .agy-inset-shell [data-side-panel-body]::after {',
                 "  display: none !important;",
@@ -1207,27 +1438,30 @@ function setupBackgroundController(win) {
                 "  background-color: var(--shittim-surface-bubble) !important;",
                 "  background-image: none !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border: 1px solid var(--shittim-border) !important;",
-                "  border-radius: 14px !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: 10px 3px 10px 10px !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
                 "  backdrop-filter: none !important;",
                 "  -webkit-backdrop-filter: none !important;",
                 "}",
                 '.agy-user-bubble-card .user-input-buttons-container {',
-                "  background-color: var(--shittim-surface-card) !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
+                "  background-color: var(--shittim-surface-chrome) !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
                 "}",
 
-                /* 4. AI 回复阅读卡片、右侧 Overview / 侧边面板与附属卡片 + 防嵌套双层黑边 */
+                /* 4. L2 AI 回复卡（无边框、零模糊、左上 HUD 角标）+ 右侧边栏（OS 双翼）+ 防嵌套双层 */
                 ':is([data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div):not(label) {',
-                "  background-color: var(--shittim-surface-card) !important;",
-                "  background-image: none !important;",
+                "  background-color: var(--shittim-surface-read) !important;",
+                "  background-image: linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)) !important;",
+                "  background-size: 12px 1.5px, 1.5px 12px !important;",
+                "  background-position: 0 0, 0 0 !important;",
+                "  background-repeat: no-repeat !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border: 1px solid var(--shittim-border) !important;",
-                "  border-radius: 14px !important;",
+                "  border: none !important;",
+                "  border-radius: 10px !important;",
                 "  padding: 12px 16px !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "  box-shadow: var(--shittim-edge-glow), var(--shittim-shadow-sm) !important;",
                 "  backdrop-filter: none !important;",
                 "  -webkit-backdrop-filter: none !important;",
                 "}",
@@ -1242,69 +1476,87 @@ function setupBackgroundController(win) {
                 "  padding: 0 !important;",
                 "}",
                 ':is(.artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, div[data-testid="conversation-view"] .agy-pill.surface-opaque) {',
-                "  background-color: var(--shittim-surface-card) !important;",
+                "  background-color: var(--shittim-surface-read) !important;",
                 "  background-image: none !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  box-shadow: var(--shittim-edge-glow), var(--shittim-shadow-sm) !important;",
                 "  backdrop-filter: none !important;",
                 "  -webkit-backdrop-filter: none !important;",
                 "}",
                 ':is(.animate-overview-panel, .agy-inset-shell [data-side-panel-body]) {',
-                "  background-color: var(--shittim-surface-sidebar) !important;",
-                "  background-image: none !important;",
+                "  background-color: var(--shittim-surface-chrome) !important;",
+                "  background-image: linear-gradient(180deg, var(--shittim-header-tint) 0px, transparent 52px) !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
-                "  border-radius: 14px !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
-                "  backdrop-filter: none !important;",
-                "  -webkit-backdrop-filter: none !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
+                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-edge-glow), var(--shittim-shadow-md) !important;",
+                "  backdrop-filter: var(--shittim-blur-chrome) !important;",
+                "  -webkit-backdrop-filter: var(--shittim-blur-chrome) !important;",
                 "}",
                 '[class~="bg-card"] [class~="bg-card"]:not(button):not([role="button"]):not(a):not(.agy-overlay):not(.surface-glass):not([role="menu"]):not([role="listbox"]):not([role="dialog"]) {',
                 "  background-color: transparent !important;",
+                "  background-image: none !important;",
                 "  border: none !important;",
                 "  box-shadow: none !important;",
                 "}",
 
-                /* 4b. 对话区 Worked / Thought / Files changed 等可折叠/交互条目：通透轻边框默认态 + 主题色 Hover */
+                /* 4b. Worked / Thought / Files changed 折叠条：去 border soup，改为 OS 日志行（无边框 + 左侧 2px 竖线） */
                 'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([aria-expanded], [data-state], [class*="hover:bg-"], [class*="justify-between"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble) {',
-                "  background-color: var(--shittim-surface-card) !important;",
+                "  background-color: transparent !important;",
                 "  background-image: none !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
-                "  border-radius: 10px !important;",
-                "  box-shadow: var(--shittim-highlight-inset) !important;",
+                "  border: none !important;",
+                "  border-radius: var(--shittim-radius-sm) !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-hairline) !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  transition: background-color 0.15s ease, border-color 0.15s ease !important;",
+                "  transition: background-color 0.15s ease, box-shadow 0.15s ease !important;",
                 "}",
                 'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([aria-expanded], [data-state], [class*="hover:bg-"], [class*="justify-between"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble):is(:hover, :active) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
-                "  border-color: var(--shittim-border) !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-accent) !important;",
                 "}",
 
-                /* 5. 代码块清透底色与去重内框（不覆盖代码 token 语法高亮） */
+                /* 5. 代码块与行内代码（高可读性底色 + 右上三段微刻度，不覆盖语法高亮） */
                 ':is([class*="code-block"]:not(.code-block), pre > div[class*="rounded-xl"][class*="bg-muted"], pre > div[class*="rounded-lg"][class*="bg-muted"], .leading-relaxed div[class*="rounded-xl"][class*="bg-muted"], .leading-relaxed div[class*="rounded-lg"][class*="bg-muted"], pre > code:only-child) {',
                 "  background-color: var(--shittim-surface-code) !important;",
-                "  border: 1px solid var(--shittim-border-subtle) !important;",
-                "  border-radius: 10px !important;",
+                "  background-image: repeating-linear-gradient(90deg, var(--shittim-accent-hud) 0 6px, transparent 6px 10px) !important;",
+                "  background-size: 26px 2px !important;",
+                "  background-position: calc(100% - 10px) 8px !important;",
+                "  background-repeat: no-repeat !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: var(--shittim-radius-md) !important;",
                 "  color: var(--shittim-text-primary) !important;",
                 "}",
                 'html body :is([class*="code-block"]:not(.code-block), div[class*="rounded-xl"][class*="bg-muted"], div[class*="rounded-lg"][class*="bg-muted"]) :is(pre, .code-block, pre > code:only-child) {',
                 "  background-color: transparent !important;",
+                "  background-image: none !important;",
                 "  border: none !important;",
                 "  box-shadow: none !important;",
                 "}",
+                'div[data-testid="conversation-view"] :not(pre) > code {',
+                "  background-color: var(--shittim-accent-sub-soft) !important;",
+                "  color: var(--shittim-inline-code-text) !important;",
+                "  border-radius: 4px !important;",
+                "  padding: 1px 5px !important;",
+                "}",
 
-                /* 6. 展开的模型选择面板 / 下拉菜单 / 弹窗 / 悬浮详情卡：高模糊磨砂玻璃，确保文字清晰可见 */
+                /* 6. L4 浮层（高模糊磨砂玻璃 + 菜单左竖条悬停 + 弹窗 HUD 角标） */
                 ':is([role="menu"]:not(:empty), [role="listbox"]:not(:empty), [role="dialog"], [role="alertdialog"], [role="tooltip"]:not(:empty), .surface-glass, [data-radix-popper-content-wrapper] > *:not(:empty), [data-side]:not(:empty), [class*="bg-popover"]:not(:empty)) {',
                 "  background-color: var(--shittim-surface-popup) !important;",
                 "  background-image: none !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  backdrop-filter: blur(20px) saturate(140%) !important;",
-                "  -webkit-backdrop-filter: blur(20px) saturate(140%) !important;",
+                "  backdrop-filter: var(--shittim-blur-float) !important;",
+                "  -webkit-backdrop-filter: var(--shittim-blur-float) !important;",
                 "  border: 1px solid var(--shittim-border) !important;",
-                "  border-radius: 12px !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-lg) !important;",
+                "}",
+                '[role="dialog"] {',
+                "  background-image: linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)), linear-gradient(var(--shittim-accent-hud), var(--shittim-accent-hud)) !important;",
+                "  background-size: 12px 1.5px, 1.5px 12px !important;",
+                "  background-position: 0 0, 0 0 !important;",
+                "  background-repeat: no-repeat !important;",
                 "}",
                 ':is([data-radix-popper-content-wrapper], [role="tooltip"], [data-side]) :is([class*="bg-popover"], [class*="bg-card"], [class*="bg-background"], [class*="bg-muted"]) {',
                 "  background-color: transparent !important;",
@@ -1312,6 +1564,7 @@ function setupBackgroundController(win) {
                 "}",
                 ':is([role="menu"], [role="listbox"]) :is([role="menuitem"], [role="option"]):hover, :is([role="menu"], [role="listbox"]) :is([role="menuitem"], [role="option"])[data-highlighted] {',
                 "  background-color: var(--shittim-surface-hover) !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-accent) !important;",
                 "}",
                 'html body [role="menu"]:empty, html body [role="listbox"]:empty, html body [role="tooltip"]:empty {',
                 "  border: 0 !important;",
@@ -1324,23 +1577,23 @@ function setupBackgroundController(win) {
                 "  z-index: 2147483640 !important;",
                 "}",
 
-                /* 7. 主/次文字颜色统一跟随当前生效的日/夜模式，避免与宿主主题错配导致不可读 */
-                ':is([data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], div[data-testid="conversation-view"], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-foreground"], h1, h2, h3, h4, h5, h6, p, li, label) {',
+                /* 7. 主/次文字颜色与强制日/夜反向模式文字兜底（移除全局 text-shadow） */
+                ':root[data-shittim-mismatch="1"] :is(div[data-testid="conversation-view"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], [data-testid="agent-input-box"]) :where(span, div, p, li, h1, h2, h3, h4, h5, h6, label, strong, em, td, th):not(pre *):not(code *) {',
                 "  color: var(--shittim-text-primary) !important;",
                 "}",
-                ':is([data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], div[data-testid="conversation-view"], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-muted-foreground"], [class*="text-secondary"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], div[data-testid="conversation-view"], [data-side-panel-body], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-foreground"], h1, h2, h3, h4, h5, h6, p, li, label) {',
+                "  color: var(--shittim-text-primary) !important;",
+                "}",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], div[data-testid="conversation-view"], [data-side-panel-body], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-muted-foreground"], [class*="text-secondary"]) {',
                 "  color: var(--shittim-text-secondary) !important;",
                 "}",
                 'div[data-testid="conversation-view"] {',
                 "  color: var(--shittim-text-primary) !important;",
-                "  text-shadow: " + (isDark ? "0 1px 2px rgba(0, 0, 0, 0.45)" : "none") + ";",
-                "}",
-                'div[data-testid="conversation-view"] :is(pre, code, input, textarea) {',
                 "  text-shadow: none;",
                 "}"
               ];
 
-              styleEl.textContent = rules.join(" ");
+              styleEl.textContent = rules.filter(Boolean).join(" ");
             };
 
             const detectIsDarkTheme = () => {
@@ -1423,6 +1676,9 @@ function setupBackgroundController(win) {
 
                 if (isLeftSidebar) {
                   panelEl.setAttribute("data-shittim-sidebar", "1");
+                  if (getComputedStyle(panelEl).position === "static") {
+                    panelEl.style.position = "relative";
+                  }
                   panelEl.querySelectorAll("button, a, [role='button'], div").forEach((item) => {
                     const iRect = item.getBoundingClientRect();
                     if (iRect.width < panelRect.width * 0.48 || iRect.height < 22 || iRect.height > 64) return;
@@ -1518,6 +1774,21 @@ function setupBackgroundController(win) {
                   rect.width >= vw * 0.55
                 ) {
                   el.setAttribute("data-shittim-topbar", "1");
+                  const centerLeft = vw * 0.5 - 110;
+                  const centerRight = vw * 0.5 + 110;
+                  let centerBusy = false;
+                  el.querySelectorAll("button, a, input, [role='button'], [role='menuitem'], span, p").forEach((child) => {
+                    if (centerBusy) return;
+                    const cr = child.getBoundingClientRect();
+                    if (cr.width <= 0 || cr.height <= 0) return;
+                    if (cr.right < centerLeft || cr.left > centerRight) return;
+                    if (child.matches("button, a, input, [role='button'], [role='menuitem']") || (child.textContent || "").trim()) {
+                      centerBusy = true;
+                    }
+                  });
+                  if (!centerBusy) {
+                    el.setAttribute("data-shittim-topbar-empty-center", "1");
+                  }
                   return;
                 }
 
@@ -1663,13 +1934,8 @@ function setupBackgroundController(win) {
               const isBgEnabled = cur.mode !== "off";
               ensureStickyClearStyle(isBgEnabled);
 
-              const hostIsDark = detectIsDarkTheme();
-              let useNight = hostIsDark;
-              if (cur.mode === "night") {
-                useNight = true;
-              } else if (cur.mode === "day") {
-                useNight = false;
-              }
+              const theme = resolveShittimTheme(cur);
+              const useNight = theme.isNight;
 
               const targetUrl = useNight ? cur.nightUrl : cur.dayUrl;
               if (!isBgEnabled || !targetUrl) {
@@ -1684,10 +1950,23 @@ function setupBackgroundController(win) {
 
               const uiAlpha = typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.78;
               const needUiAlpha = uiAlpha < 0.999;
-              ensureGlassThemeStyle(isBgEnabled || needUiAlpha, uiAlpha, hostIsDark);
+              const glassLevel = cur.glassLevel || "standard";
+              ensureGlassThemeStyle(
+                isBgEnabled || needUiAlpha,
+                uiAlpha,
+                theme,
+                glassLevel,
+                { schaleUrl: cur.schaleUrl || "", haloUrl: cur.haloUrl || "" }
+              );
               applyGeminiAvatars(cur);
 
-              const stateKey = [cur.mode, uiAlpha.toFixed(2), useNight ? 1 : 0, hostIsDark ? 1 : 0].join("|");
+              const stateKey = [
+                cur.mode,
+                glassLevel,
+                uiAlpha.toFixed(2),
+                useNight ? 1 : 0,
+                theme.hostIsDark ? 1 : 0
+              ].join("|");
               if (!forceRescan && window.__shittimAppliedKey === stateKey) {
                 return;
               }
@@ -1717,28 +1996,38 @@ function setupBackgroundController(win) {
               }
 
               if (needUiAlpha) {
+                const chromeRgb = useNight ? [16, 26, 58] : [248, 252, 255];
                 targets.forEach((el) => {
+                  if (el.matches('button, [role="button"], [role="switch"]')) return;
                   const rgba = parseRgba(getComputedStyle(el).backgroundColor);
                   if (!rgba) return;
                   const finalAlpha = Math.max(0, Math.min(1, rgba.a * uiAlpha));
+                  const isNeutral = Math.max(rgba.r, rgba.g, rgba.b) - Math.min(rgba.r, rgba.g, rgba.b) < 18;
+                  const outR = isNeutral ? chromeRgb[0] : rgba.r;
+                  const outG = isNeutral ? chromeRgb[1] : rgba.g;
+                  const outB = isNeutral ? chromeRgb[2] : rgba.b;
                   el.setAttribute("data-shittim-ui-target", "1");
                   el.style.setProperty(
                     "background-color",
-                    "rgba(" + rgba.r + ", " + rgba.g + ", " + rgba.b + ", " + finalAlpha.toFixed(3) + ")",
+                    "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
                     "important"
                   );
                 });
 
                 const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
                 sidebarItems.forEach((el) => {
-                  if (targets.has(el)) return;
+                  if (targets.has(el) || el.matches('button, [role="button"], [role="switch"]')) return;
                   const rgba = parseRgba(getComputedStyle(el).backgroundColor);
                   if (!rgba) return;
                   const finalAlpha = Math.max(0.18, Math.min(1, rgba.a * sideItemAlpha));
+                  const isNeutral = Math.max(rgba.r, rgba.g, rgba.b) - Math.min(rgba.r, rgba.g, rgba.b) < 18;
+                  const outR = isNeutral ? chromeRgb[0] : rgba.r;
+                  const outG = isNeutral ? chromeRgb[1] : rgba.g;
+                  const outB = isNeutral ? chromeRgb[2] : rgba.b;
                   el.setAttribute("data-shittim-ui-target", "1");
                   el.style.setProperty(
                     "background-color",
-                    "rgba(" + rgba.r + ", " + rgba.g + ", " + rgba.b + ", " + finalAlpha.toFixed(3) + ")",
+                    "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
                     "important"
                   );
                 });
@@ -1747,14 +2036,8 @@ function setupBackgroundController(win) {
 
             const resolveShittimAvatarProfile = (latestCfg) => {
               if (!latestCfg) return { url: "", speakerName: "Arona" };
-              if (latestCfg.mode === "day") {
-                return { url: latestCfg.aronaUrl || latestCfg.planaUrl || "", speakerName: "Arona" };
-              }
-              if (latestCfg.mode === "night") {
-                return { url: latestCfg.planaUrl || latestCfg.aronaUrl || "", speakerName: "Plana" };
-              }
-              const isDark = detectIsDarkTheme();
-              return isDark
+              const theme = resolveShittimTheme(latestCfg);
+              return theme.isNight
                 ? { url: latestCfg.planaUrl || latestCfg.aronaUrl || "", speakerName: "Plana" }
                 : { url: latestCfg.aronaUrl || latestCfg.planaUrl || "", speakerName: "Arona" };
             };
@@ -1786,12 +2069,25 @@ function setupBackgroundController(win) {
                   ".shittim-gemini-avatar-col {",
                   "  position: absolute;",
                   "  left: -48px;",
-                  "  top: 0;",
+                  "  top: 4px;",
                   "  width: 38px;",
                   "  height: 38px;",
                   "  pointer-events: none;",
                   "  z-index: 2;",
                   "  user-select: none;",
+                  "}",
+                  ".shittim-gemini-avatar-col::before {",
+                  '  content: "";',
+                  "  position: absolute;",
+                  "  left: 6px;",
+                  "  top: -7px;",
+                  "  width: 24px;",
+                  "  height: 6px;",
+                  "  border-radius: 50%;",
+                  "  border: 1.5px solid var(--shittim-persona-ring, #4AAEFF);",
+                  "  box-shadow: 0 0 6px var(--shittim-persona-glow, rgba(74, 174, 255, 0.30));",
+                  "  opacity: 0.88;",
+                  "  pointer-events: none;",
                   "}",
                   ".shittim-gemini-avatar-img {",
                   "  width: 36px;",
@@ -1799,8 +2095,8 @@ function setupBackgroundController(win) {
                   "  border-radius: 50%;",
                   "  object-fit: cover;",
                   "  display: block;",
-                  "  border: 1px solid rgba(255, 255, 255, 0.22);",
-                  "  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);",
+                  "  border: 2px solid var(--shittim-persona-ring, #4AAEFF);",
+                  "  box-shadow: 0 0 0 3px var(--shittim-persona-glow, rgba(74, 174, 255, 0.20)), var(--shittim-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.28));",
                   "}",
                   ".shittim-gemini-meta {",
                   "  display: block;",
@@ -1808,47 +2104,67 @@ function setupBackgroundController(win) {
                   "}",
                   ".shittim-gemini-name-row {",
                   "  font-size: 14px;",
-                  "  font-weight: 600;",
+                  "  font-weight: 700;",
                   "  line-height: 19px;",
-                  "  margin: 2px 0 1px 0;",
-                  "  color: inherit;",
-                  "  letter-spacing: 0.2px;",
-                  "  opacity: 0.96;",
+                  "  margin: 2px 0 2px 0;",
+                  "  color: var(--shittim-accent-strong, inherit) !important;",
+                  "  letter-spacing: 0.6px;",
+                  "  opacity: 0.98;",
                   "  user-select: none;",
                   "  text-align: left;",
                   "}",
                   ".shittim-gemini-model-row {",
-                  "  font-size: 12px;",
-                  "  font-weight: 400;",
-                  "  line-height: 16px;",
+                  "  position: relative;",
+                  "  isolation: isolate;",
+                  "  display: inline-block;",
+                  '  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;',
+                  "  font-size: 10.5px;",
+                  "  font-weight: 600;",
+                  "  line-height: 15px;",
+                  "  letter-spacing: 0.4px;",
+                  "  text-transform: uppercase;",
+                  "  padding: 1px 8px;",
                   "  margin: 0;",
-                  "  color: inherit;",
-                  "  opacity: 0.68;",
+                  "  color: var(--shittim-text-secondary, inherit) !important;",
+                  "  opacity: 0.92;",
                   "  user-select: none;",
                   "  text-align: left;",
+                  "}",
+                  ".shittim-gemini-model-row::before {",
+                  '  content: "";',
+                  "  position: absolute;",
+                  "  inset: 0;",
+                  "  z-index: -1;",
+                  "  background: var(--shittim-accent-sub-soft, rgba(143, 211, 244, 0.16));",
+                  "  border: 1px solid var(--shittim-hairline, rgba(143, 211, 244, 0.24));",
+                  "  border-radius: 3px;",
+                  "  transform: skewX(var(--shittim-skew, -12deg));",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-header {",
                   "  display: flex;",
                   "  flex-direction: row;",
                   "  align-items: center;",
                   "  gap: 10px;",
-                  "  margin: 0 0 8px 0;",
+                  "  margin: 4px 0 8px 0;",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-avatar-col {",
-                  "  position: static;",
+                  "  position: relative;",
+                  "  left: auto;",
+                  "  top: auto;",
                   "  flex-shrink: 0;",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-meta {",
                   "  display: flex;",
                   "  flex-direction: column;",
+                  "  align-items: flex-start;",
                   "  justify-content: center;",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-name-row {",
                   "  line-height: 19px;",
-                  "  margin: 0 0 1px 0;",
+                  "  margin: 0 0 2px 0;",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-model-row {",
-                  "  line-height: 16px;",
+                  "  line-height: 15px;",
                   "  margin: 0;",
                   "}"
                 ].join(" ");
@@ -2565,37 +2881,98 @@ function setupBackgroundController(win) {
 /**
  * 构建什亭之匣设置面板（WebContentsView）HTML
  * @param {object} cfg
+ * @param {boolean} initialIsNight
+ * @param {string} schaleUrl
  */
-function buildSettingsPanelHtml(cfg) {
+function buildSettingsPanelHtml(cfg, initialIsNight, schaleUrl) {
     const safeCfg = JSON.stringify(cfg);
+    const safeHostIsDark = Boolean(
+        electron_1.nativeTheme && typeof electron_1.nativeTheme.shouldUseDarkColors === "boolean"
+            ? electron_1.nativeTheme.shouldUseDarkColors
+            : initialIsNight
+    );
+    const safeSchaleUrl = JSON.stringify(schaleUrl || "");
     return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="${initialIsNight ? "night" : "day"}">
 <head>
   <meta charset="UTF-8" />
   <title>SHITTIM_SETTINGS</title>
   <style>
+    :root {
+      --backdrop: rgba(191, 231, 251, 0.28);
+      --panel-bg: rgba(255, 255, 255, 0.88);
+      --panel-border: rgba(74, 174, 255, 0.34);
+      --panel-shadow: 0 22px 54px rgba(28, 86, 150, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+      --row-bg: rgba(242, 248, 255, 0.72);
+      --row-border: rgba(74, 174, 255, 0.20);
+      --accent: #4AAEFF;
+      --accent-strong: #1E8FEA;
+      --accent-sub: #FF9EC7;
+      --accent-soft: rgba(74, 174, 255, 0.14);
+      --text-primary: #14263D;
+      --text-secondary: #4A6585;
+      --text-muted: #7A91AB;
+      --text-on-accent: #FFFFFF;
+      --top-bar: linear-gradient(90deg, #4AAEFF, #FF9EC7);
+    }
+    :root[data-theme="night"] {
+      --backdrop: rgba(6, 10, 30, 0.48);
+      --panel-bg: rgba(16, 24, 54, 0.92);
+      --panel-border: rgba(124, 200, 255, 0.30);
+      --panel-shadow: 0 22px 54px rgba(0, 4, 18, 0.65), inset 0 1px 0 rgba(190, 225, 255, 0.14);
+      --row-bg: rgba(22, 34, 72, 0.62);
+      --row-border: rgba(124, 200, 255, 0.18);
+      --accent: #6EE7FF;
+      --accent-strong: #9CF0FF;
+      --accent-sub: #B9A6FF;
+      --accent-soft: rgba(110, 231, 255, 0.14);
+      --text-primary: #E8F1FF;
+      --text-secondary: #A9BEDD;
+      --text-muted: #7489AD;
+      --text-on-accent: #071230;
+      --top-bar: linear-gradient(90deg, #6EE7FF, #B9A6FF);
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
-      background: rgba(8, 12, 20, 0.42);
-      backdrop-filter: blur(4px);
+      background: var(--backdrop);
+      backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
       font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      color: #f3f7ff;
+      color: var(--text-primary);
       user-select: none;
     }
     .panel {
-      width: 440px;
+      position: relative;
+      width: 452px;
       max-width: calc(100vw - 32px);
-      background: linear-gradient(145deg, rgba(22, 29, 43, 0.96), rgba(14, 19, 30, 0.97));
-      border: 1px solid rgba(143, 211, 244, 0.35);
-      border-radius: 14px;
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(246, 215, 239, 0.12) inset;
-      padding: 20px 22px 18px;
+      background-color: var(--panel-bg);
+      background-image:
+        linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--accent), var(--accent)),
+        linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--accent), var(--accent)),
+        linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--accent), var(--accent)),
+        linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--accent), var(--accent));
+      background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+      background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+      background-repeat: no-repeat;
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      box-shadow: var(--panel-shadow);
+      padding: 20px 22px 16px;
+      overflow: hidden;
       animation: popIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: var(--top-bar);
     }
     @keyframes popIn {
       from { opacity: 0; transform: translateY(-8px) scale(0.97); }
@@ -2605,27 +2982,39 @@ function buildSettingsPanelHtml(cfg) {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-bottom: 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--row-border);
+      margin-bottom: 14px;
     }
     .title-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .title-row { display: flex; align-items: center; gap: 8px; }
+    .schale-icon {
+      width: 18px;
+      height: 22px;
+      background-color: var(--accent-strong);
+      -webkit-mask-size: contain;
+      mask-size: contain;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-position: center;
+      mask-position: center;
+      flex-shrink: 0;
+      display: none;
+    }
     .title {
       font-size: 15px;
-      font-weight: 600;
-      letter-spacing: 0.4px;
-      background: linear-gradient(90deg, #bfe7fb, #f6d7ef);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--text-primary);
     }
-    .subtitle { font-size: 11px; color: #8ea0ba; }
+    .subtitle { font-size: 11px; color: var(--text-muted); }
     .close-btn {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #b7c5db;
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      color: var(--text-secondary);
       width: 28px;
       height: 28px;
-      border-radius: 8px;
+      border-radius: 6px;
       cursor: pointer;
       font-size: 14px;
       display: flex;
@@ -2633,49 +3022,65 @@ function buildSettingsPanelHtml(cfg) {
       justify-content: center;
       transition: all 0.15s ease;
     }
-    .close-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
-    .section { margin-bottom: 16px; }
-    .section:last-of-type { margin-bottom: 10px; }
+    .close-btn:hover { background: var(--accent-soft); color: var(--accent-strong); border-color: var(--panel-border); }
+    .section { margin-bottom: 14px; }
+    .section:last-of-type { margin-bottom: 8px; }
     .section-label {
-      font-size: 11px;
-      font-weight: 600;
-      color: #8ea0ba;
-      letter-spacing: 0.6px;
+      position: relative;
+      isolation: isolate;
+      display: inline-block;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--accent-strong);
+      letter-spacing: 0.8px;
       margin-bottom: 8px;
+      padding: 2px 10px;
       text-transform: uppercase;
+    }
+    .section-label::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--accent-soft);
+      border: 1px solid var(--row-border);
+      border-radius: 3px;
+      transform: skewX(-12deg);
     }
     .row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      border-radius: 10px;
-      padding: 10px 12px;
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      border-radius: 8px;
+      padding: 9px 12px;
       margin-bottom: 8px;
     }
     .row-info { display: flex; flex-direction: column; gap: 2px; }
-    .row-title { font-size: 13px; font-weight: 500; color: #eef4ff; }
-    .row-desc { font-size: 11px; color: #8698b3; }
+    .row-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .row-desc { font-size: 11px; color: var(--text-secondary); }
     .btn {
-      border: 1px solid rgba(191, 231, 251, 0.35);
-      background: rgba(191, 231, 251, 0.14);
-      color: #dff3ff;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--text-on-accent);
       padding: 6px 12px;
-      border-radius: 8px;
+      border-radius: 6px;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
       transition: all 0.15s ease;
     }
-    .btn:hover { background: rgba(191, 231, 251, 0.26); }
+    .btn:hover { filter: brightness(1.06); }
     .btn.is-off {
-      border-color: rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #9baabf;
+      border-color: var(--row-border);
+      background: transparent;
+      color: var(--text-secondary);
     }
+    .btn.is-off:hover { background: var(--accent-soft); color: var(--text-primary); }
     .seg-group {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -2683,46 +3088,72 @@ function buildSettingsPanelHtml(cfg) {
       margin-bottom: 10px;
     }
     .seg-btn {
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.04);
-      color: #b7c5db;
+      position: relative;
+      isolation: isolate;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
       padding: 8px 6px;
-      border-radius: 8px;
       font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
       transition: all 0.15s ease;
       text-align: center;
     }
-    .seg-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+    .seg-btn::before {
+      content: "";
+      position: absolute;
+      inset: 0 2px;
+      z-index: -1;
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      border-radius: 4px;
+      transform: skewX(-12deg);
+      transition: all 0.15s ease;
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn:hover::before { background: var(--accent-soft); }
     .seg-btn.active {
-      border-color: #9cd6f7;
-      background: linear-gradient(135deg, rgba(191, 231, 251, 0.22), rgba(246, 215, 239, 0.18));
-      color: #ffffff;
-      font-weight: 600;
+      color: var(--text-on-accent);
+      font-weight: 700;
+    }
+    .seg-btn.active::before {
+      border-color: var(--accent);
+      background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
     }
     .slider-wrap {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      border-radius: 10px;
-      padding: 10px 12px;
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      border-radius: 8px;
+      padding: 9px 12px 7px;
+      margin-bottom: 8px;
     }
     .slider-head {
       display: flex;
       justify-content: space-between;
       font-size: 12px;
-      margin-bottom: 8px;
-      color: #dbe6f7;
+      font-weight: 500;
+      margin-bottom: 6px;
+      color: var(--text-primary);
     }
     input[type="range"] {
       width: 100%;
-      accent-color: #9cd6f7;
+      accent-color: var(--accent);
       cursor: pointer;
+    }
+    .ticks {
+      display: flex;
+      justify-content: space-between;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 9.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
     }
     .footer {
       text-align: right;
       font-size: 11px;
-      color: #7789a5;
-      padding-top: 6px;
+      color: var(--text-muted);
+      padding-top: 4px;
     }
   </style>
 </head>
@@ -2730,7 +3161,10 @@ function buildSettingsPanelHtml(cfg) {
   <div class="panel" id="panelCard">
     <div class="header">
       <div class="title-wrap">
-        <div class="title">SHITTIM CHEST OS // 控制面板</div>
+        <div class="title-row">
+          <div class="schale-icon" id="schaleIcon"></div>
+          <div class="title">SHITTIM CHEST OS // 控制面板</div>
+        </div>
         <div class="subtitle">快捷键：<span id="shortcutLabel"></span></div>
       </div>
       <button class="close-btn" id="closeBtn" title="关闭 (Esc)">✕</button>
@@ -2755,19 +3189,20 @@ function buildSettingsPanelHtml(cfg) {
     </div>
 
     <div class="section">
-      <div class="section-label">阿罗娜房间背景</div>
+      <div class="section-label">主题与背景</div>
       <div class="seg-group" id="modeGroup">
         <button class="seg-btn" data-mode="auto">跟随主题</button>
         <button class="seg-btn" data-mode="day">指定白天</button>
         <button class="seg-btn" data-mode="night">指定黑夜</button>
         <button class="seg-btn" data-mode="off">关闭背景</button>
       </div>
-      <div class="slider-wrap" style="margin-bottom: 8px;">
+      <div class="slider-wrap">
         <div class="slider-head">
           <span>阿罗娜背景透明度（实时预览）</span>
-          <span id="opacityValue">25%</span>
+          <span id="opacityValue">42%</span>
         </div>
         <input type="range" id="opacityRange" min="5" max="100" step="1" />
+        <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
       </div>
       <div class="slider-wrap">
         <div class="slider-head">
@@ -2775,6 +3210,14 @@ function buildSettingsPanelHtml(cfg) {
           <span id="uiOpacityValue">78%</span>
         </div>
         <input type="range" id="uiOpacityRange" min="0" max="100" step="1" />
+        <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">磨砂质感</div>
+          <div class="row-desc">标准为分层磨砂玻璃；轻量关闭模糊以获最高帧率</div>
+        </div>
+        <button class="btn" id="toggleGlassBtn"></button>
       </div>
     </div>
 
@@ -2783,7 +3226,7 @@ function buildSettingsPanelHtml(cfg) {
       <div class="row">
         <div class="row-info">
           <div class="row-title">显示 Gemini 头像</div>
-          <div class="row-desc">在 AI 回复上方显示圆形头像与当前模型名称</div>
+          <div class="row-desc">在 AI 回复上方显示光环头像与斜切模型标签</div>
         </div>
         <button class="btn" id="toggleAvatarBtn"></button>
       </div>
@@ -2794,17 +3237,37 @@ function buildSettingsPanelHtml(cfg) {
 
   <script>
     const state = ${safeCfg};
+    const hostIsDark = ${safeHostIsDark};
+    const schaleUrl = ${safeSchaleUrl};
+
+    if (schaleUrl) {
+      const iconEl = document.getElementById("schaleIcon");
+      iconEl.style.display = "block";
+      iconEl.style.webkitMaskImage = 'url("' + schaleUrl + '")';
+      iconEl.style.maskImage = 'url("' + schaleUrl + '")';
+    }
 
     const sendCmd = (cmd, payload = {}) => {
       console.log("__SHITTIM_CMD__:" + JSON.stringify({ cmd, ...payload }));
     };
 
+    const syncThemeAttr = () => {
+      const isNight = state.backgroundMode === "night" ? true : state.backgroundMode === "day" ? false : hostIsDark;
+      document.documentElement.setAttribute("data-theme", isNight ? "night" : "day");
+    };
+
     const renderState = () => {
+      syncThemeAttr();
       document.getElementById("shortcutLabel").textContent = state.shortcut || "Ctrl+Shift+A";
 
       const toggleBtn = document.getElementById("toggleBootBtn");
       toggleBtn.textContent = state.bootEnabled ? "已启用" : "已禁用";
       toggleBtn.classList.toggle("is-off", !state.bootEnabled);
+
+      const toggleGlassBtn = document.getElementById("toggleGlassBtn");
+      const isLite = state.glassLevel === "lite";
+      toggleGlassBtn.textContent = isLite ? "轻量无模糊" : "标准磨砂";
+      toggleGlassBtn.classList.toggle("is-off", isLite);
 
       const toggleAvatarBtn = document.getElementById("toggleAvatarBtn");
       const avatarOn = state.showGeminiAvatar !== false;
@@ -2815,7 +3278,7 @@ function buildSettingsPanelHtml(cfg) {
         btn.classList.toggle("active", btn.dataset.mode === state.backgroundMode);
       });
 
-      const pct = Math.round((state.backgroundOpacity ?? 0.25) * 100);
+      const pct = Math.round((state.backgroundOpacity ?? 0.42) * 100);
       document.getElementById("opacityRange").value = String(pct);
       document.getElementById("opacityValue").textContent = pct + "%";
 
@@ -2830,6 +3293,11 @@ function buildSettingsPanelHtml(cfg) {
       state.bootEnabled = !state.bootEnabled;
       renderState();
       sendCmd("updateConfig", { bootEnabled: state.bootEnabled });
+    });
+    document.getElementById("toggleGlassBtn").addEventListener("click", () => {
+      state.glassLevel = state.glassLevel === "lite" ? "standard" : "lite";
+      renderState();
+      sendCmd("updateConfig", { glassLevel: state.glassLevel });
     });
     document.getElementById("toggleAvatarBtn").addEventListener("click", () => {
       state.showGeminiAvatar = state.showGeminiAvatar === false;
@@ -3001,7 +3469,7 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
             }
         });
 
-        const html = buildSettingsPanelHtml(cfg);
+        const html = buildSettingsPanelHtml(cfg, resolveEffectiveIsNight(cfg), getDecorDataUrls().schale);
         void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
         win.contentView.addChildView(view);
         view.webContents.focus();
