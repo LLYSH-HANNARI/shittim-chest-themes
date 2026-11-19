@@ -23,6 +23,15 @@ const AVATAR_ARONA_PATH = path.join(PROJECT_ROOT, "assets", "A.R.O.N.A-Arona-ava
 const AVATAR_PLANA_PATH = path.join(PROJECT_ROOT, "assets", "A.R.O.N.A-Plana-avatar.png");
 const SCHALE_MARK_PATH = path.join(PROJECT_ROOT, "assets", "schale-mark.png");
 const ARONA_HALO_PATH = path.join(PROJECT_ROOT, "assets", "arona-halo.png");
+const COMPOSER_DECOR_PATH = path.join(PROJECT_ROOT, "assets", "Image_Attend_Event20Days_1015.png");
+const FIELD_CAMPAIGN_PATH = path.join(PROJECT_ROOT, "assets", "Field_Campaign_Result_Bg.png");
+const BATTLE_PASS_PATH = path.join(PROJECT_ROOT, "assets", "Emblem_BG_BattlePass_1.png");
+const BATTLE_PASS_2_PATH = path.join(PROJECT_ROOT, "assets", "Emblem_BG_BattlePass_2.png");
+const CLUE_DECO_PATH = path.join(PROJECT_ROOT, "assets", "Img_ClueSearch_BgComplete_Deco_857.png");
+const SCHALE_LOGIN_PATH = path.join(PROJECT_ROOT, "assets", "Login_Image_SCHALE.png");
+const GSC_MARK_PATH = path.join(PROJECT_ROOT, "assets", "联邦学生会.png");
+const TASKBAR_ICON_1_PATH = path.join(PROJECT_ROOT, "assets", "WorldRaid_Icon_Siddim_01.png");
+const TASKBAR_ICON_2_PATH = path.join(PROJECT_ROOT, "assets", "WorldRaid_Icon_Siddim_02.png");
 
 const ASAR_BLOCK_SIZE = 4 * 1024 * 1024; // 4MB per block (Electron standard)
 
@@ -163,12 +172,48 @@ function buildPatchedLoadingOverlayBuffer() {
   const haloBase64 = fs.existsSync(ARONA_HALO_PATH)
     ? fs.readFileSync(ARONA_HALO_PATH).toString("base64")
     : "";
+  const composerDecorBase64 = fs.existsSync(COMPOSER_DECOR_PATH)
+    ? fs.readFileSync(COMPOSER_DECOR_PATH).toString("base64")
+    : "";
+  const fieldCampaignBase64 = fs.existsSync(FIELD_CAMPAIGN_PATH)
+    ? fs.readFileSync(FIELD_CAMPAIGN_PATH).toString("base64")
+    : "";
+  const battlePassBase64 = fs.existsSync(BATTLE_PASS_PATH)
+    ? fs.readFileSync(BATTLE_PASS_PATH).toString("base64")
+    : "";
+  const battlePass2Base64 = fs.existsSync(BATTLE_PASS_2_PATH)
+    ? fs.readFileSync(BATTLE_PASS_2_PATH).toString("base64")
+    : "";
+  const clueDecoBase64 = fs.existsSync(CLUE_DECO_PATH)
+    ? fs.readFileSync(CLUE_DECO_PATH).toString("base64")
+    : "";
+  const schaleLoginBase64 = fs.existsSync(SCHALE_LOGIN_PATH)
+    ? fs.readFileSync(SCHALE_LOGIN_PATH).toString("base64")
+    : "";
+  const gscMarkBase64 = fs.existsSync(GSC_MARK_PATH)
+    ? fs.readFileSync(GSC_MARK_PATH).toString("base64")
+    : "";
+  const taskbarIcon1Base64 = fs.existsSync(TASKBAR_ICON_1_PATH)
+    ? fs.readFileSync(TASKBAR_ICON_1_PATH).toString("base64")
+    : "";
+  const taskbarIcon2Base64 = fs.existsSync(TASKBAR_ICON_2_PATH)
+    ? fs.readFileSync(TASKBAR_ICON_2_PATH).toString("base64")
+    : "";
   const normalizedBgDayPath = BG_DAY_PATH.replace(/\\/g, "\\\\");
   const normalizedBgNightPath = BG_NIGHT_PATH.replace(/\\/g, "\\\\");
   const normalizedAronaPath = AVATAR_ARONA_PATH.replace(/\\/g, "\\\\");
   const normalizedPlanaPath = AVATAR_PLANA_PATH.replace(/\\/g, "\\\\");
   const normalizedSchalePath = SCHALE_MARK_PATH.replace(/\\/g, "\\\\");
   const normalizedHaloPath = ARONA_HALO_PATH.replace(/\\/g, "\\\\");
+  const normalizedComposerDecorPath = COMPOSER_DECOR_PATH.replace(/\\/g, "\\\\");
+  const normalizedFieldCampaignPath = FIELD_CAMPAIGN_PATH.replace(/\\/g, "\\\\");
+  const normalizedBattlePassPath = BATTLE_PASS_PATH.replace(/\\/g, "\\\\");
+  const normalizedBattlePass2Path = BATTLE_PASS_2_PATH.replace(/\\/g, "\\\\");
+  const normalizedClueDecoPath = CLUE_DECO_PATH.replace(/\\/g, "\\\\");
+  const normalizedSchaleLoginPath = SCHALE_LOGIN_PATH.replace(/\\/g, "\\\\");
+  const normalizedGscMarkPath = GSC_MARK_PATH.replace(/\\/g, "\\\\");
+  const normalizedTaskbarIcon1Path = TASKBAR_ICON_1_PATH.replace(/\\/g, "\\\\");
+  const normalizedTaskbarIcon2Path = TASKBAR_ICON_2_PATH.replace(/\\/g, "\\\\");
 
   let patchJs = fs.readFileSync(PATCH_TEMPLATE_PATH, "utf-8");
   patchJs = patchJs.replace("__SHITTIM_HOT_RELOAD_HTML_PATH__", () => normalizedHtmlPath);
@@ -185,6 +230,24 @@ function buildPatchedLoadingOverlayBuffer() {
   patchJs = patchJs.replace("__SHITTIM_SCHALE_BASE64__", () => schaleBase64);
   patchJs = patchJs.replace("__SHITTIM_HALO_PATH__", () => normalizedHaloPath);
   patchJs = patchJs.replace("__SHITTIM_HALO_BASE64__", () => haloBase64);
+  patchJs = patchJs.replace("__SHITTIM_COMPOSER_DECOR_PATH__", () => normalizedComposerDecorPath);
+  patchJs = patchJs.replace("__SHITTIM_COMPOSER_DECOR_BASE64__", () => composerDecorBase64);
+  patchJs = patchJs.replace("__SHITTIM_FIELD_CAMPAIGN_PATH__", () => normalizedFieldCampaignPath);
+  patchJs = patchJs.replace("__SHITTIM_FIELD_CAMPAIGN_BASE64__", () => fieldCampaignBase64);
+  patchJs = patchJs.replace("__SHITTIM_BATTLE_PASS_PATH__", () => normalizedBattlePassPath);
+  patchJs = patchJs.replace("__SHITTIM_BATTLE_PASS_BASE64__", () => battlePassBase64);
+  patchJs = patchJs.replace("__SHITTIM_BATTLE_PASS_2_PATH__", () => normalizedBattlePass2Path);
+  patchJs = patchJs.replace("__SHITTIM_BATTLE_PASS_2_BASE64__", () => battlePass2Base64);
+  patchJs = patchJs.replace("__SHITTIM_CLUE_DECO_PATH__", () => normalizedClueDecoPath);
+  patchJs = patchJs.replace("__SHITTIM_CLUE_DECO_BASE64__", () => clueDecoBase64);
+  patchJs = patchJs.replace("__SHITTIM_SCHALE_LOGIN_PATH__", () => normalizedSchaleLoginPath);
+  patchJs = patchJs.replace("__SHITTIM_SCHALE_LOGIN_BASE64__", () => schaleLoginBase64);
+  patchJs = patchJs.replace("__SHITTIM_GSC_MARK_PATH__", () => normalizedGscMarkPath);
+  patchJs = patchJs.replace("__SHITTIM_GSC_MARK_BASE64__", () => gscMarkBase64);
+  patchJs = patchJs.replace("__SHITTIM_TASKBAR_ICON_1_PATH__", () => normalizedTaskbarIcon1Path);
+  patchJs = patchJs.replace("__SHITTIM_TASKBAR_ICON_1_BASE64__", () => taskbarIcon1Base64);
+  patchJs = patchJs.replace("__SHITTIM_TASKBAR_ICON_2_PATH__", () => normalizedTaskbarIcon2Path);
+  patchJs = patchJs.replace("__SHITTIM_TASKBAR_ICON_2_BASE64__", () => taskbarIcon2Base64);
 
   return Buffer.from(patchJs, "utf-8");
 }
