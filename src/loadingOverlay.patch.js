@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.attachLoadingOverlay = attachLoadingOverlay;
+exports.getSessionWindowIconPath = getSessionWindowIconPath;
+exports.getSessionTrayIcon = getSessionTrayIcon;
 
 const electron_1 = require("electron");
 const fs = require("fs");
@@ -70,8 +72,8 @@ let cachedAvatarDataUrls = null;
 /** 缓存已解析的夏莱徽标 / 光环 Data URL */
 let cachedDecorDataUrls = null;
 
-/** 当前进程会话级随机任务栏图标（同一次启动内多窗口保持一致） */
-let cachedSessionTaskbarIcon = undefined;
+/** 当前进程会话级随机任务栏与托盘图标信息（同一次启动内多窗口保持一致） */
+let cachedSessionTaskbarIconInfo = undefined;
 
 /**
  * 读取任务栏图标二进制数据（优先本地热加载路径，其次 Base64 保底）
@@ -99,55 +101,281 @@ function loadTaskbarIconBuffer(filePath, fallbackBase64) {
 }
 
 /**
- * 在主进程每次启动时 50/50 随机择一生成原生任务栏图标 NativeImage
+ * 将多个分辨率的 PNG Buffer 封装为标准 Windows 多帧 .ico Buffer（16~256px）
+ * @param {Buffer[]} pngBuffers
+ * @returns {Buffer}
  */
-function resolveSessionTaskbarIcon() {
-    if (cachedSessionTaskbarIcon !== undefined) {
-        return cachedSessionTaskbarIcon;
+function buildMultiResIcoBuffer(pngBuffers) {
+    const validEntries = [];
+    for (let i = 0; i < pngBuffers.length; i += 1) {
+        const buf = pngBuffers[i];
+        if (!Buffer.isBuffer(buf) || buf.length < 24) continue;
+        // 验证 PNG 文件魔数 89 50 4E 47 0D 0A 1A 0A
+        if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) continue;
+        const w = buf.readUInt32BE(16);
+        const h = buf.readUInt32BE(20);
+        if (w <= 0 || h <= 0) continue;
+        validEntries.push({ w, h, buf });
+    }
+    if (validEntries.length === 0) {
+        return Buffer.alloc(0);
+    }
+
+    const header = Buffer.alloc(6);
+    header.writeUInt16LE(0, 0); // Reserved
+    header.writeUInt16LE(1, 2); // Resource Type: 1 = ICON
+    header.writeUInt16LE(validEntries.length, 4); // Image count
+
+    const dirBuffers = [];
+    let dataOffset = 6 + validEntries.length * 16;
+    for (let i = 0; i < validEntries.length; i += 1) {
+        const entry = validEntries[i];
+        const dir = Buffer.alloc(16);
+        dir.writeUInt8(entry.w >= 256 ? 0 : entry.w & 0xff, 0);
+        dir.writeUInt8(entry.h >= 256 ? 0 : entry.h & 0xff, 1);
+        dir.writeUInt8(0, 2); // ColorCount
+        dir.writeUInt8(0, 3); // Reserved
+        dir.writeUInt16LE(1, 4); // Planes
+        dir.writeUInt16LE(32, 6); // BitCount (32bpp ARGB)
+        dir.writeUInt32LE(entry.buf.length, 8); // BytesInRes
+        dir.writeUInt32LE(dataOffset, 12); // ImageOffset
+        dirBuffers.push(dir);
+        dataOffset += entry.buf.length;
+    }
+
+    return Buffer.concat([header, ...dirBuffers, ...validEntries.map((e) => e.buf)]);
+}
+
+/**
+ * 为指定 PNG Buffer 在本地用户数据目录生成标准多分辨率 .ico 并落盘（内容一致时跳过写入）
+ * @param {string} fileName
+ * @param {Buffer} sourcePngBuf
+ * @returns {string} 生成的 .ico 绝对路径，失败返回空字符串
+ */
+function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
+    try {
+        let baseDir = os.tmpdir();
+        try {
+            if (electron_1.app && typeof electron_1.app.getPath === "function") {
+                baseDir = electron_1.app.getPath("userData") || baseDir;
+            }
+        }
+        catch (_) {
+            // Fallback to tmpdir
+        }
+        const iconDir = path.join(baseDir, "shittim-icons");
+        const icoPath = path.join(iconDir, fileName);
+
+        const baseImg = electron_1.nativeImage && typeof electron_1.nativeImage.createFromBuffer === "function"
+            ? electron_1.nativeImage.createFromBuffer(sourcePngBuf)
+            : null;
+        const targetSizes = [16, 32, 48, 64, 128, 256];
+        const frames = [];
+
+        if (baseImg && typeof baseImg.isEmpty === "function" && !baseImg.isEmpty() && typeof baseImg.resize === "function") {
+            for (let i = 0; i < targetSizes.length; i += 1) {
+                const sz = targetSizes[i];
+                try {
+                    const resized = baseImg.resize({ width: sz, height: sz, quality: "best" });
+                    if (resized && !resized.isEmpty()) {
+                        const png = resized.toPNG();
+                        if (Buffer.isBuffer(png) && png.length >= 24) {
+                            frames.push(png);
+                        }
+                    }
+                }
+                catch (_) {
+                    // Skip failed size and keep other resolutions
+                }
+            }
+        }
+        if (frames.length === 0) {
+            frames.push(sourcePngBuf);
+        }
+
+        const icoBuf = buildMultiResIcoBuffer(frames);
+        if (!icoBuf || icoBuf.length === 0) {
+            return "";
+        }
+
+        fs.mkdirSync(iconDir, { recursive: true });
+        let needWrite = true;
+        if (fs.existsSync(icoPath)) {
+            try {
+                const existingBuf = fs.readFileSync(icoPath);
+                if (existingBuf.equals(icoBuf)) {
+                    needWrite = false;
+                }
+            }
+            catch (_) {
+                needWrite = true;
+            }
+        }
+        if (needWrite) {
+            fs.writeFileSync(icoPath, icoBuf);
+        }
+        return icoPath;
+    }
+    catch (_) {
+        return "";
+    }
+}
+
+/**
+ * 在主进程每次启动时 50/50 随机择一初始化窗口与托盘图标信息（并生成多分辨率 .ico）
+ */
+function resolveSessionTaskbarIconInfo() {
+    if (cachedSessionTaskbarIconInfo !== undefined) {
+        return cachedSessionTaskbarIconInfo;
     }
     const candidates = [
-        [TASKBAR_ICON_1_PATH, TASKBAR_ICON_1_BASE64],
-        [TASKBAR_ICON_2_PATH, TASKBAR_ICON_2_BASE64],
+        {
+            idx: 0,
+            filePath: TASKBAR_ICON_1_PATH,
+            b64: TASKBAR_ICON_1_BASE64,
+            icoName: "siddim_01_v2.ico",
+            appId: "com.google.antigravity.shittim.siddim01",
+        },
+        {
+            idx: 1,
+            filePath: TASKBAR_ICON_2_PATH,
+            b64: TASKBAR_ICON_2_BASE64,
+            icoName: "siddim_02_v2.ico",
+            appId: "com.google.antigravity.shittim.siddim02",
+        },
     ];
     const firstIdx = Math.random() < 0.5 ? 0 : 1;
     const ordered = [candidates[firstIdx], candidates[1 - firstIdx]];
+
     for (let i = 0; i < ordered.length; i += 1) {
-        const [p, b64] = ordered[i];
-        const buf = loadTaskbarIconBuffer(p, b64);
+        const item = ordered[i];
+        const buf = loadTaskbarIconBuffer(item.filePath, item.b64);
         if (!buf || buf.length === 0) continue;
         try {
-            if (electron_1.nativeImage && typeof electron_1.nativeImage.createFromBuffer === "function") {
-                const img = electron_1.nativeImage.createFromBuffer(buf);
-                if (img && typeof img.isEmpty === "function" && !img.isEmpty()) {
-                    cachedSessionTaskbarIcon = img;
-                    return img;
+            if (!electron_1.nativeImage || typeof electron_1.nativeImage.createFromBuffer !== "function") {
+                continue;
+            }
+            const baseImg = electron_1.nativeImage.createFromBuffer(buf);
+            if (!baseImg || typeof baseImg.isEmpty !== "function" || baseImg.isEmpty()) {
+                continue;
+            }
+            const icoPath = ensureIcoFileOnDisk(item.icoName, buf);
+            let iconImg = null;
+            if (icoPath && typeof electron_1.nativeImage.createFromPath === "function") {
+                try {
+                    const fromIco = electron_1.nativeImage.createFromPath(icoPath);
+                    if (fromIco && !fromIco.isEmpty()) {
+                        iconImg = fromIco;
+                    }
+                }
+                catch (_) {
+                    // Fallback to baseImg below
                 }
             }
+            if (!iconImg) {
+                iconImg = baseImg;
+            }
+
+            let trayImg = baseImg;
+            if (typeof baseImg.resize === "function") {
+                try {
+                    const resizedTray = baseImg.resize({ width: 32, height: 32, quality: "best" });
+                    if (resizedTray && !resizedTray.isEmpty()) {
+                        trayImg = resizedTray;
+                    }
+                }
+                catch (_) {
+                    trayImg = baseImg;
+                }
+            }
+
+            if (process.platform === "win32" && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
+                try {
+                    electron_1.app.setAppUserModelId(item.appId);
+                }
+                catch (_) {
+                    // Ignore AppUserModelId override failures
+                }
+            }
+
+            cachedSessionTaskbarIconInfo = {
+                idx: item.idx,
+                appId: item.appId,
+                icoPath,
+                iconImg,
+                trayImg,
+            };
+            return cachedSessionTaskbarIconInfo;
         }
         catch (_) {
             // Try next candidate
         }
     }
-    cachedSessionTaskbarIcon = null;
+
+    cachedSessionTaskbarIconInfo = null;
     return null;
 }
 
 /**
- * 将本次启动随机选定的什亭图标应用到 Windows 任务栏 / 窗口图标
- * @param {import('electron').BrowserWindow} win
+ * 供 dist/utils.js 在创建 BaseWindow 时直接读取本次会话随机多分辨率 .ico 路径
+ * @returns {string}
+ */
+function getSessionWindowIconPath() {
+    const info = resolveSessionTaskbarIconInfo();
+    return info && info.icoPath ? info.icoPath : "";
+}
+
+/**
+ * 供 dist/tray.js 创建系统托盘时同步获取本次会话随机蓝匣/紫匣图标
+ */
+function getSessionTrayIcon() {
+    const info = resolveSessionTaskbarIconInfo();
+    return info && info.trayImg ? info.trayImg : null;
+}
+
+/**
+ * 将本次启动随机选定的什亭图标与独立 AppUserModelID 应用到 Windows 11 任务栏 / 窗口
+ * @param {import('electron').BaseWindow | import('electron').BrowserWindow} win
  */
 function applyRandomTaskbarIcon(win) {
     if (!win || win.isDestroyed()) return;
-    const iconImg = resolveSessionTaskbarIcon();
-    if (!iconImg) return;
+    const info = resolveSessionTaskbarIconInfo();
+    if (!info) return;
     const applyOnce = () => {
         if (!win || win.isDestroyed()) return;
         try {
-            if (typeof win.setIcon === "function") {
-                win.setIcon(iconImg);
+            if (process.platform === "win32" && typeof win.setAppDetails === "function" && info.icoPath) {
+                const appName = (electron_1.app && typeof electron_1.app.getName === "function" ? electron_1.app.getName() : "Antigravity") || "Antigravity";
+                win.setAppDetails({
+                    appId: info.appId,
+                    appIconPath: info.icoPath,
+                    appIconIndex: 0,
+                    relaunchCommand: `"${process.execPath}"`,
+                    relaunchDisplayName: appName,
+                });
             }
-            if (process.platform === "darwin" && electron_1.app && electron_1.app.dock && typeof electron_1.app.dock.setIcon === "function") {
-                electron_1.app.dock.setIcon(iconImg);
+        }
+        catch (_) {
+            // Ignore unsupported setAppDetails call
+        }
+        try {
+            if (typeof win.setIcon === "function") {
+                if (info.icoPath) {
+                    try {
+                        win.setIcon(info.icoPath);
+                    }
+                    catch (_) {
+                        if (info.iconImg) {
+                            win.setIcon(info.iconImg);
+                        }
+                    }
+                }
+                else if (info.iconImg) {
+                    win.setIcon(info.iconImg);
+                }
+            }
+            if (process.platform === "darwin" && info.iconImg && electron_1.app && electron_1.app.dock && typeof electron_1.app.dock.setIcon === "function") {
+                electron_1.app.dock.setIcon(info.iconImg);
             }
         }
         catch (_) {
@@ -155,8 +383,10 @@ function applyRandomTaskbarIcon(win) {
         }
     };
     applyOnce();
-    win.once("ready-to-show", applyOnce);
-    win.once("show", applyOnce);
+    if (typeof win.once === "function") {
+        win.once("ready-to-show", applyOnce);
+        win.once("show", applyOnce);
+    }
     setTimeout(applyOnce, 600);
 }
 

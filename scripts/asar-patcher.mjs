@@ -253,6 +253,67 @@ function buildPatchedLoadingOverlayBuffer() {
 }
 
 /**
+ * 从原始 ASAR Buffer 中读取指定相对路径文件（支持后续安全轻量补丁）
+ * @param {object} rootTree
+ * @param {Buffer} asarBuf
+ * @param {number} dataBaseOffset
+ * @param {string} relPath
+ * @returns {Buffer | null}
+ */
+function readFileFromAsarBuffer(rootTree, asarBuf, dataBaseOffset, relPath) {
+  const parts = relPath.split("/").filter(Boolean);
+  let cur = rootTree;
+  for (const part of parts) {
+    if (!cur || !cur.files || !cur.files[part]) {
+      return null;
+    }
+    cur = cur.files[part];
+  }
+  if (!cur || cur.unpacked || cur.offset === undefined || cur.size === undefined) {
+    return null;
+  }
+  const off = Number(cur.offset);
+  const sz = Number(cur.size);
+  return asarBuf.subarray(dataBaseOffset + off, dataBaseOffset + off + sz);
+}
+
+/**
+ * 为 dist/tray.js 施加可降级轻补丁：非 macOS 系统托盘优先读取当次启动随机什亭图标
+ * @param {Buffer | null} originalBuf
+ * @returns {Buffer | null}
+ */
+function buildPatchedTrayBuffer(originalBuf) {
+  if (!originalBuf) return null;
+  const src = originalBuf.toString("utf-8");
+  const target = "const icon = electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));";
+  if (!src.includes(target)) {
+    console.log("[提示] dist/tray.js 结构已变更，跳过托盘图标联动");
+    return null;
+  }
+  const replacement =
+    "const icon = (!(0, utils_1.isMacOS)() && (() => { try { return require('./loadingOverlay').getSessionTrayIcon?.(); } catch (_) { return null; } })()) || electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));";
+  return Buffer.from(src.replace(target, () => replacement), "utf-8");
+}
+
+/**
+ * 为 dist/utils.js 施加可降级轻补丁：在 BaseWindow 创建瞬间直接传入多分辨率随机 .ico 路径
+ * @param {Buffer | null} originalBuf
+ * @returns {Buffer | null}
+ */
+function buildPatchedUtilsBuffer(originalBuf) {
+  if (!originalBuf) return null;
+  const src = originalBuf.toString("utf-8");
+  const target = "icon: path_1.default.join(__dirname, '..', 'icon.png'),";
+  if (!src.includes(target)) {
+    console.log("[提示] dist/utils.js 结构已变更，跳过窗口创建期图标联动");
+    return null;
+  }
+  const replacement =
+    "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),";
+  return Buffer.from(src.replace(target, () => replacement), "utf-8");
+}
+
+/**
  * 尝试将文件写入目标 ASAR 路径；若因 Antigravity 正在运行导致文件句柄锁定，
  * 则先通过 Rename 绕过 Windows 运行中锁定（Windows 允许重命名已打开的文件，然后写入新文件）。
  * @param {string} targetPath 目标文件路径
@@ -338,10 +399,22 @@ function main() {
 
   const { headerTree, dataBaseOffset } = parseAsarArchive(originalAsarBuf);
   const patchedOverlayBuf = buildPatchedLoadingOverlayBuffer();
+  const patchedTrayBuf = buildPatchedTrayBuffer(
+    readFileFromAsarBuffer(headerTree, originalAsarBuf, dataBaseOffset, "dist/tray.js")
+  );
+  const patchedUtilsBuf = buildPatchedUtilsBuffer(
+    readFileFromAsarBuffer(headerTree, originalAsarBuf, dataBaseOffset, "dist/utils.js")
+  );
 
   const replacements = new Map([
     ["dist/loadingOverlay.js", patchedOverlayBuf],
   ]);
+  if (patchedTrayBuf) {
+    replacements.set("dist/tray.js", patchedTrayBuf);
+  }
+  if (patchedUtilsBuf) {
+    replacements.set("dist/utils.js", patchedUtilsBuf);
+  }
 
   const newAsarBuf = buildPatchedAsarBuffer(
     headerTree,
@@ -350,18 +423,25 @@ function main() {
     replacements
   );
 
-  // 校验重打包后的 ASAR 结构合法性
+  // 校验重打包后的 ASAR 结构合法性（核对所有被替换文件节点大小）
   const verifyParsed = parseAsarArchive(newAsarBuf);
-  const verifyNode = verifyParsed.headerTree?.files?.dist?.files?.["loadingOverlay.js"];
-  if (!verifyNode || verifyNode.size !== patchedOverlayBuf.length) {
-    throw new Error("重打包自检未通过：dist/loadingOverlay.js 节点大小不匹配！");
+  const distFiles = verifyParsed.headerTree?.files?.dist?.files || {};
+  for (const [relPath, expectedBuf] of replacements.entries()) {
+    const fileName = relPath.replace(/^dist\//, "");
+    const verifyNode = distFiles[fileName];
+    if (!verifyNode || verifyNode.size !== expectedBuf.length) {
+      throw new Error(`重打包自检未通过：${relPath} 节点大小不匹配！`);
+    }
   }
+
+  const replacedList = Array.from(replacements.keys()).join(", ");
 
   if (command === "dry-run") {
     const dryOutPath = path.join(PROJECT_ROOT, "scripts", ".test-patched.asar");
     fs.writeFileSync(dryOutPath, newAsarBuf);
     console.log(`[验证通过] Dry-run 封包自检成功！`);
-    console.log(`  -> 注入模块大小: ${patchedOverlayBuf.length} bytes`);
+    console.log(`  -> 注入模块列表: ${replacedList}`);
+    console.log(`  -> 主注入大小: ${patchedOverlayBuf.length} bytes`);
     console.log(`  -> 新 ASAR 总大小: ${newAsarBuf.length} bytes`);
     console.log(`  -> 热加载绑定路径: ${HTML_SOURCE_PATH}`);
     fs.unlinkSync(dryOutPath);
@@ -369,7 +449,9 @@ function main() {
   }
 
   const writeRes = writeAsarSafely(asarPath, newAsarBuf);
-  console.log(`[成功] 什亭之匣 (Shittim Chest) 启动动画已注入！(写入模式: ${writeRes.mode})`);
+  console.log(`[成功] 什亭之匣 (Shittim Chest) 启动动画与主题已注入！(写入模式: ${writeRes.mode})`);
+  console.log(`[注入模块] ${replacedList}`);
+  console.log(`[新 ASAR 大小] ${newAsarBuf.length} bytes`);
   console.log(`[热加载已激活] 您随时可直接编辑: ${HTML_SOURCE_PATH}`);
   console.log(`               修改保存后无需重新运行本脚本，重启 Antigravity 2.0 即可生效！`);
 }
