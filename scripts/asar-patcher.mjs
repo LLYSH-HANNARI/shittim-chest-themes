@@ -278,39 +278,74 @@ function readFileFromAsarBuffer(rootTree, asarBuf, dataBaseOffset, relPath) {
 }
 
 /**
- * 为 dist/tray.js 施加可降级轻补丁：非 macOS 系统托盘优先读取当次启动随机什亭图标
+ * 对单份原始源码依次施加可独立降级的文本补丁，未命中任意一条时仅打印提示并跳过该项
+ * @param {Buffer | null} originalBuf 原始文件 Buffer
+ * @param {Array<{ target: string, replacement: string, missHint: string }>} rules 补丁规则列表
+ * @returns {Buffer | null}
+ */
+function applyDegradableTextPatches(originalBuf, rules) {
+  if (!originalBuf) return null;
+  let patched = originalBuf.toString("utf-8");
+  let changed = false;
+  for (const rule of rules) {
+    if (!patched.includes(rule.target)) {
+      console.log(rule.missHint);
+      continue;
+    }
+    patched = patched.replace(rule.target, () => rule.replacement);
+    changed = true;
+  }
+  return changed ? Buffer.from(patched, "utf-8") : null;
+}
+
+/**
+ * 为 dist/tray.js 施加可降级轻补丁：非 macOS 系统托盘优先读取当次启动随机什亭图标与本地化悬停名
  * @param {Buffer | null} originalBuf
  * @returns {Buffer | null}
  */
 function buildPatchedTrayBuffer(originalBuf) {
-  if (!originalBuf) return null;
-  const src = originalBuf.toString("utf-8");
-  const target = "const icon = electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));";
-  if (!src.includes(target)) {
-    console.log("[提示] dist/tray.js 结构已变更，跳过托盘图标联动");
-    return null;
-  }
-  const replacement =
-    "const icon = (!(0, utils_1.isMacOS)() && (() => { try { return require('./loadingOverlay').getSessionTrayIcon?.(); } catch (_) { return null; } })()) || electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));";
-  return Buffer.from(src.replace(target, () => replacement), "utf-8");
+  return applyDegradableTextPatches(originalBuf, [
+    {
+      target: "const icon = electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));",
+      replacement:
+        "const icon = (!(0, utils_1.isMacOS)() && (() => { try { return require('./loadingOverlay').getSessionTrayIcon?.(); } catch (_) { return null; } })()) || electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));",
+      missHint: "[提示] dist/tray.js 图标行结构已变更，跳过托盘图标联动",
+    },
+    {
+      target: "tray.setToolTip(electron_1.app.getName());",
+      replacement:
+        "tray.setToolTip((() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })());",
+      missHint: "[提示] dist/tray.js 托盘提示行结构已变更，跳过托盘悬停名联动",
+    },
+  ]);
 }
 
 /**
- * 为 dist/utils.js 施加可降级轻补丁：在 BaseWindow 创建瞬间直接传入多分辨率随机 .ico 路径
+ * 为 dist/utils.js 施加可降级轻补丁：在建窗期注入多分辨率随机 .ico 路径并锁定本地化窗口标题
  * @param {Buffer | null} originalBuf
  * @returns {Buffer | null}
  */
 function buildPatchedUtilsBuffer(originalBuf) {
-  if (!originalBuf) return null;
-  const src = originalBuf.toString("utf-8");
-  const target = "icon: path_1.default.join(__dirname, '..', 'icon.png'),";
-  if (!src.includes(target)) {
-    console.log("[提示] dist/utils.js 结构已变更，跳过窗口创建期图标联动");
-    return null;
-  }
-  const replacement =
-    "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),";
-  return Buffer.from(src.replace(target, () => replacement), "utf-8");
+  return applyDegradableTextPatches(originalBuf, [
+    {
+      target: "icon: path_1.default.join(__dirname, '..', 'icon.png'),",
+      replacement:
+        "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),",
+      missHint: "[提示] dist/utils.js 图标行结构已变更，跳过窗口创建期图标联动",
+    },
+    {
+      target: "title: electron_1.app.getName() + badge,",
+      replacement:
+        "title: (() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })() + badge,",
+      missHint: "[提示] dist/utils.js 建窗标题行结构已变更，跳过初始窗口标题联动",
+    },
+    {
+      target: "win.setTitle(truncated + badge);",
+      replacement:
+        "win.setTitle((() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || truncated; } catch (_) { return truncated; } })() + badge);",
+      missHint: "[提示] dist/utils.js 标题同步行结构已变更，跳过动态标题锁定联动",
+    },
+  ]);
 }
 
 /**

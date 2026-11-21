@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.attachLoadingOverlay = attachLoadingOverlay;
 exports.getSessionWindowIconPath = getSessionWindowIconPath;
 exports.getSessionTrayIcon = getSessionTrayIcon;
+exports.getLocalizedAppDisplayName = getLocalizedAppDisplayName;
 
 const electron_1 = require("electron");
 const fs = require("fs");
@@ -74,6 +75,9 @@ let cachedDecorDataUrls = null;
 
 /** 当前进程会话级随机任务栏与托盘图标信息（同一次启动内多窗口保持一致） */
 let cachedSessionTaskbarIconInfo = undefined;
+
+/** 缓存已解析的本地化软件显示名（仅在 app ready 后固化，避免过早读取空 locale） */
+let cachedLocalizedAppDisplayName = "";
 
 /**
  * 读取任务栏图标二进制数据（优先本地热加载路径，其次 Base64 保底）
@@ -334,24 +338,124 @@ function getSessionTrayIcon() {
 }
 
 /**
- * 将本次启动随机选定的什亭图标与独立 AppUserModelID 应用到 Windows 11 任务栏 / 窗口
+ * 解析面向 Windows 壳层的本地化软件显示名称（中文系统显示「什亭之匣」，其余语言显示「Shittim Chest」）。
+ * 注意：仅用于窗口标题、任务栏属性与系统托盘提示，绝不修改 app.setName()，以免影响 userData 路径与协议注册。
+ * @returns {string}
+ */
+function getLocalizedAppDisplayName() {
+    if (cachedLocalizedAppDisplayName) {
+        return cachedLocalizedAppDisplayName;
+    }
+
+    const isAppReady = !electron_1.app
+        || typeof electron_1.app.isReady !== "function"
+        || electron_1.app.isReady();
+    let detectedLocale = "";
+
+    // 1. 优先读取 Windows 系统显示语言（避免仅修改区域格式时误判）
+    try {
+        if (electron_1.app && typeof electron_1.app.getPreferredSystemLanguages === "function") {
+            const preferredList = electron_1.app.getPreferredSystemLanguages();
+            if (Array.isArray(preferredList)) {
+                const firstValid = preferredList.find((item) => typeof item === "string" && item.trim());
+                if (firstValid) {
+                    detectedLocale = firstValid.trim();
+                }
+            }
+        }
+    }
+    catch (_) {
+        // Ignore unavailable preferred system language API
+    }
+
+    // 2. 仅在 app ready 后读取 Electron 系统/应用区域设置，避免早期启动阶段返回空字符串并固化
+    if (!detectedLocale && isAppReady) {
+        try {
+            if (electron_1.app && typeof electron_1.app.getSystemLocale === "function") {
+                const sysLocale = electron_1.app.getSystemLocale();
+                if (typeof sysLocale === "string" && sysLocale.trim()) {
+                    detectedLocale = sysLocale.trim();
+                }
+            }
+        }
+        catch (_) {
+            // Ignore unavailable getSystemLocale API
+        }
+        if (!detectedLocale) {
+            try {
+                if (electron_1.app && typeof electron_1.app.getLocale === "function") {
+                    const appLocale = electron_1.app.getLocale();
+                    if (typeof appLocale === "string" && appLocale.trim()) {
+                        detectedLocale = appLocale.trim();
+                    }
+                }
+            }
+            catch (_) {
+                // Ignore unavailable getLocale API
+            }
+        }
+    }
+
+    // 3. 回退到 V8 Intl 与常见 POSIX 语言环境变量
+    if (!detectedLocale) {
+        try {
+            const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+            if (typeof intlLocale === "string" && intlLocale.trim()) {
+                detectedLocale = intlLocale.trim();
+            }
+        }
+        catch (_) {
+            // Ignore Intl fallback failure
+        }
+    }
+    if (!detectedLocale) {
+        detectedLocale = String(
+            process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || ""
+        ).trim();
+    }
+
+    const localizedName = /^zh(?:[-_]|$)/i.test(detectedLocale) ? "什亭之匣" : "Shittim Chest";
+    if (isAppReady) {
+        cachedLocalizedAppDisplayName = localizedName;
+    }
+    return localizedName;
+}
+
+/**
+ * 将本次启动随机选定的什亭图标、独立 AppUserModelID 与本地化名称应用到 Windows 11 任务栏 / 窗口
  * @param {import('electron').BaseWindow | import('electron').BrowserWindow} win
  */
 function applyRandomTaskbarIcon(win) {
     if (!win || win.isDestroyed()) return;
     const info = resolveSessionTaskbarIconInfo();
-    if (!info) return;
+    const displayName = getLocalizedAppDisplayName();
     const applyOnce = () => {
         if (!win || win.isDestroyed()) return;
+        // 兜底同步窗口标题：即便底层 dist/utils.js 标题补丁因结构变更被跳过，仍可修正初始或带后缀的标题
+        try {
+            if (typeof win.getTitle === "function" && typeof win.setTitle === "function") {
+                const curTitle = String(win.getTitle() || "");
+                const rawAppName = (electron_1.app && typeof electron_1.app.getName === "function" ? electron_1.app.getName() : "Antigravity") || "Antigravity";
+                if (!curTitle || curTitle === rawAppName) {
+                    win.setTitle(displayName);
+                }
+                else if (curTitle.startsWith(`${rawAppName} (`)) {
+                    win.setTitle(`${displayName}${curTitle.slice(rawAppName.length)}`);
+                }
+            }
+        }
+        catch (_) {
+            // Ignore unsupported window title overrides
+        }
+        if (!info) return;
         try {
             if (process.platform === "win32" && typeof win.setAppDetails === "function" && info.icoPath) {
-                const appName = (electron_1.app && typeof electron_1.app.getName === "function" ? electron_1.app.getName() : "Antigravity") || "Antigravity";
                 win.setAppDetails({
                     appId: info.appId,
                     appIconPath: info.icoPath,
                     appIconIndex: 0,
                     relaunchCommand: `"${process.execPath}"`,
-                    relaunchDisplayName: appName,
+                    relaunchDisplayName: displayName,
                 });
             }
         }
@@ -781,7 +885,7 @@ function syncTitleBarOverlayForConfig(win, cfg) {
     const symbolColor = cfg.backgroundMode === "day"
         ? "#14263D"
         : cfg.backgroundMode === "night"
-            ? "#E8F1FF"
+            ? "#F1EAFF"
             : host.savedHostOptions.symbolColor;
     try {
         if (needTransparent) {
@@ -1342,8 +1446,8 @@ function setupBackgroundController(win) {
               const cdUrl = bank.clueDecoUrl || "";
               const slUrl = bank.schaleLoginUrl || "";
               const gsUrl = bank.gscMarkUrl || "";
-              const sig = [fcUrl.length, bpUrl.length, bp2Url.length, cdUrl.length, slUrl.length, gsUrl.length].join(":");
-              if (sig === "0:0:0:0:0:0") return null;
+              const sig = ["v2", fcUrl.length, bpUrl.length, bp2Url.length, cdUrl.length, slUrl.length, gsUrl.length].join(":");
+              if (sig === "v2:0:0:0:0:0:0") return null;
 
               const cache = window.__shittimProcessedAssets;
               if (cache && cache.sig === sig) {
@@ -1454,18 +1558,21 @@ function setupBackgroundController(win) {
                 entry.data = {
                   fieldBannerUrl: cropImg(fcImg, 420, 80, 1628, 520, 1024, 326, "image/jpeg", 0.90),
                   fieldBtnUrl: cropImg(fcImg, 960, 240, 1088, 360, 544, 180, "image/jpeg", 0.90),
-                  battlePassBannerUrl: cropImg(bpImg, 8, 6, 542, 84, 542, 84, "image/png"),
-                  battlePass2BannerUrl: cropImg(bp2Img, 8, 6, 542, 84, 542, 84, "image/png"),
+                  /* 收紧 BattlePass_1/2 通用裁切，消除原图四周深蓝圆角边框与外阴影残影 */
+                  battlePassBannerUrl: cropImg(bpImg, 16, 10, 524, 78, 524, 78, "image/png"),
+                  battlePass2BannerUrl: cropImg(bp2Img, 16, 10, 524, 78, 524, 78, "image/png"),
+                  /* 专为白天顶栏裁切中下部桃粉紫云海纹理区，避免宽屏 cover 仅铺出最白的天际线 */
+                  battlePass2TopbarUrl: cropImg(bp2Img, 16, 30, 524, 58, 524, 58, "image/png"),
                   clueTlDayUrl: tintMono(cdImg, 402, 325, "rgba(18, 138, 250, 0.58)", "none"),
-                  clueTlNightUrl: tintMono(cdImg, 402, 325, "rgba(110, 231, 255, 0.54)", "none"),
+                  clueTlNightUrl: tintMono(cdImg, 402, 325, "rgba(194, 168, 255, 0.52)", "none"),
                   clueTrDayUrl: tintMono(cdImg, 402, 325, "rgba(18, 138, 250, 0.58)", "flipX"),
-                  clueTrNightUrl: tintMono(cdImg, 402, 325, "rgba(110, 231, 255, 0.54)", "flipX"),
+                  clueTrNightUrl: tintMono(cdImg, 402, 325, "rgba(194, 168, 255, 0.52)", "flipX"),
                   clueBrDayUrl: tintMono(cdImg, 402, 325, "rgba(18, 138, 250, 0.58)", "rotate180"),
-                  clueBrNightUrl: tintMono(cdImg, 402, 325, "rgba(110, 231, 255, 0.54)", "rotate180"),
+                  clueBrNightUrl: tintMono(cdImg, 402, 325, "rgba(194, 168, 255, 0.52)", "rotate180"),
                   schaleLoginDayUrl: tintMono(slImg, 240, 283, "rgba(18, 138, 250, 0.13)", "none"),
-                  schaleLoginNightUrl: tintMono(slImg, 240, 283, "rgba(124, 212, 255, 0.15)", "none"),
+                  schaleLoginNightUrl: tintMono(slImg, 240, 283, "rgba(194, 168, 255, 0.16)", "none"),
                   schaleHomeDayUrl: tintWithGlow(slImg, 360, 425, "rgba(255, 255, 255, 0.42)", "rgba(18, 138, 250, 0.26)", 14),
-                  schaleHomeNightUrl: tintWithGlow(slImg, 360, 425, "rgba(176, 236, 255, 0.28)", "rgba(110, 231, 255, 0.32)", 14),
+                  schaleHomeNightUrl: tintWithGlow(slImg, 360, 425, "rgba(224, 210, 255, 0.30)", "rgba(194, 168, 255, 0.34)", 14),
                   gscMarkDayUrl: tintMono(gsImg, 240, 218, "rgba(18, 138, 250, 0.12)", "none"),
                   gscMarkNightUrl: tintMono(gsImg, 240, 218, "rgba(194, 168, 255, 0.16)", "none")
                 };
@@ -1503,7 +1610,9 @@ function setupBackgroundController(win) {
               const pa = processedAssets || {};
               const processedReady = Boolean(processedAssets);
 
-              const activeBannerUrl = useDecor ? (isNight ? (pa.battlePassBannerUrl || "") : (pa.fieldBannerUrl || "")) : "";
+              const activeBannerUrl = useDecor
+                ? (isNight ? (pa.battlePassBannerUrl || "") : (pa.battlePass2TopbarUrl || pa.battlePass2BannerUrl || ""))
+                : "";
               const activeDayBtnBannerUrl = useDecor ? (pa.battlePass2BannerUrl || "") : "";
               const activeBtnTexUrl = activeDayBtnBannerUrl;
               const activeClueTlUrl = useDecor ? (isNight ? (pa.clueTlNightUrl || "") : (pa.clueTlDayUrl || "")) : "";
@@ -1521,7 +1630,7 @@ function setupBackgroundController(win) {
               }
 
               const modeKey = [
-                "ba7",
+                "ba9",
                 isNight ? "night" : "day",
                 mismatch ? "m1" : "m0",
                 uiAlpha.toFixed(2),
@@ -1536,13 +1645,13 @@ function setupBackgroundController(win) {
 
               // 定制什亭之匣双色几何档案夹矢量图标（展开/收起双态 × 日/夜双生）
               const buildShittimFolderSvgUri = (nightMode, isOpen) => {
-                const bodyFill = nightMode ? "#183268" : "#DCEFFF";
-                const bodyFill2 = nightMode ? "#234892" : "#F0F8FF";
-                const stroke = nightMode ? "#6EE7FF" : "#128AFA";
-                const tabFill = nightMode ? "#C2A8FF" : "#2CA8FF";
-                const subAccent = nightMode ? "#C2A8FF" : "#FF88BC";
-                const starFill = nightMode ? "#A6F2FF" : "#0B6ED6";
-                const sheetFill = nightMode ? "#DFF7FF" : "#FFFFFF";
+                const bodyFill = nightMode ? "#2C1E5C" : "#DCEFFF";
+                const bodyFill2 = nightMode ? "#3B2878" : "#F0F8FF";
+                const stroke = nightMode ? "#C2A8FF" : "#128AFA";
+                const tabFill = nightMode ? "#6EE7FF" : "#2CA8FF";
+                const subAccent = nightMode ? "#6EE7FF" : "#FF88BC";
+                const starFill = nightMode ? "#E5DAFF" : "#0B6ED6";
+                const sheetFill = nightMode ? "#F2EBFF" : "#FFFFFF";
                 const inner = isOpen
                   ? '<path d="M2.3 5.0 C2.3 4.1 3.0 3.5 3.9 3.5 L7.6 3.5 L9.1 5.0 L15.6 5.0 C16.3 5.0 16.9 5.6 16.9 6.3 L16.9 15.6 L2.3 15.6 Z" fill="' + bodyFill + '" stroke="' + stroke + '" stroke-width="1.15" stroke-linejoin="round"/>' +
                     '<rect x="4.5" y="6.2" width="10.8" height="6.2" rx="1" fill="' + sheetFill + '" stroke="' + stroke + '" stroke-opacity="0.65" stroke-width="0.85"/>' +
@@ -1597,8 +1706,8 @@ function setupBackgroundController(win) {
                 };
 
                 const rand = makeRand(layerIdx === 0 ? 17 : 61);
-                const fillPalette = nightMode ? ["#6EE7FF", "#C2A8FF", "#FFFFFF"] : ["#128AFA", "#4DC2FF", "#FF88BC"];
-                const strokePalette = nightMode ? ["#6EE7FF", "#C2A8FF"] : ["#128AFA", "#FF88BC"];
+                const fillPalette = nightMode ? ["#C2A8FF", "#9F7BFF", "#6EE7FF"] : ["#128AFA", "#4DC2FF", "#FF88BC"];
+                const strokePalette = nightMode ? ["#C2A8FF", "#6EE7FF"] : ["#128AFA", "#FF88BC"];
                 const count = layerIdx === 0 ? 7 : 6;
                 const pieces = [];
 
@@ -1661,9 +1770,9 @@ function setupBackgroundController(win) {
 
               // 选中态对话卡片右侧微型等边三角几何微簇
               const buildSelectedRowTriSvgUri = (nightMode) => {
-                const mainColor = nightMode ? "#6EE7FF" : "#128AFA";
-                const subColor = nightMode ? "#C2A8FF" : "#FF88BC";
-                const sparkColor = nightMode ? "#FFFFFF" : "#4DC2FF";
+                const mainColor = nightMode ? "#C2A8FF" : "#128AFA";
+                const subColor = nightMode ? "#6EE7FF" : "#FF88BC";
+                const sparkColor = nightMode ? "#F3EEFF" : "#4DC2FF";
                 const svg =
                   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32" viewBox="0 0 64 32" fill="none">' +
                   '<path d="M40.0,19.9 L44.5,12.1 L49.0,19.9 Z" fill="' + mainColor + '" fill-opacity="0.16"/>' +
@@ -1684,7 +1793,7 @@ function setupBackgroundController(win) {
                   seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
                   return seed / 0x7fffffff;
                 };
-                const palette = nightMode ? ["#6EE7FF", "#9CEEFF", "#C2A8FF"] : ["#128AFA", "#4DC2FF", "#FF88BC"];
+                const palette = nightMode ? ["#C2A8FF", "#9F7BFF", "#6EE7FF"] : ["#128AFA", "#4DC2FF", "#FF88BC"];
                 const maxFillOp = isActive ? 0.26 : 0.15;
                 const maxStrokeOp = nightMode ? (isActive ? 0.28 : 0.16) : (isActive ? 0.24 : 0.14);
                 const cells = [];
@@ -1759,57 +1868,57 @@ function setupBackgroundController(win) {
 
               const tokens = isNight
                 ? [
-                    "--shittim-base-top: #09173C;",
-                    "--shittim-base-bottom: #191E52;",
-                    "--shittim-accent: #6EE7FF;",
-                    "--shittim-accent-strong: #A6F2FF;",
-                    "--shittim-accent-light: #96EEFF;",
-                    "--shittim-accent-sub: #C2A8FF;",
-                    "--shittim-accent-sub-soft: rgba(194, 168, 255, 0.20);",
-                    "--shittim-accent-soft: rgba(110, 231, 255, 0.14);",
-                    "--shittim-accent-hud: rgba(110, 231, 255, 0.56);",
+                    "--shittim-base-top: #100E2E;",
+                    "--shittim-base-bottom: #23184A;",
+                    "--shittim-accent: #C2A8FF;",
+                    "--shittim-accent-strong: #E1D4FF;",
+                    "--shittim-accent-light: #A98BFF;",
+                    "--shittim-accent-sub: #6EE7FF;",
+                    "--shittim-accent-sub-soft: rgba(110, 231, 255, 0.16);",
+                    "--shittim-accent-soft: rgba(194, 168, 255, 0.16);",
+                    "--shittim-accent-hud: rgba(194, 168, 255, 0.56);",
                     "--shittim-warm: rgba(255, 217, 194, 0.55);",
                     "--shittim-persona-ring: #C2A8FF;",
-                    "--shittim-persona-glow: rgba(194, 168, 255, 0.26);",
-                    "--shittim-surface-chrome: rgba(15, 25, 56, " + chromeAlpha + ");",
-                    "--shittim-surface-topbar: rgba(14, 22, 52, " + topbarAlpha + ");",
-                    "--shittim-surface-composer: rgba(17, 29, 64, " + composerAlpha + ");",
-                    "--shittim-surface-read: rgba(13, 24, 56, " + readAlpha + ");",
-                    "--shittim-surface-card-solid: rgba(18, 31, 68, " + cardSolidAlpha + ");",
-                    "--shittim-surface-bubble: rgba(30, 62, 118, " + bubbleAlpha + ");",
-                    "--shittim-surface-code: rgba(10, 17, 40, " + codeAlpha + ");",
-                    "--shittim-surface-popup: rgba(15, 24, 54, 0.92);",
-                    "--shittim-surface-frosted: rgba(20, 34, 74, 0.82);",
-                    "--shittim-surface-hover: rgba(110, 231, 255, 0.12);",
-                    "--shittim-surface-active: rgba(110, 231, 255, 0.20);",
-                    "--shittim-text-primary: #EDF4FF;",
-                    "--shittim-text-secondary: #AFC4E4;",
-                    "--shittim-text-muted: #7A93BA;",
-                    "--shittim-text-on-accent: #081533;",
-                    "--shittim-inline-code-text: #DFD2FF;",
-                    "--shittim-hairline: rgba(110, 231, 255, 0.22);",
-                    "--shittim-border: rgba(110, 231, 255, 0.40);",
-                    "--shittim-border-active: rgba(110, 231, 255, 0.82);",
-                    "--shittim-highlight-inset: inset 0 1px 0 rgba(190, 230, 255, 0.16);",
-                    "--shittim-edge-glow: 0 0 0 1px rgba(110, 231, 255, 0.10);",
-                    "--shittim-shadow-sm: 0 2px 0 rgba(4, 10, 32, 0.55), 0 4px 14px rgba(2, 8, 28, 0.42);",
-                    "--shittim-shadow-md: 0 3px 0 rgba(4, 10, 32, 0.62), 0 10px 26px rgba(2, 8, 28, 0.52);",
-                    "--shittim-shadow-lg: 0 4px 0 rgba(4, 10, 32, 0.70), 0 18px 42px rgba(0, 4, 18, 0.66);",
-                    "--shittim-focus-ring: 0 0 0 3px rgba(110, 231, 255, 0.24);",
-                    "--shittim-header-tint: rgba(110, 231, 255, 0.11);",
-                    "--shittim-selected-start: rgba(110, 231, 255, 0.20);",
-                    "--shittim-selected-end: rgba(194, 168, 255, 0.06);",
-                    "--shittim-section-title: #8AD4FF;",
-                    "--shittim-folder-text-closed: #BDD2EE;",
-                    "--shittim-folder-text-open: #F0F7FF;",
-                    "--shittim-folder-edge-closed: rgba(110, 231, 255, 0.42);",
-                    "--shittim-folder-slant-bg: rgba(110, 231, 255, 0.045);",
-                    "--shittim-folder-slant-bg-open: rgba(110, 231, 255, 0.095);",
-                    "--shittim-folder-slant-tint: rgba(110, 231, 255, 0.06);",
-                    "--shittim-folder-slant-tint-open: rgba(110, 231, 255, 0.14);",
-                    "--shittim-folder-slant-border-idle: rgba(110, 231, 255, 0.16);",
-                    "--shittim-folder-slant-border-open: rgba(110, 231, 255, 0.36);",
-                    "--shittim-surface-sticky-mask: rgba(14, 24, 54, 0.94);"
+                    "--shittim-persona-glow: rgba(194, 168, 255, 0.30);",
+                    "--shittim-surface-chrome: rgba(24, 18, 54, " + chromeAlpha + ");",
+                    "--shittim-surface-topbar: rgba(22, 16, 50, " + topbarAlpha + ");",
+                    "--shittim-surface-composer: rgba(28, 20, 62, " + composerAlpha + ");",
+                    "--shittim-surface-read: rgba(20, 15, 46, " + readAlpha + ");",
+                    "--shittim-surface-card-solid: rgba(29, 21, 64, " + cardSolidAlpha + ");",
+                    "--shittim-surface-bubble: rgba(54, 38, 108, " + bubbleAlpha + ");",
+                    "--shittim-surface-code: rgba(16, 12, 38, " + codeAlpha + ");",
+                    "--shittim-surface-popup: rgba(24, 18, 54, 0.94);",
+                    "--shittim-surface-frosted: rgba(32, 24, 70, 0.84);",
+                    "--shittim-surface-hover: rgba(194, 168, 255, 0.14);",
+                    "--shittim-surface-active: rgba(194, 168, 255, 0.24);",
+                    "--shittim-text-primary: #F3EEFF;",
+                    "--shittim-text-secondary: #C4B8E4;",
+                    "--shittim-text-muted: #8E82B4;",
+                    "--shittim-text-on-accent: #140D2E;",
+                    "--shittim-inline-code-text: #B8F4FF;",
+                    "--shittim-hairline: rgba(194, 168, 255, 0.24);",
+                    "--shittim-border: rgba(194, 168, 255, 0.42);",
+                    "--shittim-border-active: rgba(214, 194, 255, 0.84);",
+                    "--shittim-highlight-inset: inset 0 1px 0 rgba(226, 210, 255, 0.18);",
+                    "--shittim-edge-glow: 0 0 0 1px rgba(194, 168, 255, 0.12);",
+                    "--shittim-shadow-sm: 0 2px 0 rgba(10, 6, 28, 0.56), 0 4px 14px rgba(8, 4, 24, 0.44);",
+                    "--shittim-shadow-md: 0 3px 0 rgba(10, 6, 28, 0.64), 0 10px 26px rgba(8, 4, 24, 0.54);",
+                    "--shittim-shadow-lg: 0 4px 0 rgba(10, 6, 28, 0.72), 0 18px 42px rgba(4, 2, 16, 0.68);",
+                    "--shittim-focus-ring: 0 0 0 3px rgba(194, 168, 255, 0.28);",
+                    "--shittim-header-tint: rgba(194, 168, 255, 0.13);",
+                    "--shittim-selected-start: rgba(194, 168, 255, 0.24);",
+                    "--shittim-selected-end: rgba(110, 231, 255, 0.07);",
+                    "--shittim-section-title: #D2BEFF;",
+                    "--shittim-folder-text-closed: #CFC2ED;",
+                    "--shittim-folder-text-open: #F7F2FF;",
+                    "--shittim-folder-edge-closed: rgba(194, 168, 255, 0.46);",
+                    "--shittim-folder-slant-bg: rgba(194, 168, 255, 0.05);",
+                    "--shittim-folder-slant-bg-open: rgba(194, 168, 255, 0.11);",
+                    "--shittim-folder-slant-tint: rgba(194, 168, 255, 0.07);",
+                    "--shittim-folder-slant-tint-open: rgba(194, 168, 255, 0.16);",
+                    "--shittim-folder-slant-border-idle: rgba(194, 168, 255, 0.18);",
+                    "--shittim-folder-slant-border-open: rgba(194, 168, 255, 0.40);",
+                    "--shittim-surface-sticky-mask: rgba(24, 18, 54, 0.94);"
                   ]
                 : [
                     "--shittim-base-top: #C9ECFF;",
@@ -1904,7 +2013,7 @@ function setupBackgroundController(win) {
               );
 
               const baseLayerBg = isNight
-                ? "radial-gradient(62% 42% at 78% 4%, rgba(194, 168, 255, 0.16), transparent), linear-gradient(180deg, var(--shittim-base-top) 0%, var(--shittim-base-bottom) 100%)"
+                ? "radial-gradient(62% 42% at 78% 4%, rgba(194, 168, 255, 0.24), transparent), radial-gradient(48% 36% at 14% 86%, rgba(110, 231, 255, 0.12), transparent), linear-gradient(180deg, var(--shittim-base-top) 0%, var(--shittim-base-bottom) 100%)"
                 : "linear-gradient(180deg, var(--shittim-base-top) 0%, var(--shittim-base-bottom) 100%)";
 
               const sidebarRootSelector =
@@ -1931,8 +2040,8 @@ function setupBackgroundController(win) {
                 topbarBgLayers.push(
                   {
                     image: isNight
-                      ? "linear-gradient(90deg, rgba(13, 22, 52, 0.70) 0%, rgba(16, 24, 62, 0.40) 50%, rgba(14, 22, 54, 0.68) 100%)"
-                      : "linear-gradient(90deg, rgba(246, 251, 255, 0.82) 0%, rgba(235, 247, 255, 0.56) 50%, rgba(244, 249, 255, 0.78) 100%)",
+                      ? "linear-gradient(90deg, rgba(22, 15, 52, 0.68) 0%, rgba(28, 18, 64, 0.36) 50%, rgba(22, 15, 52, 0.66) 100%)"
+                      : "linear-gradient(90deg, rgba(232, 246, 255, 0.78) 0%, rgba(244, 249, 255, 0.46) 24%, rgba(255, 248, 252, 0.26) 50%, rgba(244, 249, 255, 0.46) 76%, rgba(232, 246, 255, 0.76) 100%)",
                     size: "100% 100%",
                     pos: "0 0",
                     repeat: "no-repeat"
@@ -2028,18 +2137,18 @@ function setupBackgroundController(win) {
               const newBtnBeforeBg = isNight
                 ? activeBannerUrl
                   ? [
-                      "  background-color: #1A2F6E !important;",
-                      '  background-image: linear-gradient(110deg, rgba(16, 30, 74, 0.52) 0%, rgba(28, 36, 94, 0.34) 55%, rgba(46, 32, 92, 0.44) 100%), url("' + activeBannerUrl + '") !important;',
+                      "  background-color: #261B5C !important;",
+                      '  background-image: linear-gradient(110deg, rgba(22, 14, 58, 0.48) 0%, rgba(40, 24, 88, 0.28) 55%, rgba(56, 28, 98, 0.42) 100%), url("' + activeBannerUrl + '") !important;',
                       "  background-size: 100% 100%, cover !important;",
                       "  background-position: 0 0, center center !important;",
                       "  background-repeat: no-repeat, no-repeat !important;",
-                      "  border: 1px solid rgba(110, 231, 255, 0.62) !important;",
-                      "  box-shadow: inset 0 1px 0 rgba(196, 238, 255, 0.36), 0 3px 0 #081336, 0 6px 16px rgba(32, 92, 200, 0.38) !important;"
+                      "  border: 1px solid rgba(194, 168, 255, 0.66) !important;",
+                      "  box-shadow: inset 0 1px 0 rgba(232, 218, 255, 0.38), 0 3px 0 #10092A, 0 6px 16px rgba(138, 92, 246, 0.38) !important;"
                     ].join(" ")
                   : [
-                      "  background: linear-gradient(108deg, #163C8C 0%, #2B4EB8 60%, #4C3AA8 100%) !important;",
-                      "  border: 1px solid rgba(110, 231, 255, 0.56) !important;",
-                      "  box-shadow: inset 0 1px 0 rgba(196, 238, 255, 0.32), 0 3px 0 #081336, 0 6px 14px rgba(32, 92, 200, 0.34) !important;"
+                      "  background: linear-gradient(108deg, #322178 0%, #5638B8 60%, #7C52D8 100%) !important;",
+                      "  border: 1px solid rgba(194, 168, 255, 0.60) !important;",
+                      "  box-shadow: inset 0 1px 0 rgba(232, 218, 255, 0.34), 0 3px 0 #10092A, 0 6px 14px rgba(138, 92, 246, 0.34) !important;"
                     ].join(" ")
                 : activeDayBtnBannerUrl
                   ? [
@@ -2059,7 +2168,7 @@ function setupBackgroundController(win) {
 
               const newBtnAfterProps = [
                 "  background-image: linear-gradient(105deg, transparent 0%, transparent 36%, " +
-                  (isNight ? "rgba(180, 240, 255, 0.36)" : (activeDayBtnBannerUrl ? "rgba(255, 255, 255, 0.62)" : "rgba(255, 255, 255, 0.42)")) +
+                  (isNight ? "rgba(224, 206, 255, 0.40)" : (activeDayBtnBannerUrl ? "rgba(255, 255, 255, 0.62)" : "rgba(255, 255, 255, 0.42)")) +
                   " 50%, transparent 64%, transparent 100%) !important;",
                 "  background-size: 220% 100% !important;",
                 "  background-position: 140% 0 !important;",
@@ -2104,8 +2213,9 @@ function setupBackgroundController(win) {
                 '[data-shittim-topbar="1"][data-shittim-topbar-empty-center="1"] {',
                 "  position: relative !important;",
                 "}",
+                /* 使用 UTF-8 实字符 ◆ 与 ·，避免外层模板字符串与 executeJavaScript 二次求值将 \\25 / \\00 吞为八进制控制字符并残留 C6 / B7，同时保留对称间距 */
                 '[data-shittim-topbar="1"][data-shittim-topbar-empty-center="1"]::after {',
-                '  content: "\\25C6  SHITTIM CHEST OS \\00B7  ARONA  \\25C6";',
+                '  content: "◆  SHITTIM CHEST OS  ·  ARONA  ◆";',
                 "  position: absolute;",
                 "  left: 50%;",
                 "  top: 50%;",
@@ -2120,7 +2230,7 @@ function setupBackgroundController(win) {
                 "  white-space: nowrap;",
                 "}",
                 ':root[data-shittim-persona="plana"] [data-shittim-topbar="1"][data-shittim-topbar-empty-center="1"]::after {',
-                '  content: "\\25C6  SHITTIM CHEST OS \\00B7  PLANA  \\25C6";',
+                '  content: "◆  SHITTIM CHEST OS  ·  PLANA  ◆";',
                 "}",
                 topbarMenuBtnSelector + " {",
                 "  position: relative !important;",
@@ -3306,7 +3416,7 @@ function setupBackgroundController(win) {
               }
 
               if (needUiAlpha) {
-                const chromeRgb = useNight ? [15, 25, 56] : [248, 252, 255];
+                const chromeRgb = useNight ? [24, 18, 54] : [248, 252, 255];
                 targets.forEach((el) => {
                   if (el.matches('button, [role="button"], [role="switch"]')) return;
                   const rgba = parseRgba(getComputedStyle(el).backgroundColor);
@@ -3389,7 +3499,7 @@ function setupBackgroundController(win) {
                   "}",
                   ':root[data-shittim-persona="plana"] .shittim-composer-doodles {',
                   "  opacity: 0.80;",
-                  "  filter: brightness(1.18) saturate(1.24) contrast(1.06) drop-shadow(0 0 4px rgba(135, 215, 255, 0.36)) drop-shadow(0 1px 3px rgba(4, 10, 32, 0.55));",
+                  "  filter: brightness(1.18) saturate(1.24) contrast(1.06) drop-shadow(0 0 4px rgba(194, 168, 255, 0.42)) drop-shadow(0 1px 3px rgba(12, 6, 34, 0.55));",
                   "}",
                   ':is(.surface-composer-card, [class~="bg-card"]):is(:hover, :focus-within) > .shittim-composer-doodles {',
                   "  opacity: 0.94;",
@@ -5320,28 +5430,28 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
       --text-muted: #728CA8;
       --text-on-accent: #FFFFFF;
       --top-bar: linear-gradient(90deg, #128AFA 0%, #4DC2FF 72%, #FF88BC 100%);
-      --header-scrim: linear-gradient(90deg, rgba(248, 252, 255, 0.88) 0%, rgba(235, 247, 255, 0.62) 60%, rgba(244, 249, 255, 0.82) 100%);
+      --header-scrim: linear-gradient(90deg, rgba(236, 248, 255, 0.80) 0%, rgba(255, 248, 252, 0.38) 56%, rgba(236, 248, 255, 0.76) 100%);
       --btn-shadow: 0 2px 0 #0B63C4;
     }
     :root[data-theme="night"] {
-      --backdrop: rgba(6, 12, 34, 0.50);
-      --panel-bg: rgba(15, 25, 56, 0.95);
-      --panel-border: rgba(110, 231, 255, 0.40);
-      --panel-shadow: 0 4px 0 rgba(4, 10, 32, 0.68), 0 22px 54px rgba(0, 4, 18, 0.68), inset 0 1px 0 rgba(190, 230, 255, 0.16);
-      --row-bg: rgba(22, 36, 76, 0.72);
-      --row-border: rgba(110, 231, 255, 0.22);
-      --accent: #6EE7FF;
-      --accent-strong: #A6F2FF;
-      --accent-light: #96EEFF;
-      --accent-sub: #C2A8FF;
-      --accent-soft: rgba(110, 231, 255, 0.14);
-      --text-primary: #EDF4FF;
-      --text-secondary: #AFC4E4;
-      --text-muted: #7A93BA;
-      --text-on-accent: #081533;
-      --top-bar: linear-gradient(90deg, #6EE7FF 0%, #96EEFF 60%, #C2A8FF 100%);
-      --header-scrim: linear-gradient(90deg, rgba(13, 22, 52, 0.78) 0%, rgba(16, 24, 62, 0.42) 60%, rgba(14, 22, 54, 0.72) 100%);
-      --btn-shadow: 0 2px 0 rgba(4, 10, 32, 0.72);
+      --backdrop: rgba(10, 6, 28, 0.54);
+      --panel-bg: rgba(24, 18, 54, 0.95);
+      --panel-border: rgba(194, 168, 255, 0.42);
+      --panel-shadow: 0 4px 0 rgba(10, 6, 28, 0.70), 0 22px 54px rgba(4, 2, 16, 0.70), inset 0 1px 0 rgba(226, 210, 255, 0.18);
+      --row-bg: rgba(34, 25, 74, 0.74);
+      --row-border: rgba(194, 168, 255, 0.24);
+      --accent: #C2A8FF;
+      --accent-strong: #E1D4FF;
+      --accent-light: #A98BFF;
+      --accent-sub: #6EE7FF;
+      --accent-soft: rgba(194, 168, 255, 0.16);
+      --text-primary: #F3EEFF;
+      --text-secondary: #C4B8E4;
+      --text-muted: #8E82B4;
+      --text-on-accent: #140D2E;
+      --top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
+      --header-scrim: linear-gradient(90deg, rgba(22, 15, 52, 0.76) 0%, rgba(30, 20, 68, 0.38) 60%, rgba(22, 15, 52, 0.72) 100%);
+      --btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -5740,40 +5850,66 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
         iconEl.style.maskImage = 'url("' + assets.schaleUrl + '")';
       }
 
-      const loadImg = (url, cb) => {
-        if (!url) return;
+      const loadImg = (url, cb, onErr) => {
+        if (!url) {
+          if (onErr) onErr();
+          return;
+        }
         const img = new Image();
         img.onload = () => cb(img);
+        img.onerror = () => { if (onErr) onErr(); };
         img.src = url;
       };
 
-      loadImg(assets.fieldCampaignUrl, (img) => {
-        try {
-          const cvs = document.createElement("canvas");
-          cvs.width = 760;
-          cvs.height = 242;
-          const ctx = cvs.getContext("2d");
-          if (!ctx) return;
-          const iw = img.naturalWidth || img.width;
-          const ih = img.naturalHeight || img.height;
-          const exact = iw >= 2048 && ih >= 600;
-          ctx.drawImage(img, exact ? 420 : 0, exact ? 80 : 0, exact ? 1628 : iw, exact ? 520 : ih, 0, 0, 760, 242);
-          panelAssetBank.bannerDay = cvs.toDataURL("image/jpeg", 0.88);
-          syncPanelVisualAssets();
-        } catch (_) {}
-      });
+      const loadFallbackDayBanner = () => {
+        loadImg(assets.fieldCampaignUrl, (img) => {
+          if (panelAssetBank.bannerDay) return;
+          try {
+            const cvs = document.createElement("canvas");
+            cvs.width = 760;
+            cvs.height = 242;
+            const ctx = cvs.getContext("2d");
+            if (!ctx) return;
+            const iw = img.naturalWidth || img.width;
+            const ih = img.naturalHeight || img.height;
+            const exact = iw >= 2048 && ih >= 600;
+            ctx.drawImage(img, exact ? 420 : 0, exact ? 80 : 0, exact ? 1628 : iw, exact ? 520 : ih, 0, 0, 760, 242);
+            panelAssetBank.bannerDay = cvs.toDataURL("image/jpeg", 0.88);
+            syncPanelVisualAssets();
+          } catch (_) {}
+        });
+      };
 
-      loadImg(assets.battlePassUrl, (img) => {
+      /* 白天控制面板头部优先使用 BattlePass_2（与夜间 BattlePass_1 严格对称），缺失时回退 Field_Campaign */
+      loadImg(assets.battlePass2Url, (img) => {
         try {
           const cvs = document.createElement("canvas");
-          cvs.width = 542;
-          cvs.height = 84;
+          cvs.width = 524;
+          cvs.height = 70;
           const ctx = cvs.getContext("2d");
           if (!ctx) return;
           const iw = img.naturalWidth || img.width;
           const ih = img.naturalHeight || img.height;
           const exact = iw >= 550 && ih >= 90;
-          ctx.drawImage(img, exact ? 8 : 0, exact ? 6 : 0, exact ? 542 : iw, exact ? 84 : ih, 0, 0, 542, 84);
+          ctx.drawImage(img, exact ? 16 : 0, exact ? 18 : 0, exact ? 524 : iw, exact ? 70 : ih, 0, 0, 524, 70);
+          panelAssetBank.bannerDay = cvs.toDataURL("image/png");
+          syncPanelVisualAssets();
+        } catch (_) {
+          loadFallbackDayBanner();
+        }
+      }, loadFallbackDayBanner);
+
+      loadImg(assets.battlePassUrl, (img) => {
+        try {
+          const cvs = document.createElement("canvas");
+          cvs.width = 524;
+          cvs.height = 78;
+          const ctx = cvs.getContext("2d");
+          if (!ctx) return;
+          const iw = img.naturalWidth || img.width;
+          const ih = img.naturalHeight || img.height;
+          const exact = iw >= 550 && ih >= 90;
+          ctx.drawImage(img, exact ? 16 : 0, exact ? 10 : 0, exact ? 524 : iw, exact ? 78 : ih, 0, 0, 524, 78);
           panelAssetBank.bannerNight = cvs.toDataURL("image/png");
           syncPanelVisualAssets();
         } catch (_) {}
@@ -5800,7 +5936,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
           }
         };
         panelAssetBank.clueBrDay = makeClue("rgba(18, 138, 250, 0.42)");
-        panelAssetBank.clueBrNight = makeClue("rgba(110, 231, 255, 0.38)");
+        panelAssetBank.clueBrNight = makeClue("rgba(194, 168, 255, 0.40)");
         syncPanelVisualAssets();
       });
     };
@@ -6053,6 +6189,7 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
                 schaleUrl: panelDecor.schale || "",
                 fieldCampaignUrl: panelDecor.fieldCampaign || "",
                 battlePassUrl: panelDecor.battlePass || "",
+                battlePass2Url: panelDecor.battlePass2 || "",
                 clueDecoUrl: panelDecor.clueDeco || "",
             });
             void view.webContents
