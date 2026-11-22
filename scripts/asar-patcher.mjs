@@ -328,9 +328,14 @@ function buildPatchedTrayBuffer(originalBuf) {
 function buildPatchedUtilsBuffer(originalBuf) {
   return applyDegradableTextPatches(originalBuf, [
     {
+      target: "...(options?.inactive ? { show: false } : {}),",
+      replacement: "...(options?.inactive || process.platform === 'win32' ? { show: false } : {}),",
+      missHint: "[提示] dist/utils.js 建窗显示属性结构已变更，跳过 Win10 隐身预置图标联动",
+    },
+    {
       target: "icon: path_1.default.join(__dirname, '..', 'icon.png'),",
       replacement:
-        "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),",
+        "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIcon?.() || require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),",
       missHint: "[提示] dist/utils.js 图标行结构已变更，跳过窗口创建期图标联动",
     },
     {
@@ -338,6 +343,18 @@ function buildPatchedUtilsBuffer(originalBuf) {
       replacement:
         "title: (() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })() + badge,",
       missHint: "[提示] dist/utils.js 建窗标题行结构已变更，跳过初始窗口标题联动",
+    },
+    {
+      target: "    if (initialWindowState.isFullScreen) {",
+      replacement:
+        "    if (process.platform === 'win32') {\n        try { require('./loadingOverlay').applyRandomTaskbarIcon?.(win); } catch (_) {}\n    }\n    if (initialWindowState.isFullScreen) {",
+      missHint: "[提示] dist/utils.js 窗口全屏/最大化前锚点已变更，跳过提前绑定任务栏属性",
+    },
+    {
+      target: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor);",
+      replacement:
+        "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor);\n    if (process.platform === 'win32' && !options?.inactive && !win.isDestroyed?.() && !win.isVisible?.()) {\n        win.show?.();\n    }",
+      missHint: "[提示] dist/utils.js 挂载调用行结构已变更，跳过 Win10 延迟显窗联动",
     },
     {
       target: "win.setTitle(truncated + badge);",

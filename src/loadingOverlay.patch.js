@@ -1,9 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.attachLoadingOverlay = attachLoadingOverlay;
+exports.getSessionWindowIcon = getSessionWindowIcon;
 exports.getSessionWindowIconPath = getSessionWindowIconPath;
 exports.getSessionTrayIcon = getSessionTrayIcon;
 exports.getLocalizedAppDisplayName = getLocalizedAppDisplayName;
+exports.applyRandomTaskbarIcon = applyRandomTaskbarIcon;
 
 const electron_1 = require("electron");
 const fs = require("fs");
@@ -106,21 +108,95 @@ function loadTaskbarIconBuffer(filePath, fallbackBase64) {
 }
 
 /**
- * 将多个分辨率的 PNG Buffer 封装为标准 Windows 多帧 .ico Buffer（16~256px）
- * @param {Buffer[]} pngBuffers
+ * 将 NativeImage 转为标准 Windows 32bpp 透明 DIB/BMP 帧（BITMAPINFOHEADER + 底向上 BGRA + 1bpp AND 掩码）
+ * 供 16~128px 任务栏/壳层图标使用，确保 Win10 Explorer 与 RelaunchIconResource 100% 兼容。
+ * @param {import('electron').NativeImage} img
+ * @param {number} w
+ * @param {number} h
+ * @returns {Buffer | null}
+ */
+function buildDibFrameFromNativeImage(img, w, h) {
+    try {
+        if (!img || typeof img.toBitmap !== "function") {
+            return null;
+        }
+        const bmp = img.toBitmap();
+        if (!Buffer.isBuffer(bmp) || bmp.length !== w * h * 4) {
+            return null;
+        }
+        const headerSize = 40;
+        const xorSize = w * h * 4;
+        const andRowBytes = Math.ceil(w / 32) * 4;
+        const andSize = andRowBytes * h;
+        const out = Buffer.alloc(headerSize + xorSize + andSize);
+
+        out.writeUInt32LE(headerSize, 0); // biSize
+        out.writeInt32LE(w, 4); // biWidth
+        out.writeInt32LE(h * 2, 8); // biHeight = XOR + AND
+        out.writeUInt16LE(1, 12); // biPlanes
+        out.writeUInt16LE(32, 14); // biBitCount
+        out.writeUInt32LE(0, 16); // biCompression = BI_RGB
+        out.writeUInt32LE(xorSize + andSize, 20); // biSizeImage
+
+        for (let y = 0; y < h; y += 1) {
+            const srcY = h - 1 - y;
+            for (let x = 0; x < w; x += 1) {
+                const srcOff = (srcY * w + x) * 4;
+                const dstOff = headerSize + (y * w + x) * 4;
+                let b = bmp[srcOff];
+                let g = bmp[srcOff + 1];
+                let r = bmp[srcOff + 2];
+                const a = bmp[srcOff + 3];
+                if (a > 0 && a < 255) {
+                    b = Math.min(255, Math.round((b * 255) / a));
+                    g = Math.min(255, Math.round((g * 255) / a));
+                    r = Math.min(255, Math.round((r * 255) / a));
+                }
+                out[dstOff] = b;
+                out[dstOff + 1] = g;
+                out[dstOff + 2] = r;
+                out[dstOff + 3] = a;
+                if (a === 0) {
+                    const andOff = headerSize + xorSize + y * andRowBytes + (x >> 3);
+                    out[andOff] |= 0x80 >> (x & 7);
+                }
+            }
+        }
+        return out;
+    }
+    catch (_) {
+        return null;
+    }
+}
+
+/**
+ * 将多个分辨率的 DIB/PNG 帧封装为标准 Windows 多帧 .ico Buffer（16~128px DIB + 256px PNG）
+ * @param {Array<Buffer | { w: number, h: number, buf: Buffer, isDib?: boolean }>} frameItems
  * @returns {Buffer}
  */
-function buildMultiResIcoBuffer(pngBuffers) {
+function buildMultiResIcoBuffer(frameItems) {
     const validEntries = [];
-    for (let i = 0; i < pngBuffers.length; i += 1) {
-        const buf = pngBuffers[i];
-        if (!Buffer.isBuffer(buf) || buf.length < 24) continue;
-        // 验证 PNG 文件魔数 89 50 4E 47 0D 0A 1A 0A
-        if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) continue;
-        const w = buf.readUInt32BE(16);
-        const h = buf.readUInt32BE(20);
-        if (w <= 0 || h <= 0) continue;
-        validEntries.push({ w, h, buf });
+    for (let i = 0; i < frameItems.length; i += 1) {
+        const item = frameItems[i];
+        if (Buffer.isBuffer(item)) {
+            if (item.length < 24) continue;
+            if (item[0] !== 0x89 || item[1] !== 0x50 || item[2] !== 0x4e || item[3] !== 0x47) continue;
+            const w = item.readUInt32BE(16);
+            const h = item.readUInt32BE(20);
+            if (w <= 0 || h <= 0) continue;
+            validEntries.push({ w, h, buf: item });
+        }
+        else if (item && Buffer.isBuffer(item.buf) && item.w > 0 && item.h > 0) {
+            if (item.isDib) {
+                if (item.buf.length < 40) continue;
+                validEntries.push({ w: item.w, h: item.h, buf: item.buf });
+            }
+            else {
+                if (item.buf.length < 24) continue;
+                if (item.buf[0] !== 0x89 || item.buf[1] !== 0x50 || item.buf[2] !== 0x4e || item.buf[3] !== 0x47) continue;
+                validEntries.push({ w: item.w, h: item.h, buf: item.buf });
+            }
+        }
     }
     if (validEntries.length === 0) {
         return Buffer.alloc(0);
@@ -152,10 +228,10 @@ function buildMultiResIcoBuffer(pngBuffers) {
 }
 
 /**
- * 为指定 PNG Buffer 在本地用户数据目录生成标准多分辨率 .ico 并落盘（内容一致时跳过写入）
+ * 为指定 PNG Buffer 生成 Win10 混合多帧 .ico（16~128px DIB + 256px PNG）并落盘
  * @param {string} fileName
  * @param {Buffer} sourcePngBuf
- * @returns {string} 生成的 .ico 绝对路径，失败返回空字符串
+ * @returns {string}
  */
 function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
     try {
@@ -175,7 +251,7 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
             ? electron_1.nativeImage.createFromBuffer(sourcePngBuf)
             : null;
         const targetSizes = [16, 32, 48, 64, 128, 256];
-        const frames = [];
+        const icoFrames = [];
 
         if (baseImg && typeof baseImg.isEmpty === "function" && !baseImg.isEmpty() && typeof baseImg.resize === "function") {
             for (let i = 0; i < targetSizes.length; i += 1) {
@@ -183,9 +259,17 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
                 try {
                     const resized = baseImg.resize({ width: sz, height: sz, quality: "best" });
                     if (resized && !resized.isEmpty()) {
+                        // 256px 用 PNG 压缩，16~128px 优先用标准 32bpp DIB 以兼容 Win10 任务栏与壳层提取
+                        if (sz < 256) {
+                            const dib = buildDibFrameFromNativeImage(resized, sz, sz);
+                            if (dib) {
+                                icoFrames.push({ w: sz, h: sz, buf: dib, isDib: true });
+                                continue;
+                            }
+                        }
                         const png = resized.toPNG();
                         if (Buffer.isBuffer(png) && png.length >= 24) {
-                            frames.push(png);
+                            icoFrames.push({ w: sz, h: sz, buf: png, isDib: false });
                         }
                     }
                 }
@@ -194,11 +278,11 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
                 }
             }
         }
-        if (frames.length === 0) {
-            frames.push(sourcePngBuf);
+        if (icoFrames.length === 0) {
+            icoFrames.push(sourcePngBuf);
         }
 
-        const icoBuf = buildMultiResIcoBuffer(frames);
+        const icoBuf = buildMultiResIcoBuffer(icoFrames);
         if (!icoBuf || icoBuf.length === 0) {
             return "";
         }
@@ -227,7 +311,7 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
 }
 
 /**
- * 在主进程每次启动时 50/50 随机择一初始化窗口与托盘图标信息（并生成多分辨率 .ico）
+ * 在主进程每次启动时 50/50 随机择一初始化窗口与托盘图标信息（并生成 Win10 混合多帧 .ico 与原生 NativeImage）
  */
 function resolveSessionTaskbarIconInfo() {
     if (cachedSessionTaskbarIconInfo !== undefined) {
@@ -238,15 +322,15 @@ function resolveSessionTaskbarIconInfo() {
             idx: 0,
             filePath: TASKBAR_ICON_1_PATH,
             b64: TASKBAR_ICON_1_BASE64,
-            icoName: "siddim_01_v2.ico",
-            appId: "com.google.antigravity.shittim.siddim01",
+            icoName: "siddim_01_v4.ico",
+            appId: "Google.Antigravity.Shittim.Siddim01.v4",
         },
         {
             idx: 1,
             filePath: TASKBAR_ICON_2_PATH,
             b64: TASKBAR_ICON_2_BASE64,
-            icoName: "siddim_02_v2.ico",
-            appId: "com.google.antigravity.shittim.siddim02",
+            icoName: "siddim_02_v4.ico",
+            appId: "Google.Antigravity.Shittim.Siddim02.v4",
         },
     ];
     const firstIdx = Math.random() < 0.5 ? 0 : 1;
@@ -265,16 +349,17 @@ function resolveSessionTaskbarIconInfo() {
                 continue;
             }
             const icoPath = ensureIcoFileOnDisk(item.icoName, buf);
+
             let iconImg = null;
             if (icoPath && typeof electron_1.nativeImage.createFromPath === "function") {
                 try {
                     const fromIco = electron_1.nativeImage.createFromPath(icoPath);
-                    if (fromIco && !fromIco.isEmpty()) {
+                    if (fromIco && typeof fromIco.isEmpty === "function" && !fromIco.isEmpty()) {
                         iconImg = fromIco;
                     }
                 }
                 catch (_) {
-                    // Fallback to baseImg below
+                    iconImg = null;
                 }
             }
             if (!iconImg) {
@@ -322,7 +407,20 @@ function resolveSessionTaskbarIconInfo() {
 }
 
 /**
- * 供 dist/utils.js 在创建 BaseWindow 时直接读取本次会话随机多分辨率 .ico 路径
+ * 供 dist/utils.js 在创建 BaseWindow 时直接传入多分辨率 .ico 路径（win32）或 NativeImage
+ * @returns {import('electron').NativeImage | string}
+ */
+function getSessionWindowIcon() {
+    const info = resolveSessionTaskbarIconInfo();
+    if (!info) return "";
+    if (process.platform === "win32" && info.icoPath) {
+        return info.icoPath;
+    }
+    return info.iconImg || info.icoPath || "";
+}
+
+/**
+ * 供 dist/utils.js 在创建 BaseWindow 时读取本次会话随机多分辨率 .ico 路径
  * @returns {string}
  */
 function getSessionWindowIconPath() {
@@ -423,11 +521,14 @@ function getLocalizedAppDisplayName() {
 }
 
 /**
- * 将本次启动随机选定的什亭图标、独立 AppUserModelID 与本地化名称应用到 Windows 11 任务栏 / 窗口
+ * 将本次启动随机选定的什亭图标、独立 AppUserModelID 与本地化名称应用到 Windows 任务栏 / 窗口
  * @param {import('electron').BaseWindow | import('electron').BrowserWindow} win
  */
 function applyRandomTaskbarIcon(win) {
     if (!win || win.isDestroyed()) return;
+    if (win.__shittimTaskbarIconHooked) return;
+    win.__shittimTaskbarIconHooked = true;
+
     const info = resolveSessionTaskbarIconInfo();
     const displayName = getLocalizedAppDisplayName();
     const applyOnce = () => {
@@ -465,18 +566,20 @@ function applyRandomTaskbarIcon(win) {
         }
         try {
             if (typeof win.setIcon === "function") {
-                if (info.icoPath) {
+                // Windows 下优先使用磁盘多帧 DIB+PNG .ico 路径，确保 ICON_SMALL(16) 与 ICON_BIG(32/48) 同时就绪
+                const iconCandidates = process.platform === "win32"
+                    ? [info.icoPath, info.iconImg]
+                    : [info.iconImg, info.icoPath];
+                for (let i = 0; i < iconCandidates.length; i += 1) {
+                    const candidate = iconCandidates[i];
+                    if (!candidate) continue;
                     try {
-                        win.setIcon(info.icoPath);
+                        win.setIcon(candidate);
+                        break;
                     }
                     catch (_) {
-                        if (info.iconImg) {
-                            win.setIcon(info.iconImg);
-                        }
+                        // Try next icon representation
                     }
-                }
-                else if (info.iconImg) {
-                    win.setIcon(info.iconImg);
                 }
             }
             if (process.platform === "darwin" && info.iconImg && electron_1.app && electron_1.app.dock && typeof electron_1.app.dock.setIcon === "function") {
@@ -2003,7 +2106,7 @@ function setupBackgroundController(win) {
               const composerAlpha = calcAlpha(isNight ? 0.70 : 0.72, isNight ? 0.94 : 0.96, isNight ? 0.04 : 0.03);
               const readAlpha = calcAlpha(isNight ? 0.36 : 0.38, isNight ? 0.68 : 0.72, 0.06);
               const cardSolidAlpha = calcAlpha(isNight ? 0.74 : 0.76, isNight ? 0.92 : 0.94, isNight ? 0.04 : 0.03);
-              const bubbleAlpha = calcAlpha(isNight ? 0.72 : 0.76, isNight ? 0.92 : 0.95, isNight ? 0.04 : 0.03);
+              const bubbleAlpha = calcAlpha(isNight ? 0.56 : 0.60, isNight ? 0.80 : 0.84, isNight ? 0.04 : 0.03);
               const codeAlpha = calcAlpha(isNight ? 0.80 : 0.82, isNight ? 0.94 : 0.96, isNight ? 0.03 : 0.02);
 
               const blurChrome = isLite ? "none" : "blur(14px) saturate(155%)";
@@ -2966,15 +3069,8 @@ function setupBackgroundController(win) {
                 "  padding: 0 !important;",
                 "}",
 
-                /* 4a. 对话流居中列统一放宽 + Markdown 宽表格破框归位与轻度主题化融合 */
-                'div[data-testid="conversation-view"] [data-shittim-wide-col="1"] {',
-                "  max-width: min(100%, var(--shittim-wide-col-max, 100%)) !important;",
-                "}",
-                'div[data-testid="conversation-view"] [data-shittim-wide-col="w"] {',
-                "  width: min(100%, var(--shittim-wide-col-max, 100%)) !important;",
-                "  max-width: min(100%, var(--shittim-wide-col-max, 100%)) !important;",
-                "}",
-                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) [data-shittim-table-wrap="1"] {',
+                /* 4a. Markdown 表格：收进回复卡片内对齐（通透透明底 + 细发丝边框，超宽时内部横向滚动，绝不切穿左紫线） */
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) :is(div, section):has(table) {',
                 "  margin-left: 0 !important;",
                 "  margin-right: 0 !important;",
                 "  padding-left: 0 !important;",
@@ -2984,8 +3080,9 @@ function setupBackgroundController(win) {
                 "  transform: none !important;",
                 "  width: 100% !important;",
                 "  min-width: 0 !important;",
-                "  max-width: none !important;",
-                "  overflow: visible !important;",
+                "  max-width: 100% !important;",
+                "  overflow-x: auto !important;",
+                "  overflow-y: visible !important;",
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  border: none !important;",
@@ -2994,6 +3091,7 @@ function setupBackgroundController(win) {
                 "}",
                 'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table {',
                 "  width: 100% !important;",
+                "  min-width: 100% !important;",
                 "  max-width: none !important;",
                 "  margin: 8px 0 !important;",
                 "  left: auto !important;",
@@ -3005,6 +3103,7 @@ function setupBackgroundController(win) {
                 "  border: 1px solid var(--shittim-hairline) !important;",
                 "  border-radius: var(--shittim-radius-md) !important;",
                 "  background-color: transparent !important;",
+                "  box-shadow: none !important;",
                 "}",
                 'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(th, td) {',
                 "  border-top: none !important;",
@@ -3017,8 +3116,8 @@ function setupBackgroundController(win) {
                 "  border-right: none !important;",
                 "}",
                 'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(thead th, tr:first-child > th) {',
-                "  background-color: var(--shittim-header-tint) !important;",
-                "  border-bottom: 1px solid var(--shittim-border) !important;",
+                "  background-color: transparent !important;",
+                "  border-bottom: 1px solid var(--shittim-hairline) !important;",
                 "  font-weight: 600 !important;",
                 "}",
                 'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table tbody tr:last-child :is(th, td), div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table > tr:last-child > :is(th, td) {',
@@ -3624,7 +3723,6 @@ function setupBackgroundController(win) {
                 sidebarAnimation
               );
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
-              syncConversationTableLayout(cur);
               applyGeminiAvatars(cur);
 
               const stateKey = [
@@ -3634,8 +3732,15 @@ function setupBackgroundController(win) {
                 useNight ? 1 : 0,
                 theme.hostIsDark ? 1 : 0
               ].join("|");
-              if (!forceRescan && window.__shittimAppliedKey === stateKey) {
+              const startupNeedAnchors = themeEnabled && Boolean(window.__shittimStartupHydrating) && (
+                !document.querySelector('[data-shittim-topbar="1"]') ||
+                !document.querySelector('[data-shittim-sidebar="1"]')
+              );
+              if (!forceRescan && !startupNeedAnchors && window.__shittimAppliedKey === stateKey) {
                 syncSidebarFolders(themeEnabled);
+                if (typeof window.__shittimCheckStartupHydration === "function") {
+                  window.__shittimCheckStartupHydration();
+                }
                 return;
               }
               window.__shittimAppliedKey = stateKey;
@@ -3704,6 +3809,9 @@ function setupBackgroundController(win) {
 
               // 必须在 collectUiTargets() 为侧栏打上 data-shittim-sidebar="1" 之后运行
               syncSidebarFolders(themeEnabled);
+              if (typeof window.__shittimCheckStartupHydration === "function") {
+                window.__shittimCheckStartupHydration();
+              }
             };
 
             const COMPOSER_DOODLE_SPECS = [
@@ -4913,204 +5021,10 @@ function setupBackgroundController(win) {
               return best;
             };
 
-            const syncConversationTableLayout = (latestCfg) => {
-              const isThemeActive = Boolean(
-                latestCfg &&
-                (latestCfg.mode !== "off" || (typeof latestCfg.uiOpacity === "number" ? latestCfg.uiOpacity : 0.88) < 0.999)
-              );
-              const clearTableLayout = () => {
-                document.querySelectorAll("[data-shittim-wide-col]").forEach((el) => {
-                  el.removeAttribute("data-shittim-wide-col");
-                  delete el.dataset.shittimOrigMaxWidth;
-                  delete el.dataset.shittimOrigWidthMode;
-                });
-                document.querySelectorAll('[data-shittim-table-wrap="1"]').forEach((el) => {
-                  el.removeAttribute("data-shittim-table-wrap");
-                });
-                document.querySelectorAll('[data-shittim-table-measured="1"]').forEach((el) => {
-                  el.removeAttribute("data-shittim-table-measured");
-                });
-                document.querySelectorAll('div[data-testid="conversation-view"]').forEach((c) => {
-                  c.style.removeProperty("--shittim-wide-col-max");
-                });
-              };
-              if (!isThemeActive) {
-                clearTableLayout();
-                return;
-              }
-
-              const conv = pickActiveConversationView();
-              if (!conv) return;
-
-              if (!conv.dataset.shittimConvRootObserved) {
-                conv.dataset.shittimConvRootObserved = "1";
-                const rootObs = new MutationObserver(scheduleAvatarOnly);
-                rootObs.observe(conv, { childList: true, subtree: true });
-                if (typeof ResizeObserver === "function") {
-                  const rObs = new ResizeObserver(scheduleAvatarOnly);
-                  rObs.observe(conv);
-                }
-              }
-
-              const mdCardSelector = '[data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div';
-              const leafExcludeSelector = '[data-testid="user-message-bubble"], .agy-user-bubble, .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-takeover-card, .shittim-gemini-header';
-
-              const resolveOutermostCardRoot = (node) => {
-                let outer = null;
-                let p = node.parentElement;
-                while (p && p !== conv && p !== document.body) {
-                  if (p.matches(leafExcludeSelector)) break;
-                  if (p.matches(mdCardSelector) && !p.matches("label")) {
-                    outer = p;
-                  }
-                  p = p.parentElement;
-                }
-                return outer;
-              };
-
-              // 1. 先在破框归位之前测量未处理的表格包装节点与 <table> 原生左右拓展量（避免二次累加）
-              conv.querySelectorAll("table").forEach((tbl) => {
-                const cardRoot = resolveOutermostCardRoot(tbl);
-                if (!cardRoot) return;
-                const cardRect = cardRoot.getBoundingClientRect();
-                const cardCs = getComputedStyle(cardRoot);
-                const cardInnerLeft = cardRect.left + (parseFloat(cardCs.paddingLeft) || 0);
-                const cardInnerRight = cardRect.right - (parseFloat(cardCs.paddingRight) || 0);
-                const cardInnerWidth = Math.max(1, cardInnerRight - cardInnerLeft);
-
-                const measureNodeBleed = (node) => {
-                  const cs = getComputedStyle(node);
-                  const rect = node.getBoundingClientRect();
-                  const negLeft = Math.max(0, -(parseFloat(cs.marginLeft) || 0));
-                  const negRight = Math.max(0, -(parseFloat(cs.marginRight) || 0));
-                  if (negLeft > 4 || negRight > 4) {
-                    const delta = Math.round(negLeft + negRight);
-                    if (delta > 0 && delta < 480) {
-                      window.__shittimMeasuredTableBleed = Math.max(window.__shittimMeasuredTableBleed || 0, delta);
-                    }
-                    return;
-                  }
-                  const leftOver = Math.max(0, cardInnerLeft - rect.left);
-                  const rightOver = Math.max(0, rect.right - cardInnerRight);
-                  if (leftOver > 4 && rect.width > cardInnerWidth + 8) {
-                    const delta = Math.round(leftOver + Math.min(leftOver, Math.max(0, rightOver)));
-                    if (delta > 0 && delta < 480) {
-                      window.__shittimMeasuredTableBleed = Math.max(window.__shittimMeasuredTableBleed || 0, delta);
-                    }
-                  }
-                };
-
-                if (!tbl.hasAttribute("data-shittim-table-measured")) {
-                  measureNodeBleed(tbl);
-                  tbl.setAttribute("data-shittim-table-measured", "1");
-                }
-
-                let wrap = tbl.parentElement;
-                while (wrap && wrap !== cardRoot && wrap !== conv) {
-                  if (!wrap.hasAttribute("data-shittim-table-wrap")) {
-                    measureNodeBleed(wrap);
-                    wrap.setAttribute("data-shittim-table-wrap", "1");
-                  }
-                  wrap = wrap.parentElement;
-                }
-              });
-
-              // 2. 扫描对话流中所有居中约束列（AI 回合、用户回合、输入区），统一对齐到原版宽表/输入框拓展上限
-              const anchorNodes = conv.querySelectorAll(
-                '[data-markdown-root], .leading-relaxed, [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [role="article"], [data-testid="user-input-step"], [data-testid="agent-input-box"]'
-              );
-              const candidates = new Set();
-              const proseCandidates = new Set();
-
-              anchorNodes.forEach((anchor) => {
-                const isComposerAnchor = Boolean(anchor.matches('[data-testid="agent-input-box"]') || anchor.closest('[data-testid="agent-input-box"]'));
-                let curr = anchor;
-                while (curr && curr !== conv && curr !== document.body) {
-                  if (curr.matches('[data-testid="autoscroll-viewport"], [role="log"], [role="feed"]')) break;
-                  const parent = curr.parentElement;
-                  if (!parent || parent === document.body) break;
-                  if (
-                    !curr.matches("button, [role='button'], input, textarea, select, pre, code") &&
-                    !curr.matches(leafExcludeSelector) &&
-                    !curr.closest(leafExcludeSelector)
-                  ) {
-                    const cs = getComputedStyle(curr);
-                    if (cs.display !== "inline" && cs.display !== "inline-block" && cs.display !== "inline-flex") {
-                      if (curr.hasAttribute("data-shittim-wide-col")) {
-                        candidates.add(curr);
-                        if (!isComposerAnchor && !curr.querySelector('[data-testid="agent-input-box"]')) {
-                          proseCandidates.add(curr);
-                        }
-                      } else {
-                        const rect = curr.getBoundingClientRect();
-                        const pRect = parent.getBoundingClientRect();
-                        const mw = cs.maxWidth && cs.maxWidth !== "none" ? parseFloat(cs.maxWidth) : 0;
-                        const isSymmetric = Math.abs((rect.left - pRect.left) - (pRect.right - rect.right)) <= 28;
-                        const isMaxWidthCol = mw >= 420 && rect.width >= 300 && isSymmetric && (pRect.width - rect.width >= 16 || mw < pRect.width - 16);
-                        const isFixedWidthCol = mw === 0 && rect.width >= 420 && pRect.width - rect.width >= 36 && isSymmetric;
-                        if (isMaxWidthCol || isFixedWidthCol) {
-                          curr.dataset.shittimOrigMaxWidth = String(Math.round(mw > 0 ? mw : rect.width));
-                          curr.dataset.shittimOrigWidthMode = mw > 0 ? "1" : "w";
-                          candidates.add(curr);
-                          if (!isComposerAnchor && !curr.querySelector('[data-testid="agent-input-box"]')) {
-                            proseCandidates.add(curr);
-                          }
-                        }
-                      }
-                    }
-                  }
-                  curr = parent;
-                }
-              });
-
-              if (candidates.size === 0) return;
-
-              let origProseMax = 0;
-              const basisSet = proseCandidates.size > 0 ? proseCandidates : candidates;
-              basisSet.forEach((el) => {
-                const v = parseFloat(el.dataset.shittimOrigMaxWidth || "0");
-                if (v > origProseMax) origProseMax = v;
-              });
-
-              const composerEl = conv.querySelector('[data-testid="agent-input-box"]') || document.querySelector('[data-testid="agent-input-box"]');
-              const composerW = composerEl ? Math.round(composerEl.getBoundingClientRect().width) : 0;
-              const bleedDelta = window.__shittimMeasuredTableBleed || 0;
-
-              let targetWidePx = origProseMax;
-              if (bleedDelta > 0 && origProseMax > 0) {
-                targetWidePx = origProseMax + bleedDelta;
-              } else if (composerW > origProseMax + 24) {
-                targetWidePx = composerW;
-              } else if (origProseMax > 0) {
-                // 尚未出现表格且输入框同宽时，预留标准双侧 -4rem(128px) 宽表拓展量，待真实表格渲染后立即精准校准
-                targetWidePx = origProseMax + 128;
-              }
-
-              if (targetWidePx <= 0) return;
-
-              const nextMaxStr = targetWidePx + "px";
-              if (conv.style.getPropertyValue("--shittim-wide-col-max") !== nextMaxStr) {
-                conv.style.setProperty("--shittim-wide-col-max", nextMaxStr);
-              }
-
-              candidates.forEach((el) => {
-                const origMax = parseFloat(el.dataset.shittimOrigMaxWidth || "0");
-                if (origMax > 0 && origMax < targetWidePx - 4) {
-                  const mode = el.dataset.shittimOrigWidthMode || "1";
-                  if (el.getAttribute("data-shittim-wide-col") !== mode) {
-                    el.setAttribute("data-shittim-wide-col", mode);
-                  }
-                } else if (el.hasAttribute("data-shittim-wide-col")) {
-                  el.removeAttribute("data-shittim-wide-col");
-                }
-              });
-            };
-
             const scheduleAvatarOnly = () => {
               if (window.__shittimAvatarTimer) return;
               const runQuickSync = () => {
                 const cur = window.__shittimBgConfig;
-                syncConversationTableLayout(cur);
                 applyGeminiAvatars(cur);
                 if (cur && cur.showComposerDoodles !== false && !document.querySelector(".shittim-composer-doodles")) {
                   const active = cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999;
@@ -5584,6 +5498,107 @@ function setupBackgroundController(win) {
               });
               window.addEventListener("resize", scheduleDebouncedRescan, { passive: true });
               setTimeout(() => syncSidebarFolders(resolveFolderThemeActive()), 650);
+
+              // 启动期轻量挂载监听：React 冷启动异步挂载顶栏与侧栏文件夹期间自动补扫，就绪后即刻断开（待机零开销）
+              (() => {
+                const startAt = Date.now();
+                const MAX_HYDRATE_MS = 20000;
+                let hydrateTimer = null;
+                let maxExpireTimer = null;
+                let mountObs = null;
+                window.__shittimStartupHydrating = true;
+
+                const isChromeAndFoldersReady = () => {
+                  if (!resolveFolderThemeActive()) return true;
+                  const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
+                  const sidebarEl = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
+                  const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
+                  const hasFolders = Boolean(
+                    sidebarEl &&
+                    sidebarEl.dataset.shittimFolderObserved === "1" &&
+                    sidebarEl.querySelector('[data-shittim-project-folder="1"], [data-shittim-section-header="1"]')
+                  );
+                  return hasTopbar && hasSidebar && hasFolders;
+                };
+
+                const stopHydrationWatch = () => {
+                  window.__shittimStartupHydrating = false;
+                  if (hydrateTimer) {
+                    clearTimeout(hydrateTimer);
+                    hydrateTimer = null;
+                  }
+                  if (maxExpireTimer) {
+                    clearTimeout(maxExpireTimer);
+                    maxExpireTimer = null;
+                  }
+                  if (mountObs) {
+                    mountObs.disconnect();
+                    mountObs = null;
+                  }
+                };
+
+                window.__shittimCheckStartupHydration = () => {
+                  if (!window.__shittimStartupHydrating) return;
+                  if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
+                    stopHydrationWatch();
+                  }
+                };
+
+                const runHydrationCheck = () => {
+                  hydrateTimer = null;
+                  if (!window.__shittimStartupHydrating) return;
+                  if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
+                    stopHydrationWatch();
+                    return;
+                  }
+                  const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
+                  const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
+                  if (!hasTopbar || !hasSidebar) {
+                    scheduleApply(true);
+                  } else {
+                    syncSidebarFolders(resolveFolderThemeActive());
+                    window.__shittimCheckStartupHydration();
+                  }
+                };
+
+                const scheduleHydrationCheck = (mutations) => {
+                  if (!window.__shittimStartupHydrating) return;
+                  if (Array.isArray(mutations)) {
+                    let hasAppDom = false;
+                    for (let i = 0; i < mutations.length; i += 1) {
+                      const added = mutations[i].addedNodes;
+                      for (let j = 0; j < added.length; j += 1) {
+                        const n = added[j];
+                        if (!n || n.nodeType !== 1) continue;
+                        if (
+                          n.id === "shittim-arona-bg-layer" ||
+                          (n.classList && (n.classList.contains("shittim-gemini-header") || n.classList.contains("shittim-composer-doodles")))
+                        ) {
+                          continue;
+                        }
+                        hasAppDom = true;
+                        break;
+                      }
+                      if (hasAppDom) break;
+                    }
+                    if (!hasAppDom) return;
+                  }
+                  if (hydrateTimer) return;
+                  hydrateTimer = setTimeout(runHydrationCheck, 120);
+                };
+
+                if (!isChromeAndFoldersReady()) {
+                  const targetRoot = document.getElementById("root") || document.body || document.documentElement;
+                  if (targetRoot && typeof MutationObserver === "function") {
+                    mountObs = new MutationObserver(scheduleHydrationCheck);
+                    mountObs.observe(targetRoot, { childList: true, subtree: true });
+                  }
+                  maxExpireTimer = setTimeout(stopHydrationWatch, MAX_HYDRATE_MS);
+                  setTimeout(runHydrationCheck, 180);
+                } else {
+                  stopHydrationWatch();
+                }
+              })();
 
               const syncVisibleSidebarActionCapsule = (pointerY) => {
                 if (!lastPointerInSidebar) {
@@ -6858,5 +6873,15 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     }
     else {
         syncTitleBarOverlayForConfig(win, cfg);
+    }
+}
+
+// 在主进程模块加载阶段（app.whenReady 之前）尽早绑定随机 AppUserModelID，确保 Win10 任务栏分组与图标不提前固化为原版 exe
+if (process.platform === "win32" && electron_1 && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
+    try {
+        resolveSessionTaskbarIconInfo();
+    }
+    catch (_) {
+        // Ignore non-Electron or standalone syntax checks
     }
 }
