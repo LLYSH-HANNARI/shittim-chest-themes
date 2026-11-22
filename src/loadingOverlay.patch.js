@@ -1261,79 +1261,468 @@ function createTitleBarOverlayCamouflage(win, initialFg, initialBg) {
 }
 
 /**
- * 探测底层 Antigravity 主界面 (#root) 是否已经真正完成了异步网络初始化与 React 树渲染。
+ * 获取主窗口实际承载 Hub UI 的 WebContents（兼容 BaseWindow + WebContentsView 架构）。
+ *
+ * @param {import('electron').BrowserWindow | import('electron').BaseWindow} win
+ * @returns {import('electron').WebContents | null}
+ */
+function getTargetHubWebContents(win) {
+    if (!win) {
+        return null;
+    }
+    try {
+        const utilsMod = require("./utils");
+        if (utilsMod && typeof utilsMod.getHubWebContents === "function") {
+            const hubWc = utilsMod.getHubWebContents(win);
+            if (hubWc) {
+                return hubWc;
+            }
+        }
+    }
+    catch (_) {
+        // Ignore when ./utils is unavailable
+    }
+    return win.webContents || null;
+}
+
+/**
+ * 判断 WebContents 当前 URL 是否已进入真实应用页面（排除尚未导航前的空白页）。
+ *
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isRealAppUrl(url) {
+    if (typeof url !== "string") {
+        return false;
+    }
+    const trimmed = url.trim().toLowerCase();
+    if (!trimmed) {
+        return false;
+    }
+    return !trimmed.startsWith("about:");
+}
+
+/**
+ * 探测底层 Antigravity 主界面 (#root) 是否已经真正完成了异步初始化、转圈加载消退与首帧渲染。
+ * 返回 { promise, cancel }，支持在提前跳过或关闭窗口时及时解绑所有主进程监听。
  *
  * @param {import('electron').BrowserWindow} win 主窗口实例
- * @returns {Promise<void>}
+ * @param {{ expectThemeReady?: boolean, expectBgImage?: boolean }} [options]
+ * @returns {{ promise: Promise<void>, cancel: () => void }}
  */
-function waitForMainAppRootRendered(win) {
+function waitForMainAppRootRendered(win, options = {}) {
+    const targetWc = getTargetHubWebContents(win);
+    if (!win || win.isDestroyed() || !targetWc || targetWc.isDestroyed()) {
+        return {
+            promise: Promise.resolve(),
+            cancel() {},
+        };
+    }
+
+    const expectThemeReady = Boolean(options && options.expectThemeReady);
+    const expectBgImage = Boolean(options && options.expectBgImage);
+
     const probeScript = `
       new Promise((resolve) => {
         let settled = false;
-        const done = () => {
+        let obs = null;
+        let pollId = null;
+        let checkTimer = null;
+        const probeCreatedAt = Date.now();
+        let firstNonBlockingAt = 0;
+        let stableSince = 0;
+        let themeWaitStartAt = 0;
+
+        const done = (ok) => {
           if (settled) return;
           settled = true;
-          requestAnimationFrame(() => requestAnimationFrame(resolve));
+          if (obs) {
+            obs.disconnect();
+            obs = null;
+          }
+          if (pollId) {
+            clearInterval(pollId);
+            pollId = null;
+          }
+          if (checkTimer) {
+            clearTimeout(checkTimer);
+            checkTimer = null;
+          }
+          if (!ok) {
+            resolve(false);
+            return;
+          }
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
         };
 
-        const isAppReady = () => {
-          const root = document.getElementById("root");
-          if (!root || root.childElementCount === 0) {
-            return false;
+        const isElementVisible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const rect = el.getBoundingClientRect();
+          if (!rect || rect.width <= 0.5 || rect.height <= 0.5) return false;
+          const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+          const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+          if (vw > 0 && vh > 0) {
+            if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= vw || rect.top >= vh) {
+              return false;
+            }
           }
-          const rect = root.firstElementChild ? root.firstElementChild.getBoundingClientRect() : null;
-          if (!rect || (rect.width === 0 && rect.height === 0)) {
-            return false;
+          const style = window.getComputedStyle(el);
+          if (!style || style.display === "none" || style.visibility === "hidden") return false;
+          const op = parseFloat(style.opacity);
+          if (Number.isFinite(op) && op <= 0.05) return false;
+          return true;
+        };
+
+        const hasMainShellAnchor = () => {
+          const strongSelectors = [
+            '[data-testid="conversation-list-sidebar"]',
+            '[data-testid="settings-sidebar"]',
+            'div[role="navigation"][aria-label="Sidebar"]',
+            '[data-testid="agent-input-box"]',
+            '.agy-home',
+            '[data-testid="conversation-view"]',
+            '[data-main-content-header]',
+            '[data-testid="pane-titlebar-toolbar"]'
+          ];
+          for (let i = 0; i < strongSelectors.length; i += 1) {
+            const list = document.querySelectorAll(strongSelectors[i]);
+            for (let j = 0; j < list.length; j += 1) {
+              if (isElementVisible(list[j])) return true;
+            }
+          }
+          const shells = document.querySelectorAll('.agy-shell, .agy-inset-shell');
+          for (let i = 0; i < shells.length; i += 1) {
+            if (isElementVisible(shells[i])) {
+              const interactive = shells[i].querySelector('button, textarea, [contenteditable="true"], a[href]');
+              if (interactive && isElementVisible(interactive)) return true;
+            }
+          }
+          return false;
+        };
+
+        const hasAuthOrErrorUi = (root) => {
+          const interactiveList = root.querySelectorAll('button, input, form, a[href]');
+          let hasInteractive = false;
+          for (let i = 0; i < interactiveList.length; i += 1) {
+            if (isElementVisible(interactiveList[i])) {
+              hasInteractive = true;
+              break;
+            }
+          }
+          if (!hasInteractive) return false;
+          const textLen = (root.innerText || "").trim().length;
+          return textLen >= 10;
+        };
+
+        const hasSubstantialContent = (root) => {
+          const textLen = (root.innerText || "").trim().length;
+          if (textLen >= 20) return true;
+          const els = root.querySelectorAll('div, section, main, nav, header, button, svg');
+          let visibleCount = 0;
+          for (let i = 0; i < els.length; i += 1) {
+            if (isElementVisible(els[i])) {
+              visibleCount += 1;
+              if (visibleCount >= 8) return true;
+            }
+          }
+          return false;
+        };
+
+        const hasBlockingLoadingSpinner = (root, hasShell) => {
+          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+          const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+          const candidates = root.querySelectorAll(
+            'svg, [role="progressbar"], [aria-busy="true"], [data-loading="true"], [class*="animate-spin"], [class*="spinner" i], [class*="loading" i], [data-testid*="loading" i], [data-testid*="spinner" i]'
+          );
+          for (let i = 0; i < candidates.length; i += 1) {
+            const el = candidates[i];
+            if (!el) continue;
+            if (el.id && el.id.startsWith("shittim-")) continue;
+            if (el.closest('[id^="shittim-"], .shittim-composer-doodles, .shittim-gemini-header, .shittim-avatar-badge')) continue;
+            if (!isElementVisible(el)) continue;
+
+            // 排除侧边栏与对话流内后台运行中的局部小转圈
+            if (el.closest('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) continue;
+            if (el.closest('[data-testid="running-items-panel"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [role="article"], [data-markdown-root], [data-testid="agent-input-box"]')) continue;
+            if (hasShell && el.closest('button, a, [role="button"], [role="menuitem"], [role="tab"]')) continue;
+
+            const cls = typeof el.className === "string" ? el.className : (el.getAttribute("class") || "");
+            const testId = el.getAttribute("data-testid") || "";
+            const role = el.getAttribute("role") || "";
+            const ariaBusy = el.getAttribute("aria-busy") === "true";
+            const dataLoading = el.getAttribute("data-loading") === "true";
+            const explicitSpinner =
+              role === "progressbar" ||
+              ariaBusy ||
+              dataLoading ||
+              cls.includes("animate-spin") ||
+              /spinner/i.test(cls) ||
+              /loading|spinner/i.test(testId);
+
+            const style = window.getComputedStyle(el);
+            const animName = (style && style.animationName) || "none";
+            const animState = (style && style.animationPlayState) || "running";
+            const animIter = (style && style.animationIterationCount) || "";
+            const isInfiniteAnim = animName !== "none" && animState !== "paused" && animIter === "infinite";
+            const rect = el.getBoundingClientRect();
+            const maxDim = Math.max(rect.width, rect.height);
+            const isSquareIcon = maxDim >= 14 && maxDim <= 140 && Math.abs(rect.width - rect.height) <= 16;
+            const animSpinner = isInfiniteAnim && (/spin|rotat|load|dash|circle/i.test(animName) || isSquareIcon);
+            const smilSpinner = el.tagName.toLowerCase() === "svg" && Boolean(el.querySelector("animateTransform, animate"));
+            const pulsePreShell = !hasShell && isInfiniteAnim && /pulse/i.test(animName) && el.tagName.toLowerCase() === "svg";
+
+            if (!explicitSpinner && !animSpinner && !smilSpinner && !pulsePreShell) {
+              continue;
+            }
+
+            if (!hasShell) {
+              return true;
+            }
+
+            // 已有主壳层时，仅拦截全屏或主内容区居中的加载转圈/遮罩
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const inMainViewportBand = cx >= vw * 0.15 && cx <= vw * 0.90 && cy >= vh * 0.12 && cy <= vh * 0.88;
+
+            let hasCenteredOverlayParent = false;
+            let p = el.parentElement;
+            for (let depth = 0; p && p !== root && depth < 5; depth += 1) {
+              const pRect = p.getBoundingClientRect();
+              if (
+                pRect.width >= 200 &&
+                pRect.height >= 140 &&
+                !p.querySelector('[data-testid="agent-input-box"], [role="article"], [data-markdown-root]') &&
+                (p.innerText || "").trim().length < 100
+              ) {
+                const pStyle = window.getComputedStyle(p);
+                if (
+                  pStyle &&
+                  (pStyle.position === "fixed" || pStyle.position === "absolute" || pStyle.display === "flex" || pStyle.display === "grid")
+                ) {
+                  hasCenteredOverlayParent = true;
+                  break;
+                }
+              }
+              p = p.parentElement;
+            }
+
+            if (hasCenteredOverlayParent && maxDim >= 14) {
+              return true;
+            }
+            if ((role === "progressbar" || ariaBusy) && (rect.width >= 200 || rect.height >= 140)) {
+              return true;
+            }
+            if (maxDim >= 24 && inMainViewportBand && explicitSpinner) {
+              return true;
+            }
+          }
+          return false;
+        };
+
+        const isThemeFirstPaintReady = () => {
+          if (!${expectThemeReady}) return true;
+          if (window.__shittimFirstPaintReady === true) return true;
+          const styleEl = document.getElementById("shittim-arona-glass-style");
+          if (!styleEl) return false;
+          if (${expectBgImage}) {
+            const bgLayer = document.getElementById("shittim-arona-bg-layer");
+            if (!bgLayer || !bgLayer.style.backgroundImage) return false;
           }
           return true;
         };
 
-        if (isAppReady()) {
-          done();
-          return;
-        }
+        const evaluate = () => {
+          if (settled) return;
+          const now = Date.now();
+          const root = document.getElementById("root");
+          const hasRootChild = Boolean(root && root.childElementCount > 0 && root.firstElementChild);
+          const firstRect = hasRootChild ? root.firstElementChild.getBoundingClientRect() : null;
+          const rootSized = Boolean(firstRect && (firstRect.width > 0 || firstRect.height > 0));
 
-        const obs = new MutationObserver(() => {
-          if (isAppReady()) {
-            obs.disconnect();
-            clearInterval(pollId);
-            done();
+          if (document.readyState !== "complete" || !hasRootChild || !rootSized) {
+            firstNonBlockingAt = 0;
+            stableSince = 0;
+            themeWaitStartAt = 0;
+            return;
           }
+
+          const hasShell = hasMainShellAnchor();
+          if (hasBlockingLoadingSpinner(root, hasShell)) {
+            firstNonBlockingAt = 0;
+            stableSince = 0;
+            themeWaitStartAt = 0;
+            return;
+          }
+
+          if (!firstNonBlockingAt) {
+            firstNonBlockingAt = now;
+          }
+          const unknownDomFallback = hasSubstantialContent(root) && (now - firstNonBlockingAt >= 2500 || now - probeCreatedAt >= 4500);
+          if (!hasShell && !hasAuthOrErrorUi(root) && !unknownDomFallback) {
+            stableSince = 0;
+            themeWaitStartAt = 0;
+            return;
+          }
+
+          if (!stableSince) {
+            stableSince = now;
+            return;
+          }
+          if (now - stableSince < 180) {
+            return;
+          }
+
+          if (!themeWaitStartAt) {
+            themeWaitStartAt = now;
+          }
+          if (isThemeFirstPaintReady() || now - themeWaitStartAt >= 500) {
+            done(true);
+          }
+        };
+
+        const scheduleEvaluate = () => {
+          if (settled || checkTimer) return;
+          checkTimer = setTimeout(() => {
+            checkTimer = null;
+            evaluate();
+          }, 30);
+        };
+
+        obs = new MutationObserver(scheduleEvaluate);
+        obs.observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["class", "style", "aria-busy", "data-loading"]
         });
-        obs.observe(document.documentElement, { childList: true, subtree: true });
 
-        const pollId = setInterval(() => {
-          if (isAppReady()) {
-            obs.disconnect();
-            clearInterval(pollId);
-            done();
-          }
-        }, 100);
+        pollId = setInterval(evaluate, 60);
+        evaluate();
       });
     `;
 
-    const runProbe = () => {
-        if (win.isDestroyed() || win.webContents.isDestroyed()) {
-            return Promise.resolve();
+    let settled = false;
+    let probeSeq = 0;
+    let failReleaseTimer = null;
+    let resolvePromise = null;
+
+    const promise = new Promise((resolve) => {
+        resolvePromise = resolve;
+    });
+
+    const cleanupListeners = () => {
+        if (failReleaseTimer) {
+            clearTimeout(failReleaseTimer);
+            failReleaseTimer = null;
         }
-        return win.webContents.executeJavaScript(probeScript).catch(() => {});
+        try {
+            if (!targetWc.isDestroyed()) {
+                targetWc.off("did-start-navigation", onStartNavigation);
+                targetWc.off("did-finish-load", onFinishLoad);
+                targetWc.off("did-fail-load", onFailLoad);
+                targetWc.off("destroyed", finish);
+            }
+        }
+        catch (_) {
+            // Ignore destroyed webContents
+        }
+        try {
+            if (!win.isDestroyed()) {
+                win.off("closed", finish);
+            }
+        }
+        catch (_) {
+            // Ignore destroyed window
+        }
     };
 
-    return new Promise((resolve) => {
-        const onFinishLoad = () => {
-            void runProbe().then(() => {
-                if (!win.isDestroyed()) {
-                    win.webContents.off("did-finish-load", onFinishLoad);
-                }
-                resolve();
-            });
-        };
-
-        win.webContents.on("did-finish-load", onFinishLoad);
-        if (!win.webContents.isLoading()) {
-            onFinishLoad();
+    const finish = () => {
+        if (settled) {
+            return;
         }
-    });
+        settled = true;
+        cleanupListeners();
+        if (resolvePromise) {
+            resolvePromise();
+        }
+    };
+
+    const runProbe = (seq) => {
+        if (settled || win.isDestroyed() || targetWc.isDestroyed()) {
+            return Promise.resolve(false);
+        }
+        // 页面导航中断或重载会导致 executeJavaScript reject，此时绝不能误判为已就绪
+        return targetWc.executeJavaScript(probeScript).catch(() => false).then((ok) => {
+            if (settled || seq !== probeSeq) {
+                return false;
+            }
+            if (ok === true && !win.isDestroyed() && !targetWc.isDestroyed() && !targetWc.isLoading()) {
+                finish();
+                return true;
+            }
+            return false;
+        });
+    };
+
+    const onStartNavigation = (_event, _url, isInPlace, isMainFrame) => {
+        if (settled || !isMainFrame || isInPlace) {
+            return;
+        }
+        // 主文档发生真实跳转时，使此前未完成的探针失效并等待新文档 did-finish-load
+        probeSeq += 1;
+        if (failReleaseTimer) {
+            clearTimeout(failReleaseTimer);
+            failReleaseTimer = null;
+        }
+    };
+
+    const onFinishLoad = () => {
+        if (settled || win.isDestroyed() || targetWc.isDestroyed()) {
+            return;
+        }
+        if (!isRealAppUrl(targetWc.getURL())) {
+            return;
+        }
+        if (failReleaseTimer) {
+            clearTimeout(failReleaseTimer);
+            failReleaseTimer = null;
+        }
+        probeSeq += 1;
+        void runProbe(probeSeq);
+    };
+
+    const onFailLoad = (_event, errorCode, _errorDescription, _validatedURL, isMainFrame) => {
+        // 忽略子框架及正常的重定向中止（ERR_ABORTED = -3）
+        if (settled || !isMainFrame || errorCode === -3) {
+            return;
+        }
+        if (failReleaseTimer) {
+            clearTimeout(failReleaseTimer);
+        }
+        failReleaseTimer = setTimeout(finish, 300);
+    };
+
+    targetWc.on("did-start-navigation", onStartNavigation);
+    targetWc.on("did-finish-load", onFinishLoad);
+    targetWc.on("did-fail-load", onFailLoad);
+    targetWc.once("destroyed", finish);
+    win.once("closed", finish);
+
+    if (!targetWc.isLoading() && isRealAppUrl(targetWc.getURL())) {
+        onFinishLoad();
+    }
+
+    return {
+        promise,
+        cancel() {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            probeSeq += 1;
+            cleanupListeners();
+        },
+    };
 }
 
 /**
@@ -1377,6 +1766,7 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
     let blackoutTriggered = false;
     let fadeOutStarted = false;
     let overlayRemoved = false;
+    let rootRenderWaiter = null;
 
     const updateBounds = () => {
         if (win.isDestroyed() || overlayRemoved) {
@@ -1403,6 +1793,9 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
         }
         overlayRemoved = true;
         clearTimeout(safetyTimer);
+        if (rootRenderWaiter && typeof rootRenderWaiter.cancel === "function") {
+            rootRenderWaiter.cancel();
+        }
         titleBarCamouflage.restore();
         try {
             if (!win.isDestroyed()) {
@@ -1469,10 +1862,10 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
 
     view.webContents.on("page-title-updated", (_event, title) => {
         if (title === "SHITTIM_BG_LIGHT") {
-            titleBarCamouflage.transitionTo("#000000", "#c7e5f9", 800);
+            titleBarCamouflage.transitionTo("#000000", "#c7e5f9", 550);
         }
         else if (title === "SHITTIM_BG_BLACK") {
-            titleBarCamouflage.transitionTo("#c7e5f9", "#000000", 500);
+            titleBarCamouflage.transitionTo("#c7e5f9", "#000000", 280);
         }
         else if (title === "SHITTIM_FORCE_SKIP") {
             triggerImmediateFadeOut();
@@ -1486,7 +1879,11 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
         }
     });
 
-    void waitForMainAppRootRendered(win).then(() => {
+    const bootCfg = loadConfig();
+    const expectBgImage = bootCfg.backgroundMode !== "off";
+    const expectThemeReady = expectBgImage || bootCfg.uiPanelOpacity < 0.999;
+    rootRenderWaiter = waitForMainAppRootRendered(win, { expectThemeReady, expectBgImage });
+    void rootRenderWaiter.promise.then(() => {
         mainUiRendered = true;
         checkReadyToProceedBlackout();
     });
@@ -1509,6 +1906,7 @@ function setupBackgroundController(win) {
     const bgUrls = getBackgroundDataUrls();
     const decorUrls = getDecorDataUrls();
     const avatarUrls = getAvatarDataUrls();
+    const targetWc = getTargetHubWebContents(win);
     let rendererAssetsSynced = false;
 
     const buildAssetBankScript = () => {
@@ -1531,7 +1929,7 @@ function setupBackgroundController(win) {
     };
 
     const syncBackgroundToRenderer = (cfg) => {
-        if (win.isDestroyed() || win.webContents.isDestroyed()) {
+        if (win.isDestroyed() || !targetWc || targetWc.isDestroyed()) {
             return;
         }
         // 仅在窗口首次挂载或页面重载时下发大体积静态素材，避免拖拽滑杆重复序列化 Base64
@@ -3682,6 +4080,41 @@ function setupBackgroundController(win) {
               return { targets, sidebarItems, fullWrappers, stickyWrappers };
             };
 
+            const markFirstPaintReady = (bgUrl) => {
+              if (!bgUrl) {
+                window.__shittimFirstPaintReady = true;
+                return;
+              }
+              if (window.__shittimDecodedBgUrl === bgUrl) {
+                window.__shittimFirstPaintReady = true;
+                return;
+              }
+              if (window.__shittimDecodingBgUrl === bgUrl) {
+                return;
+              }
+              window.__shittimDecodingBgUrl = bgUrl;
+              const finishDecode = () => {
+                if (window.__shittimDecodingBgUrl === bgUrl) {
+                  window.__shittimDecodedBgUrl = bgUrl;
+                  window.__shittimFirstPaintReady = true;
+                }
+              };
+              try {
+                const bgImg = new Image();
+                bgImg.onload = () => {
+                  if (typeof bgImg.decode === "function") {
+                    bgImg.decode().then(finishDecode, finishDecode);
+                  } else {
+                    finishDecode();
+                  }
+                };
+                bgImg.onerror = finishDecode;
+                bgImg.src = bgUrl;
+              } catch (_) {
+                finishDecode();
+              }
+            };
+
             const applyLayer = (forceRescan = false) => {
               const cur = window.__shittimBgConfig;
               const layer = ensureLayer();
@@ -3741,6 +4174,7 @@ function setupBackgroundController(win) {
                 if (typeof window.__shittimCheckStartupHydration === "function") {
                   window.__shittimCheckStartupHydration();
                 }
+                markFirstPaintReady(isBgEnabled ? targetUrl : "");
                 return;
               }
               window.__shittimAppliedKey = stateKey;
@@ -3750,6 +4184,7 @@ function setupBackgroundController(win) {
 
               if (!themeEnabled) {
                 syncSidebarFolders(false);
+                markFirstPaintReady(isBgEnabled ? targetUrl : "");
                 return;
               }
 
@@ -3812,6 +4247,7 @@ function setupBackgroundController(win) {
               if (typeof window.__shittimCheckStartupHydration === "function") {
                 window.__shittimCheckStartupHydration();
               }
+              markFirstPaintReady(isBgEnabled ? targetUrl : "");
             };
 
             const COMPOSER_DOODLE_SPECS = [
@@ -5800,7 +6236,7 @@ function setupBackgroundController(win) {
           })();
         `;
 
-        void win.webContents.executeJavaScript(script).catch(() => {
+        void targetWc.executeJavaScript(script).catch(() => {
             if (needAssets) {
                 rendererAssetsSynced = false;
             }
@@ -5814,24 +6250,27 @@ function setupBackgroundController(win) {
         try {
             const q = JSON.parse(message.slice("__SHITTIM_AVATAR_QUERY__:".length));
             const res = resolveConversationModel(q);
-            if (!win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+            if (!win.isDestroyed() && targetWc && !targetWc.isDestroyed()) {
                 const call = `window.__shittimSetConvModel && window.__shittimSetConvModel(${JSON.stringify(q.key || "")}, ${JSON.stringify(res.modelName || "")}, ${Boolean(res.foundDb)});`;
-                void win.webContents.executeJavaScript(call).catch(() => {});
+                void targetWc.executeJavaScript(call).catch(() => {});
             }
         } catch (_) {
             // Ignore malformed query
         }
     };
-    win.webContents.on("console-message", onConsoleMessage);
+    if (targetWc && !targetWc.isDestroyed()) {
+        targetWc.on("console-message", onConsoleMessage);
+    }
 
     const onDidFinishLoad = () => {
         rendererAssetsSynced = false;
         syncBackgroundToRenderer(loadConfig());
     };
-    win.webContents.on("did-finish-load", onDidFinishLoad);
-
-    if (!win.webContents.isLoading()) {
-        syncBackgroundToRenderer(loadConfig());
+    if (targetWc && !targetWc.isDestroyed()) {
+        targetWc.on("did-finish-load", onDidFinishLoad);
+        if (!targetWc.isLoading() && isRealAppUrl(targetWc.getURL())) {
+            syncBackgroundToRenderer(loadConfig());
+        }
     }
 
     return {
@@ -5840,9 +6279,9 @@ function setupBackgroundController(win) {
         },
         dispose() {
             try {
-                if (!win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
-                    win.webContents.off("did-finish-load", onDidFinishLoad);
-                    win.webContents.off("console-message", onConsoleMessage);
+                if (!win.isDestroyed() && targetWc && !targetWc.isDestroyed()) {
+                    targetWc.off("did-finish-load", onDidFinishLoad);
+                    targetWc.off("console-message", onConsoleMessage);
                 }
             }
             catch (_) {
