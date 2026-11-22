@@ -59,6 +59,7 @@ const DEFAULT_CONFIG = {
     showGeminiAvatar: true,
     showComposerDoodles: true,
     showThemeDecorations: true,
+    sidebarAnimation: "lite", // "lite" | "full"
 };
 
 /** 记录所有已挂载的窗口同步回调，修改设置后可实时广播至所有打开的窗口 */
@@ -543,6 +544,9 @@ function normalizeConfig(raw) {
     cfg.showGeminiAvatar = typeof cfg.showGeminiAvatar === "boolean" ? cfg.showGeminiAvatar : DEFAULT_CONFIG.showGeminiAvatar;
     cfg.showComposerDoodles = typeof cfg.showComposerDoodles === "boolean" ? cfg.showComposerDoodles : DEFAULT_CONFIG.showComposerDoodles;
     cfg.showThemeDecorations = typeof cfg.showThemeDecorations === "boolean" ? cfg.showThemeDecorations : DEFAULT_CONFIG.showThemeDecorations;
+    cfg.sidebarAnimation = ["lite", "full"].includes(cfg.sidebarAnimation)
+        ? cfg.sidebarAnimation
+        : DEFAULT_CONFIG.sidebarAnimation;
 
     return cfg;
 }
@@ -662,15 +666,41 @@ function getDecorDataUrls() {
 }
 
 /**
- * 在主进程侧统一解析当前生效的日/夜模式（供标题栏图标色与设置面板使用）
- * @param {object} cfg
+ * 直接读取 Antigravity 本身的主题配置（~/.gemini/config/config.json 中的 userSettings.themeMode）
+ * 并兼容 THEME_MODE_INHERIT 回退至 Electron nativeTheme，避免系统深浅色与 IDE 设置不一致时误判。
+ * @returns {boolean}
  */
-function resolveEffectiveIsNight(cfg) {
-    if (cfg && cfg.backgroundMode === "night") {
-        return true;
+function readAntigravitySettingsIsDark() {
+    try {
+        const utilsMod = require("./utils");
+        if (utilsMod && typeof utilsMod.isLightTheme === "function") {
+            return !utilsMod.isLightTheme();
+        }
     }
-    if (cfg && cfg.backgroundMode === "day") {
-        return false;
+    catch (_) {
+        // Ignore when ./utils is unavailable (e.g. standalone test)
+    }
+    try {
+        const settingsPath = path.join(os.homedir(), ".gemini", "config", "config.json");
+        if (fs.existsSync(settingsPath)) {
+            const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+            const themeMode = String(parsed && parsed.userSettings && parsed.userSettings.themeMode || "");
+            if (themeMode) {
+                if (themeMode.includes("INHERIT")) {
+                    if (electron_1.nativeTheme && typeof electron_1.nativeTheme.shouldUseDarkColors === "boolean") {
+                        return electron_1.nativeTheme.shouldUseDarkColors;
+                    }
+                    return true;
+                }
+                if (themeMode.includes("LIGHT")) {
+                    return false;
+                }
+                return true;
+            }
+        }
+    }
+    catch (_) {
+        // Ignore malformed config.json
     }
     try {
         if (electron_1.nativeTheme && typeof electron_1.nativeTheme.shouldUseDarkColors === "boolean") {
@@ -681,6 +711,116 @@ function resolveEffectiveIsNight(cfg) {
         // Ignore
     }
     return true;
+}
+
+/**
+ * 在主进程侧统一解析当前生效的日/夜模式（供标题栏图标色与设置面板使用）
+ * @param {object} cfg
+ * @param {boolean} [hostIsDarkOverride] 来自宿主主窗口渲染层的实时主题判定结果
+ */
+function resolveEffectiveIsNight(cfg, hostIsDarkOverride) {
+    if (cfg && cfg.backgroundMode === "night") {
+        return true;
+    }
+    if (cfg && cfg.backgroundMode === "day") {
+        return false;
+    }
+    if (typeof hostIsDarkOverride === "boolean") {
+        return hostIsDarkOverride;
+    }
+    return readAntigravitySettingsIsDark();
+}
+
+/**
+ * 探测宿主主窗口渲染层当前真实的明/暗主题（优先读取 <html> --background 与属性，兜底读取 Antigravity themeMode 设置）
+ * @param {import('electron').BrowserWindow | import('electron').BaseWindow} win
+ * @returns {Promise<boolean>}
+ */
+async function detectWindowHostIsDark(win) {
+    const fallback = readAntigravitySettingsIsDark();
+    let targetWc = null;
+    try {
+        if (win && !win.isDestroyed()) {
+            if (win.webContents && typeof win.webContents.executeJavaScript === "function" && !win.webContents.isDestroyed()) {
+                targetWc = win.webContents;
+            }
+            else {
+                const utilsMod = require("./utils");
+                if (utilsMod && typeof utilsMod.getHubWebContents === "function") {
+                    const hubWc = utilsMod.getHubWebContents(win);
+                    if (hubWc && typeof hubWc.executeJavaScript === "function" && !hubWc.isDestroyed()) {
+                        targetWc = hubWc;
+                    }
+                }
+            }
+        }
+    }
+    catch (_) {
+        targetWc = null;
+    }
+    if (!targetWc) {
+        return fallback;
+    }
+    try {
+        const res = await targetWc.executeJavaScript(`(() => {
+            try {
+                const rootEl = document.documentElement;
+                const attrTheme = (
+                    rootEl.getAttribute("data-theme") ||
+                    rootEl.getAttribute("data-color-mode") ||
+                    rootEl.className ||
+                    (document.body && (document.body.getAttribute("data-theme") || document.body.className)) ||
+                    ""
+                ).toLowerCase();
+                if (attrTheme.includes("light")) return false;
+                if (attrTheme.includes("dark")) return true;
+
+                // 读取 Antigravity preload 同步使用的根级 --background 变量（不受背景透明化影响）
+                const rootStyle = getComputedStyle(rootEl);
+                const bgVar = (rootStyle.getPropertyValue("--background") || "").trim();
+                if (bgVar) {
+                    const hexM = bgVar.match(/^#([0-9a-f]{6})$/i);
+                    if (hexM) {
+                        const n = parseInt(hexM[1], 16);
+                        const luma = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+                        return luma < 140;
+                    }
+                    const rgbM = bgVar.match(/rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)/i);
+                    if (rgbM) {
+                        const luma = 0.2126 * Number(rgbM[1]) + 0.7152 * Number(rgbM[2]) + 0.0722 * Number(rgbM[3]);
+                        return luma < 140;
+                    }
+                }
+                const scheme = (rootStyle.colorScheme || "").toLowerCase();
+                if (scheme === "light") return false;
+                if (scheme === "dark") return true;
+
+                const candidates = [
+                    document.getElementById("root") && document.getElementById("root").firstElementChild,
+                    document.getElementById("root"),
+                    document.body && document.body.firstElementChild,
+                    document.body
+                ].filter(Boolean);
+                for (let i = 0; i < candidates.length; i += 1) {
+                    const bg = getComputedStyle(candidates[i]).backgroundColor;
+                    const m = bg && bg.match(/rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)(?:[,/\\s]+([\\d.]+))?\\s*\\)/i);
+                    if (!m) continue;
+                    const a = m[4] === undefined ? 1 : parseFloat(m[4]);
+                    if (a < 0.25) continue;
+                    const luma = 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3]);
+                    return luma < 140;
+                }
+            } catch (_) {}
+            return null;
+        })();`);
+        if (typeof res === "boolean") {
+            return res;
+        }
+    }
+    catch (_) {
+        // Fallback to Antigravity settings when executeJavaScript fails
+    }
+    return fallback;
 }
 
 const shittimConvDbModelCache = new Map();
@@ -1305,6 +1445,8 @@ function setupBackgroundController(win) {
             showAvatar: cfg.showGeminiAvatar !== false,
             showComposerDoodles: cfg.showComposerDoodles !== false,
             showThemeDecorations: cfg.showThemeDecorations !== false,
+            sidebarAnimation: cfg.sidebarAnimation === "full" ? "full" : "lite",
+            hostIsDarkHint: readAntigravitySettingsIsDark(),
         });
 
         const script = `
@@ -1585,7 +1727,7 @@ function setupBackgroundController(win) {
               return null;
             };
 
-            const ensureGlassThemeStyle = (enabled, uiAlpha, theme, glassLevel, decor, showDecorations, processedAssets) => {
+            const ensureGlassThemeStyle = (enabled, uiAlpha, theme, glassLevel, decor, showDecorations, processedAssets, sidebarAnimation) => {
               let styleEl = document.getElementById("shittim-arona-glass-style");
               if (!enabled) {
                 if (styleEl) styleEl.remove();
@@ -1605,6 +1747,7 @@ function setupBackgroundController(win) {
               const mismatch = Boolean(theme && theme.mismatch);
               const isLite = glassLevel === "lite" || uiAlpha >= 0.95;
               const useDecor = showDecorations !== false;
+              const isFullSidebarAnim = sidebarAnimation === "full";
               const schaleUrl = decor && decor.schaleUrl ? decor.schaleUrl : "";
               const haloUrl = decor && decor.haloUrl ? decor.haloUrl : "";
               const pa = processedAssets || {};
@@ -1636,6 +1779,7 @@ function setupBackgroundController(win) {
                 uiAlpha.toFixed(2),
                 isLite ? "lite" : "std",
                 useDecor ? "d1" : "d0",
+                isFullSidebarAnim ? "sf" : "sl",
                 processedReady ? "p1" : "p0",
                 schaleUrl ? "s1" : "s0",
                 haloUrl ? "h1" : "h0"
@@ -1895,7 +2039,8 @@ function setupBackgroundController(win) {
                     "--shittim-text-secondary: #C4B8E4;",
                     "--shittim-text-muted: #8E82B4;",
                     "--shittim-text-on-accent: #140D2E;",
-                    "--shittim-inline-code-text: #B8F4FF;",
+                    "--shittim-inline-code-bg: rgba(194, 168, 255, 0.20);",
+                    "--shittim-inline-code-text: #DFD2FF;",
                     "--shittim-hairline: rgba(194, 168, 255, 0.24);",
                     "--shittim-border: rgba(194, 168, 255, 0.42);",
                     "--shittim-border-active: rgba(214, 194, 255, 0.84);",
@@ -1948,6 +2093,7 @@ function setupBackgroundController(win) {
                     "--shittim-text-secondary: #436185;",
                     "--shittim-text-muted: #728CA8;",
                     "--shittim-text-on-accent: #FFFFFF;",
+                    "--shittim-inline-code-bg: rgba(255, 136, 188, 0.16);",
                     "--shittim-inline-code-text: #C23676;",
                     "--shittim-hairline: rgba(18, 138, 250, 0.24);",
                     "--shittim-border: rgba(18, 138, 250, 0.42);",
@@ -2340,7 +2486,7 @@ function setupBackgroundController(win) {
                       "  opacity: 0.86 !important;",
                       "  will-change: transform;",
                       "  animation: shittimTriDriftA 38s linear infinite !important;",
-                      "  animation-play-state: paused !important;",
+                      "  animation-play-state: " + (isFullSidebarAnim ? "running" : "paused") + " !important;",
                       "  transition: opacity 0.32s ease !important;",
                       "}",
                       sidebarRootSelector + "::after {",
@@ -2355,14 +2501,16 @@ function setupBackgroundController(win) {
                       "  opacity: 0.88 !important;",
                       "  will-change: transform;",
                       "  animation: shittimTriDriftB 26s linear infinite !important;",
-                      "  animation-play-state: paused !important;",
+                      "  animation-play-state: " + (isFullSidebarAnim ? "running" : "paused") + " !important;",
                       "  transition: opacity 0.32s ease !important;",
                       "}",
                       sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after {",
                       "  animation-play-state: running !important;",
                       "  opacity: 1 !important;",
                       "}",
-                      "@media (prefers-reduced-motion: reduce) { " + sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after { animation-play-state: paused !important; } }"
+                      isFullSidebarAnim
+                        ? ""
+                        : "@media (prefers-reduced-motion: reduce) { " + sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after { animation-play-state: paused !important; } }"
                     ].join(" ")
                   : "",
                 'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]), [data-shittim-sidebar="1"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]), [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]), [data-testid="settings-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]) {',
@@ -2817,6 +2965,80 @@ function setupBackgroundController(win) {
                 "  -webkit-backdrop-filter: none !important;",
                 "  padding: 0 !important;",
                 "}",
+
+                /* 4a. 对话流居中列统一放宽 + Markdown 宽表格破框归位与轻度主题化融合 */
+                'div[data-testid="conversation-view"] [data-shittim-wide-col="1"] {',
+                "  max-width: min(100%, var(--shittim-wide-col-max, 100%)) !important;",
+                "}",
+                'div[data-testid="conversation-view"] [data-shittim-wide-col="w"] {',
+                "  width: min(100%, var(--shittim-wide-col-max, 100%)) !important;",
+                "  max-width: min(100%, var(--shittim-wide-col-max, 100%)) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) [data-shittim-table-wrap="1"] {',
+                "  margin-left: 0 !important;",
+                "  margin-right: 0 !important;",
+                "  padding-left: 0 !important;",
+                "  padding-right: 0 !important;",
+                "  left: auto !important;",
+                "  right: auto !important;",
+                "  transform: none !important;",
+                "  width: 100% !important;",
+                "  min-width: 0 !important;",
+                "  max-width: none !important;",
+                "  overflow: visible !important;",
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  border: none !important;",
+                "  box-shadow: none !important;",
+                "  box-sizing: border-box !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table {',
+                "  width: 100% !important;",
+                "  max-width: none !important;",
+                "  margin: 8px 0 !important;",
+                "  left: auto !important;",
+                "  right: auto !important;",
+                "  transform: none !important;",
+                "  table-layout: auto !important;",
+                "  border-collapse: separate !important;",
+                "  border-spacing: 0 !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: var(--shittim-radius-md) !important;",
+                "  background-color: transparent !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(th, td) {',
+                "  border-top: none !important;",
+                "  border-left: none !important;",
+                "  border-right: 1px solid var(--shittim-hairline) !important;",
+                "  border-bottom: 1px solid var(--shittim-hairline) !important;",
+                "  color: var(--shittim-text-primary) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(th, td):last-child {',
+                "  border-right: none !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(thead th, tr:first-child > th) {',
+                "  background-color: var(--shittim-header-tint) !important;",
+                "  border-bottom: 1px solid var(--shittim-border) !important;",
+                "  font-weight: 600 !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table tbody tr:last-child :is(th, td), div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table > tr:last-child > :is(th, td) {',
+                "  border-bottom: none !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(thead tr:first-child > th:first-child, > tr:first-child > th:first-child) {',
+                "  border-top-left-radius: calc(var(--shittim-radius-md) - 1px) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(thead tr:first-child > th:last-child, > tr:first-child > th:last-child) {',
+                "  border-top-right-radius: calc(var(--shittim-radius-md) - 1px) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(tbody tr:last-child > :is(th, td):first-child, > tr:last-child > :is(th, td):first-child) {',
+                "  border-bottom-left-radius: calc(var(--shittim-radius-md) - 1px) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table :is(tbody tr:last-child > :is(th, td):last-child, > tr:last-child > :is(th, td):last-child) {',
+                "  border-bottom-right-radius: calc(var(--shittim-radius-md) - 1px) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-markdown-root], .leading-relaxed, [class*="prose"]) table tbody tr:hover td {',
+                "  background-color: var(--shittim-surface-hover) !important;",
+                "}",
                 ':is(.artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, div[data-testid="conversation-view"] .agy-pill.surface-opaque) {',
                 "  background-color: var(--shittim-surface-card-solid) !important;",
                 "  background-image: none !important;",
@@ -2886,7 +3108,7 @@ function setupBackgroundController(win) {
                 "  box-shadow: none !important;",
                 "}",
                 'div[data-testid="conversation-view"] :not(pre) > code {',
-                "  background-color: var(--shittim-accent-sub-soft) !important;",
+                "  background-color: var(--shittim-inline-code-bg) !important;",
                 "  color: var(--shittim-inline-code-text) !important;",
                 "  border-radius: 4px !important;",
                 "  padding: 1px 5px !important;",
@@ -3008,10 +3230,11 @@ function setupBackgroundController(win) {
             };
 
             const detectIsDarkTheme = () => {
+              const rootEl = document.documentElement;
               const attrTheme = (
-                document.documentElement.getAttribute("data-theme") ||
-                document.documentElement.getAttribute("data-color-mode") ||
-                document.documentElement.className ||
+                rootEl.getAttribute("data-theme") ||
+                rootEl.getAttribute("data-color-mode") ||
+                rootEl.className ||
                 document.body?.getAttribute("data-theme") ||
                 document.body?.className ||
                 ""
@@ -3019,12 +3242,31 @@ function setupBackgroundController(win) {
               if (attrTheme.includes("light")) return false;
               if (attrTheme.includes("dark")) return true;
 
+              const rootStyle = getComputedStyle(rootEl);
+              const bgVar = (rootStyle.getPropertyValue("--background") || "").trim();
+              if (bgVar) {
+                const hexM = bgVar.match(/^#([0-9a-f]{6})$/i);
+                if (hexM) {
+                  const n = parseInt(hexM[1], 16);
+                  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+                  return lum < 0.5;
+                }
+                const bgRgba = parseRgba(bgVar);
+                if (bgRgba && bgRgba.a > 0.1) {
+                  const lum = (0.299 * bgRgba.r + 0.587 * bgRgba.g + 0.114 * bgRgba.b) / 255;
+                  return lum < 0.5;
+                }
+              }
+              const scheme = (rootStyle.colorScheme || "").toLowerCase();
+              if (scheme === "light") return false;
+              if (scheme === "dark") return true;
+
               const candidates = [
                 document.getElementById("root")?.firstElementChild,
                 document.getElementById("root"),
                 document.body?.firstElementChild,
                 document.body,
-                document.documentElement
+                rootEl
               ];
               for (const el of candidates) {
                 if (!el || el.id === "shittim-arona-bg-layer") continue;
@@ -3035,7 +3277,11 @@ function setupBackgroundController(win) {
                 }
               }
 
-              const fgSource = document.body || document.documentElement;
+              if (latestCfg && typeof latestCfg.hostIsDarkHint === "boolean") {
+                return latestCfg.hostIsDarkHint;
+              }
+
+              const fgSource = document.body || rootEl;
               if (fgSource) {
                 const fgRgba = parseRgba(getComputedStyle(fgSource).color);
                 if (fgRgba) {
@@ -3364,6 +3610,7 @@ function setupBackgroundController(win) {
               const glassLevel = cur.glassLevel || "standard";
               const showThemeDecorations = cur.showThemeDecorations !== false;
               const showComposerDoodles = cur.showComposerDoodles !== false;
+              const sidebarAnimation = cur.sidebarAnimation === "full" ? "full" : "lite";
               const themeEnabled = isBgEnabled || needUiAlpha;
               const processedAssets = themeEnabled && showThemeDecorations ? getProcessedThemeAssets(cur) : null;
               ensureGlassThemeStyle(
@@ -3373,9 +3620,11 @@ function setupBackgroundController(win) {
                 glassLevel,
                 { schaleUrl: cur.schaleUrl || "", haloUrl: cur.haloUrl || "" },
                 showThemeDecorations,
-                processedAssets
+                processedAssets,
+                sidebarAnimation
               );
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
+              syncConversationTableLayout(cur);
               applyGeminiAvatars(cur);
 
               const stateKey = [
@@ -4664,10 +4913,204 @@ function setupBackgroundController(win) {
               return best;
             };
 
+            const syncConversationTableLayout = (latestCfg) => {
+              const isThemeActive = Boolean(
+                latestCfg &&
+                (latestCfg.mode !== "off" || (typeof latestCfg.uiOpacity === "number" ? latestCfg.uiOpacity : 0.88) < 0.999)
+              );
+              const clearTableLayout = () => {
+                document.querySelectorAll("[data-shittim-wide-col]").forEach((el) => {
+                  el.removeAttribute("data-shittim-wide-col");
+                  delete el.dataset.shittimOrigMaxWidth;
+                  delete el.dataset.shittimOrigWidthMode;
+                });
+                document.querySelectorAll('[data-shittim-table-wrap="1"]').forEach((el) => {
+                  el.removeAttribute("data-shittim-table-wrap");
+                });
+                document.querySelectorAll('[data-shittim-table-measured="1"]').forEach((el) => {
+                  el.removeAttribute("data-shittim-table-measured");
+                });
+                document.querySelectorAll('div[data-testid="conversation-view"]').forEach((c) => {
+                  c.style.removeProperty("--shittim-wide-col-max");
+                });
+              };
+              if (!isThemeActive) {
+                clearTableLayout();
+                return;
+              }
+
+              const conv = pickActiveConversationView();
+              if (!conv) return;
+
+              if (!conv.dataset.shittimConvRootObserved) {
+                conv.dataset.shittimConvRootObserved = "1";
+                const rootObs = new MutationObserver(scheduleAvatarOnly);
+                rootObs.observe(conv, { childList: true, subtree: true });
+                if (typeof ResizeObserver === "function") {
+                  const rObs = new ResizeObserver(scheduleAvatarOnly);
+                  rObs.observe(conv);
+                }
+              }
+
+              const mdCardSelector = '[data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div';
+              const leafExcludeSelector = '[data-testid="user-message-bubble"], .agy-user-bubble, .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-takeover-card, .shittim-gemini-header';
+
+              const resolveOutermostCardRoot = (node) => {
+                let outer = null;
+                let p = node.parentElement;
+                while (p && p !== conv && p !== document.body) {
+                  if (p.matches(leafExcludeSelector)) break;
+                  if (p.matches(mdCardSelector) && !p.matches("label")) {
+                    outer = p;
+                  }
+                  p = p.parentElement;
+                }
+                return outer;
+              };
+
+              // 1. 先在破框归位之前测量未处理的表格包装节点与 <table> 原生左右拓展量（避免二次累加）
+              conv.querySelectorAll("table").forEach((tbl) => {
+                const cardRoot = resolveOutermostCardRoot(tbl);
+                if (!cardRoot) return;
+                const cardRect = cardRoot.getBoundingClientRect();
+                const cardCs = getComputedStyle(cardRoot);
+                const cardInnerLeft = cardRect.left + (parseFloat(cardCs.paddingLeft) || 0);
+                const cardInnerRight = cardRect.right - (parseFloat(cardCs.paddingRight) || 0);
+                const cardInnerWidth = Math.max(1, cardInnerRight - cardInnerLeft);
+
+                const measureNodeBleed = (node) => {
+                  const cs = getComputedStyle(node);
+                  const rect = node.getBoundingClientRect();
+                  const negLeft = Math.max(0, -(parseFloat(cs.marginLeft) || 0));
+                  const negRight = Math.max(0, -(parseFloat(cs.marginRight) || 0));
+                  if (negLeft > 4 || negRight > 4) {
+                    const delta = Math.round(negLeft + negRight);
+                    if (delta > 0 && delta < 480) {
+                      window.__shittimMeasuredTableBleed = Math.max(window.__shittimMeasuredTableBleed || 0, delta);
+                    }
+                    return;
+                  }
+                  const leftOver = Math.max(0, cardInnerLeft - rect.left);
+                  const rightOver = Math.max(0, rect.right - cardInnerRight);
+                  if (leftOver > 4 && rect.width > cardInnerWidth + 8) {
+                    const delta = Math.round(leftOver + Math.min(leftOver, Math.max(0, rightOver)));
+                    if (delta > 0 && delta < 480) {
+                      window.__shittimMeasuredTableBleed = Math.max(window.__shittimMeasuredTableBleed || 0, delta);
+                    }
+                  }
+                };
+
+                if (!tbl.hasAttribute("data-shittim-table-measured")) {
+                  measureNodeBleed(tbl);
+                  tbl.setAttribute("data-shittim-table-measured", "1");
+                }
+
+                let wrap = tbl.parentElement;
+                while (wrap && wrap !== cardRoot && wrap !== conv) {
+                  if (!wrap.hasAttribute("data-shittim-table-wrap")) {
+                    measureNodeBleed(wrap);
+                    wrap.setAttribute("data-shittim-table-wrap", "1");
+                  }
+                  wrap = wrap.parentElement;
+                }
+              });
+
+              // 2. 扫描对话流中所有居中约束列（AI 回合、用户回合、输入区），统一对齐到原版宽表/输入框拓展上限
+              const anchorNodes = conv.querySelectorAll(
+                '[data-markdown-root], .leading-relaxed, [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [role="article"], [data-testid="user-input-step"], [data-testid="agent-input-box"]'
+              );
+              const candidates = new Set();
+              const proseCandidates = new Set();
+
+              anchorNodes.forEach((anchor) => {
+                const isComposerAnchor = Boolean(anchor.matches('[data-testid="agent-input-box"]') || anchor.closest('[data-testid="agent-input-box"]'));
+                let curr = anchor;
+                while (curr && curr !== conv && curr !== document.body) {
+                  if (curr.matches('[data-testid="autoscroll-viewport"], [role="log"], [role="feed"]')) break;
+                  const parent = curr.parentElement;
+                  if (!parent || parent === document.body) break;
+                  if (
+                    !curr.matches("button, [role='button'], input, textarea, select, pre, code") &&
+                    !curr.matches(leafExcludeSelector) &&
+                    !curr.closest(leafExcludeSelector)
+                  ) {
+                    const cs = getComputedStyle(curr);
+                    if (cs.display !== "inline" && cs.display !== "inline-block" && cs.display !== "inline-flex") {
+                      if (curr.hasAttribute("data-shittim-wide-col")) {
+                        candidates.add(curr);
+                        if (!isComposerAnchor && !curr.querySelector('[data-testid="agent-input-box"]')) {
+                          proseCandidates.add(curr);
+                        }
+                      } else {
+                        const rect = curr.getBoundingClientRect();
+                        const pRect = parent.getBoundingClientRect();
+                        const mw = cs.maxWidth && cs.maxWidth !== "none" ? parseFloat(cs.maxWidth) : 0;
+                        const isSymmetric = Math.abs((rect.left - pRect.left) - (pRect.right - rect.right)) <= 28;
+                        const isMaxWidthCol = mw >= 420 && rect.width >= 300 && isSymmetric && (pRect.width - rect.width >= 16 || mw < pRect.width - 16);
+                        const isFixedWidthCol = mw === 0 && rect.width >= 420 && pRect.width - rect.width >= 36 && isSymmetric;
+                        if (isMaxWidthCol || isFixedWidthCol) {
+                          curr.dataset.shittimOrigMaxWidth = String(Math.round(mw > 0 ? mw : rect.width));
+                          curr.dataset.shittimOrigWidthMode = mw > 0 ? "1" : "w";
+                          candidates.add(curr);
+                          if (!isComposerAnchor && !curr.querySelector('[data-testid="agent-input-box"]')) {
+                            proseCandidates.add(curr);
+                          }
+                        }
+                      }
+                    }
+                  }
+                  curr = parent;
+                }
+              });
+
+              if (candidates.size === 0) return;
+
+              let origProseMax = 0;
+              const basisSet = proseCandidates.size > 0 ? proseCandidates : candidates;
+              basisSet.forEach((el) => {
+                const v = parseFloat(el.dataset.shittimOrigMaxWidth || "0");
+                if (v > origProseMax) origProseMax = v;
+              });
+
+              const composerEl = conv.querySelector('[data-testid="agent-input-box"]') || document.querySelector('[data-testid="agent-input-box"]');
+              const composerW = composerEl ? Math.round(composerEl.getBoundingClientRect().width) : 0;
+              const bleedDelta = window.__shittimMeasuredTableBleed || 0;
+
+              let targetWidePx = origProseMax;
+              if (bleedDelta > 0 && origProseMax > 0) {
+                targetWidePx = origProseMax + bleedDelta;
+              } else if (composerW > origProseMax + 24) {
+                targetWidePx = composerW;
+              } else if (origProseMax > 0) {
+                // 尚未出现表格且输入框同宽时，预留标准双侧 -4rem(128px) 宽表拓展量，待真实表格渲染后立即精准校准
+                targetWidePx = origProseMax + 128;
+              }
+
+              if (targetWidePx <= 0) return;
+
+              const nextMaxStr = targetWidePx + "px";
+              if (conv.style.getPropertyValue("--shittim-wide-col-max") !== nextMaxStr) {
+                conv.style.setProperty("--shittim-wide-col-max", nextMaxStr);
+              }
+
+              candidates.forEach((el) => {
+                const origMax = parseFloat(el.dataset.shittimOrigMaxWidth || "0");
+                if (origMax > 0 && origMax < targetWidePx - 4) {
+                  const mode = el.dataset.shittimOrigWidthMode || "1";
+                  if (el.getAttribute("data-shittim-wide-col") !== mode) {
+                    el.setAttribute("data-shittim-wide-col", mode);
+                  }
+                } else if (el.hasAttribute("data-shittim-wide-col")) {
+                  el.removeAttribute("data-shittim-wide-col");
+                }
+              });
+            };
+
             const scheduleAvatarOnly = () => {
               if (window.__shittimAvatarTimer) return;
               const runQuickSync = () => {
                 const cur = window.__shittimBgConfig;
+                syncConversationTableLayout(cur);
                 applyGeminiAvatars(cur);
                 if (cur && cur.showComposerDoodles !== false && !document.querySelector(".shittim-composer-doodles")) {
                   const active = cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999;
@@ -5399,14 +5842,17 @@ function setupBackgroundController(win) {
  * 大体积静态装饰资源通过 did-finish-load 后的 executeJavaScript 注入，避免触碰 data URL 长度限制
  * @param {object} cfg
  * @param {boolean} initialIsNight
+ * @param {boolean} [hostIsDark] 来自宿主主窗口的真实明/暗主题
  */
-function buildSettingsPanelHtml(cfg, initialIsNight) {
+function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
     const safeCfg = JSON.stringify(cfg);
-    const safeHostIsDark = Boolean(
-        electron_1.nativeTheme && typeof electron_1.nativeTheme.shouldUseDarkColors === "boolean"
-            ? electron_1.nativeTheme.shouldUseDarkColors
-            : initialIsNight
-    );
+    const safeHostIsDark = typeof hostIsDark === "boolean"
+        ? hostIsDark
+        : Boolean(
+            electron_1.nativeTheme && typeof electron_1.nativeTheme.shouldUseDarkColors === "boolean"
+                ? electron_1.nativeTheme.shouldUseDarkColors
+                : initialIsNight
+        );
     return `<!DOCTYPE html>
 <html lang="zh-CN" data-theme="${initialIsNight ? "night" : "day"}">
 <head>
@@ -5434,6 +5880,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
       --btn-shadow: 0 2px 0 #0B63C4;
     }
     :root[data-theme="night"] {
+      color-scheme: dark;
       --backdrop: rgba(10, 6, 28, 0.54);
       --panel-bg: rgba(24, 18, 54, 0.95);
       --panel-border: rgba(194, 168, 255, 0.42);
@@ -5452,6 +5899,81 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
       --top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
       --header-scrim: linear-gradient(90deg, rgba(22, 15, 52, 0.76) 0%, rgba(30, 20, 68, 0.38) 60%, rgba(22, 15, 52, 0.72) 100%);
       --btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
+    }
+    /* 黑夜模式专属精修（仅作用域为 data-theme="night"，白天样式 100% 保持不变） */
+    :root[data-theme="night"] .panel {
+      background-color: var(--panel-bg);
+      background-image:
+        radial-gradient(85% 42% at 14% 0%, rgba(194, 168, 255, 0.14), transparent 65%),
+        radial-gradient(60% 35% at 88% 100%, rgba(110, 231, 255, 0.08), transparent 70%);
+    }
+    :root[data-theme="night"] .panel-body::-webkit-scrollbar {
+      width: 6px;
+    }
+    :root[data-theme="night"] .panel-body::-webkit-scrollbar-track {
+      background: rgba(16, 12, 38, 0.55);
+      border-radius: 999px;
+    }
+    :root[data-theme="night"] .panel-body::-webkit-scrollbar-thumb {
+      background: rgba(194, 168, 255, 0.34);
+      border-radius: 999px;
+      border: 1px solid rgba(226, 210, 255, 0.16);
+    }
+    :root[data-theme="night"] .panel-body::-webkit-scrollbar-thumb:hover {
+      background: rgba(194, 168, 255, 0.56);
+    }
+    :root[data-theme="night"] .close-btn {
+      background: rgba(34, 25, 74, 0.85);
+      color: #D8CCF4;
+    }
+    :root[data-theme="night"] .section-label::before {
+      box-shadow: 0 0 10px rgba(194, 168, 255, 0.22);
+    }
+    :root[data-theme="night"] .row,
+    :root[data-theme="night"] .slider-wrap {
+      box-shadow: inset 0 1px 0 rgba(226, 210, 255, 0.08);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    :root[data-theme="night"] .row:hover,
+    :root[data-theme="night"] .slider-wrap:hover {
+      border-color: rgba(194, 168, 255, 0.42);
+      background: rgba(40, 29, 86, 0.82);
+    }
+    :root[data-theme="night"] .btn {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), var(--btn-shadow);
+    }
+    :root[data-theme="night"] .btn.is-off {
+      background: rgba(20, 14, 46, 0.55);
+      box-shadow: none;
+    }
+    :root[data-theme="night"] .seg-btn.active::before {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 12px rgba(194, 168, 255, 0.28), var(--btn-shadow);
+    }
+    :root[data-theme="night"] input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(194, 168, 255, 0.18);
+      border: 1px solid rgba(194, 168, 255, 0.24);
+      outline: none;
+      margin: 4px 0;
+    }
+    :root[data-theme="night"] input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #E1D4FF 0%, #C2A8FF 65%, #6EE7FF 100%);
+      border: 1.5px solid #140D2E;
+      box-shadow: 0 0 8px rgba(194, 168, 255, 0.58);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    :root[data-theme="night"] input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      box-shadow: 0 0 12px rgba(194, 168, 255, 0.85);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -5671,6 +6193,16 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
       background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
       box-shadow: var(--btn-shadow);
     }
+    .seg-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .seg-inline .seg-btn {
+      padding: 6px 12px;
+      white-space: nowrap;
+    }
     .slider-wrap {
       background: var(--row-bg);
       border: 1px solid var(--row-border);
@@ -5728,13 +6260,6 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
     <div class="panel-body">
       <div class="section">
         <div class="section-label">启动动画</div>
-        <div class="row">
-          <div class="row-info">
-            <div class="row-title">重播启动动画</div>
-            <div class="row-desc">立即在当前窗口播放一次什亭之匣启动画面</div>
-          </div>
-          <button class="btn" id="replayBtn">立即重播</button>
-        </div>
         <div class="row">
           <div class="row-info">
             <div class="row-title">自动播放启动动画</div>
@@ -5800,6 +6325,16 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
           </div>
           <button class="btn" id="toggleDecorBtn"></button>
         </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">侧边栏动画</div>
+            <div class="row-desc">精简仅指针悬停播放；完整动画在指针离开后也持续播放</div>
+          </div>
+          <div class="seg-inline" id="sidebarAnimGroup">
+            <button class="seg-btn" data-sidebar-anim="lite">精简</button>
+            <button class="seg-btn" data-sidebar-anim="full">完整动画</button>
+          </div>
+        </div>
       </div>
 
       <div class="footer">按 Esc 或点击空白区域关闭</div>
@@ -5808,7 +6343,13 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
 
   <script>
     const state = ${safeCfg};
-    const hostIsDark = ${safeHostIsDark};
+    let hostIsDark = ${safeHostIsDark};
+    window.__shittimSyncHostTheme = (nextHostIsDark) => {
+      if (typeof nextHostIsDark === "boolean" && nextHostIsDark !== hostIsDark) {
+        hostIsDark = nextHostIsDark;
+        renderState();
+      }
+    };
     const panelAssetBank = {
       bannerDay: "",
       bannerNight: "",
@@ -5974,6 +6515,11 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
       toggleDecorBtn.textContent = decorOn ? "已启用" : "已禁用";
       toggleDecorBtn.classList.toggle("is-off", !decorOn);
 
+      const sidebarAnimMode = state.sidebarAnimation === "full" ? "full" : "lite";
+      document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.sidebarAnim === sidebarAnimMode);
+      });
+
       document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.mode === state.backgroundMode);
       });
@@ -5988,7 +6534,6 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
     };
 
     document.getElementById("closeBtn").addEventListener("click", () => sendCmd("close"));
-    document.getElementById("replayBtn").addEventListener("click", () => sendCmd("replayBoot"));
     document.getElementById("toggleBootBtn").addEventListener("click", () => {
       state.bootEnabled = !state.bootEnabled;
       renderState();
@@ -6013,6 +6558,13 @@ function buildSettingsPanelHtml(cfg, initialIsNight) {
       state.showThemeDecorations = state.showThemeDecorations === false;
       renderState();
       sendCmd("updateConfig", { showThemeDecorations: state.showThemeDecorations });
+    });
+    document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.sidebarAnimation = btn.dataset.sidebarAnim === "full" ? "full" : "lite";
+        renderState();
+        sendCmd("updateConfig", { sidebarAnimation: state.sidebarAnimation });
+      });
     });
 
     document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
@@ -6090,14 +6642,19 @@ function matchesShortcut(input, shortcutStr) {
  * 为主窗口注册快捷键（默认 Ctrl+Shift+A）与什亭之匣设置面板
  *
  * @param {import('electron').BrowserWindow} win
- * @param {string} foregroundColor
- * @param {string} backgroundColor
  */
-function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
+function setupSettingsPanelController(win) {
     let panelView = null;
     let resizeHandler = null;
+    let themeSyncTimer = null;
+    let panelOpening = false;
 
     const closePanel = () => {
+        panelOpening = false;
+        if (themeSyncTimer) {
+            clearInterval(themeSyncTimer);
+            themeSyncTimer = null;
+        }
         if (!panelView) {
             return;
         }
@@ -6120,7 +6677,21 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
         }
     };
 
-    const openPanel = () => {
+    const openPanel = async () => {
+        if (win.isDestroyed() || panelView || panelOpening) {
+            return;
+        }
+        panelOpening = true;
+        let hostIsDark = true;
+        try {
+            hostIsDark = await detectWindowHostIsDark(win);
+        }
+        catch (_) {
+            // Fallback handled inside detectWindowHostIsDark
+        }
+        finally {
+            panelOpening = false;
+        }
         if (win.isDestroyed() || panelView) {
             return;
         }
@@ -6165,10 +6736,6 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
                 if (payload.cmd === "close") {
                     closePanel();
                 }
-                else if (payload.cmd === "replayBoot") {
-                    closePanel();
-                    playBootOverlay(win, foregroundColor, backgroundColor);
-                }
                 else if (payload.cmd === "updateConfig") {
                     const { cmd: _cmd, ...rest } = payload;
                     updateAndBroadcastConfig(rest);
@@ -6179,7 +6746,7 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
             }
         });
 
-        const html = buildSettingsPanelHtml(cfg, resolveEffectiveIsNight(cfg));
+        const html = buildSettingsPanelHtml(cfg, resolveEffectiveIsNight(cfg, hostIsDark), hostIsDark);
         view.webContents.once("did-finish-load", () => {
             if (win.isDestroyed() || view.webContents.isDestroyed()) {
                 return;
@@ -6199,6 +6766,28 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
         void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
         win.contentView.addChildView(view);
         view.webContents.focus();
+
+        // 面板打开期间轻量轮询宿主主题，确保 Toggle Between Light/Dark Themes 后控制面板立即热同步
+        let lastSyncedHostDark = hostIsDark;
+        themeSyncTimer = setInterval(async () => {
+            if (win.isDestroyed() || panelView !== view || view.webContents.isDestroyed()) {
+                if (themeSyncTimer) {
+                    clearInterval(themeSyncTimer);
+                    themeSyncTimer = null;
+                }
+                return;
+            }
+            const nextHostDark = await detectWindowHostIsDark(win);
+            if (panelView !== view || view.webContents.isDestroyed()) {
+                return;
+            }
+            if (nextHostDark !== lastSyncedHostDark) {
+                lastSyncedHostDark = nextHostDark;
+                void view.webContents
+                    .executeJavaScript(`window.__shittimSyncHostTheme && window.__shittimSyncHostTheme(${JSON.stringify(nextHostDark)});`)
+                    .catch(() => {});
+            }
+        }, 600);
     };
 
     const togglePanel = () => {
@@ -6206,7 +6795,7 @@ function setupSettingsPanelController(win, foregroundColor, backgroundColor) {
             closePanel();
         }
         else {
-            openPanel();
+            void openPanel();
         }
     };
 
@@ -6243,7 +6832,7 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     applyRandomTaskbarIcon(win);
 
     const bgController = setupBackgroundController(win);
-    const panelController = setupSettingsPanelController(win, foregroundColor, backgroundColor);
+    const panelController = setupSettingsPanelController(win);
 
     const windowEntry = {
         applyConfig(nextCfg) {

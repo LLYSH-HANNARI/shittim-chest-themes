@@ -39,18 +39,3 @@ node scripts/asar-patcher.mjs install --asar "D:\YourPath\antigravity\resources\
 - **一键还原官方原版**：随时双击 [`scripts/restore.bat`](scripts/restore.bat)（或运行 `node scripts/asar-patcher.mjs restore`），即可从 `app.asar.shittim.bak` 还原官方默认状态。
 
 ---
-
-## 1:1 原版复刻细节
-
-1. **原版高清素材内联 (`assets/`)**：
-   - `arona-halo.png`（`78×122 px`，阿罗娜光环线条剪影）
-   - `arona-heart.png`（`78×122 px`，阿罗娜粉红爱心剪影）
-   - `schale-mark.png`（`96×141 px`，夏莱 Schale 官方几何徽标）
-2. **动态粉蓝三角散落渐变背景 (`GradientTriangleBackground.tsx`)**：
-   - 顶部 `#bfe7fb` (`17%`) 至底部 `#f6d7ef` (`70%`) 线性渐变，叠加左下角 `(15%, 83%)` 暖色 `#ffd9c2` 径向辉光。
-   - 100% 还原 `makeRand` 同余随机数生成算法与 3 层无缝平铺漂浮三角形群组（周期分别为 `26s`、`18s`、`12.5s`）以及 36 颗正弦呼吸闪烁星点。
-3. **分镜时间轴与故障文字 (`BootScreen.tsx` & `useGlitchText.ts`)**：
-   - 全黑底色淡入 `180×180 px` 白色圆环进度条与阿罗娜光环图标 → 背景渐显同时进度推进至 `20%` → 停顿后冲刺至 `100%` → 切换为阿罗娜粉红爱心并淡入 `Complete!` → 进度组淡出 → 夏莱徽标与双层反向旋转细圆环（`220px` 正转 `9s` / `188px` 反转 `7s`）从 `0.85` 缩放淡入 → 两行副标题 `WE THIRST FOR IMAGININGS` / `WE ARE THE KOAN OF JERICHO` 淡入并以 `130ms` 间隔、`8%` 概率触发 `/^¬↓♥⊳×∴⧗⌐░▒▓` 乱码闪烁 → `blackout` 遮罩过渡并平滑显露 Antigravity 主界面。
-   - **100% 纯净画面**：无任何多余按钮或文字干扰，仅保留按 `Esc` 键静默跳过。
-
----
