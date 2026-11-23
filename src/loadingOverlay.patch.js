@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.initShittimRuntime = initShittimRuntime;
 exports.attachLoadingOverlay = attachLoadingOverlay;
 exports.getSessionWindowIcon = getSessionWindowIcon;
 exports.getSessionWindowIconPath = getSessionWindowIconPath;
@@ -13,55 +14,42 @@ const path = require("path");
 const os = require("os");
 
 /**
- * 本地热加载路径与 Base64 内联保底占位符：
- * 在执行 scripts/asar-patcher.mjs 时，会自动替换为工程真实路径与 Base64 数据。
+ * 推导默认运行时目录与素材目录：
+ * - 生产插件布局（runtime/loadingOverlay.js）：同级存在 shittim-chest.html 与 assets/
+ * - 仓库开发布局（src/loadingOverlay.patch.js）：同级存在 shittim-chest.html，上级存在 assets/
  */
-const HOT_RELOAD_HTML_PATH = "__SHITTIM_HOT_RELOAD_HTML_PATH__";
-const FALLBACK_HTML_BASE64 = "__SHITTIM_FALLBACK_HTML_BASE64__";
+function resolveDefaultRuntimePaths() {
+    const prodHtml = path.join(__dirname, "shittim-chest.html");
+    const prodAssets = path.join(__dirname, "assets");
+    if (fs.existsSync(prodAssets)) {
+        return {
+            runtimeDir: __dirname,
+            htmlPath: prodHtml,
+            assetsDir: prodAssets,
+        };
+    }
+    return {
+        runtimeDir: __dirname,
+        htmlPath: prodHtml,
+        assetsDir: path.resolve(__dirname, "..", "assets"),
+    };
+}
 
-const BG_DAY_PATH = "__SHITTIM_BG_DAY_PATH__";
-const BG_DAY_BASE64 = "__SHITTIM_BG_DAY_BASE64__";
-const BG_NIGHT_PATH = "__SHITTIM_BG_NIGHT_PATH__";
-const BG_NIGHT_BASE64 = "__SHITTIM_BG_NIGHT_BASE64__";
-const AVATAR_ARONA_PATH = "__SHITTIM_AVATAR_ARONA_PATH__";
-const AVATAR_ARONA_BASE64 = "__SHITTIM_AVATAR_ARONA_BASE64__";
-const AVATAR_PLANA_PATH = "__SHITTIM_AVATAR_PLANA_PATH__";
-const AVATAR_PLANA_BASE64 = "__SHITTIM_AVATAR_PLANA_BASE64__";
-const SCHALE_MARK_PATH = "__SHITTIM_SCHALE_PATH__";
-const SCHALE_MARK_BASE64 = "__SHITTIM_SCHALE_BASE64__";
-const ARONA_HALO_PATH = "__SHITTIM_HALO_PATH__";
-const ARONA_HALO_BASE64 = "__SHITTIM_HALO_BASE64__";
-const COMPOSER_DECOR_PATH = "__SHITTIM_COMPOSER_DECOR_PATH__";
-const COMPOSER_DECOR_BASE64 = "__SHITTIM_COMPOSER_DECOR_BASE64__";
-const FIELD_CAMPAIGN_PATH = "__SHITTIM_FIELD_CAMPAIGN_PATH__";
-const FIELD_CAMPAIGN_BASE64 = "__SHITTIM_FIELD_CAMPAIGN_BASE64__";
-const BATTLE_PASS_PATH = "__SHITTIM_BATTLE_PASS_PATH__";
-const BATTLE_PASS_BASE64 = "__SHITTIM_BATTLE_PASS_BASE64__";
-const BATTLE_PASS_2_PATH = "__SHITTIM_BATTLE_PASS_2_PATH__";
-const BATTLE_PASS_2_BASE64 = "__SHITTIM_BATTLE_PASS_2_BASE64__";
-const CLUE_DECO_PATH = "__SHITTIM_CLUE_DECO_PATH__";
-const CLUE_DECO_BASE64 = "__SHITTIM_CLUE_DECO_BASE64__";
-const SCHALE_LOGIN_PATH = "__SHITTIM_SCHALE_LOGIN_PATH__";
-const SCHALE_LOGIN_BASE64 = "__SHITTIM_SCHALE_LOGIN_BASE64__";
-const GSC_MARK_PATH = "__SHITTIM_GSC_MARK_PATH__";
-const GSC_MARK_BASE64 = "__SHITTIM_GSC_MARK_BASE64__";
-const TASKBAR_ICON_1_PATH = "__SHITTIM_TASKBAR_ICON_1_PATH__";
-const TASKBAR_ICON_1_BASE64 = "__SHITTIM_TASKBAR_ICON_1_BASE64__";
-const TASKBAR_ICON_2_PATH = "__SHITTIM_TASKBAR_ICON_2_PATH__";
-const TASKBAR_ICON_2_BASE64 = "__SHITTIM_TASKBAR_ICON_2_BASE64__";
+const defaultPaths = resolveDefaultRuntimePaths();
 
-const DEFAULT_CONFIG = {
-    bootEnabled: true,
-    shortcut: "Ctrl+Shift+A",
-    shortcutVersion: 2,
-    backgroundMode: "auto", // "auto" | "day" | "night" | "off"
-    backgroundOpacity: 0.60,
-    uiPanelOpacity: 0.88,
-    glassLevel: "standard", // "standard" | "lite"
-    showGeminiAvatar: true,
-    showComposerDoodles: true,
-    showThemeDecorations: true,
-    sidebarAnimation: "lite", // "lite" | "full"
+/**
+ * 运行时上下文：由 ASAR 引导垫片（loader-shim.js）在确认插件已启用后通过 initShittimRuntime 注入。
+ */
+const runtimeContext = {
+    pluginRoot: "",
+    runtimeDir: defaultPaths.runtimeDir,
+    htmlPath: defaultPaths.htmlPath,
+    assetsDir: defaultPaths.assetsDir,
+    isDevMode: false,
+    devRepoRoot: "",
+    loaderVersion: 1,
+    version: "1.7.0",
+    hostBridge: null,
 };
 
 /** 记录所有已挂载的窗口同步回调，修改设置后可实时广播至所有打开的窗口 */
@@ -83,25 +71,78 @@ let cachedSessionTaskbarIconInfo = undefined;
 let cachedLocalizedAppDisplayName = "";
 
 /**
- * 读取任务栏图标二进制数据（优先本地热加载路径，其次 Base64 保底）
- * @param {string} filePath
- * @param {string} fallbackBase64
+ * 解析外置素材文件的绝对路径
+ * @param {string} fileName
+ * @returns {string}
  */
-function loadTaskbarIconBuffer(filePath, fallbackBase64) {
-    if (filePath && !filePath.startsWith("__SHITTIM_") && fs.existsSync(filePath)) {
+function resolveAssetPath(fileName) {
+    if (!fileName) return "";
+    const baseDir = runtimeContext.assetsDir || defaultPaths.assetsDir;
+    return path.join(baseDir, fileName);
+}
+
+/**
+ * 由 loader-shim.js 调用：注入外置插件上下文并按需触发早期 Win32 AppUserModelID 绑定
+ * @param {object} ctx
+ */
+function initShittimRuntime(ctx) {
+    if (ctx && typeof ctx === "object") {
+        const prevAssetsDir = runtimeContext.assetsDir;
+        if (typeof ctx.pluginRoot === "string") runtimeContext.pluginRoot = ctx.pluginRoot;
+        if (typeof ctx.runtimeDir === "string" && ctx.runtimeDir) runtimeContext.runtimeDir = ctx.runtimeDir;
+        if (typeof ctx.htmlPath === "string" && ctx.htmlPath) runtimeContext.htmlPath = ctx.htmlPath;
+        if (typeof ctx.assetsDir === "string" && ctx.assetsDir) runtimeContext.assetsDir = ctx.assetsDir;
+        if (typeof ctx.isDevMode === "boolean") runtimeContext.isDevMode = ctx.isDevMode;
+        if (typeof ctx.devRepoRoot === "string") runtimeContext.devRepoRoot = ctx.devRepoRoot;
+        if (typeof ctx.loaderVersion === "number") runtimeContext.loaderVersion = ctx.loaderVersion;
+        if (typeof ctx.version === "string" && ctx.version) runtimeContext.version = ctx.version;
+        if (ctx.hostBridge && typeof ctx.hostBridge === "object") runtimeContext.hostBridge = ctx.hostBridge;
+
+        // 若运行期素材目录发生切换，清空 Data URL 缓存以确保读取最新目录
+        if (prevAssetsDir !== runtimeContext.assetsDir) {
+            cachedBgDataUrls = null;
+            cachedAvatarDataUrls = null;
+            cachedDecorDataUrls = null;
+        }
+    }
+
+    // 仅在确认插件启用且完成 initShittimRuntime 后绑定随机 AppUserModelID，避免插件禁用时影响原版任务栏分组
+    if (process.platform === "win32" && electron_1 && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
+        try {
+            resolveSessionTaskbarIconInfo();
+        }
+        catch (_) {
+            // Ignore non-Electron or standalone syntax checks
+        }
+    }
+}
+
+const DEFAULT_CONFIG = {
+    bootEnabled: true,
+    shortcut: "Ctrl+Shift+A",
+    shortcutVersion: 2,
+    backgroundMode: "auto", // "auto" | "day" | "night" | "off"
+    backgroundOpacity: 0.60,
+    uiPanelOpacity: 0.88,
+    glassLevel: "standard", // "standard" | "lite"
+    showGeminiAvatar: true,
+    showComposerDoodles: true,
+    showThemeDecorations: true,
+    sidebarAnimation: "lite", // "lite" | "full"
+};
+
+/**
+ * 读取任务栏图标二进制数据
+ * @param {string} fileName
+ */
+function loadTaskbarIconBuffer(fileName) {
+    const filePath = resolveAssetPath(fileName);
+    if (filePath && fs.existsSync(filePath)) {
         try {
             return fs.readFileSync(filePath);
         }
         catch (_) {
-            // Fallback below
-        }
-    }
-    if (fallbackBase64 && !fallbackBase64.startsWith("__SHITTIM_")) {
-        try {
-            return Buffer.from(fallbackBase64, "base64");
-        }
-        catch (_) {
-            // Ignore malformed base64
+            // Ignore read failure
         }
     }
     return null;
@@ -320,15 +361,13 @@ function resolveSessionTaskbarIconInfo() {
     const candidates = [
         {
             idx: 0,
-            filePath: TASKBAR_ICON_1_PATH,
-            b64: TASKBAR_ICON_1_BASE64,
+            fileName: "WorldRaid_Icon_Siddim_01.png",
             icoName: "siddim_01_v4.ico",
             appId: "Google.Antigravity.Shittim.Siddim01.v4",
         },
         {
             idx: 1,
-            filePath: TASKBAR_ICON_2_PATH,
-            b64: TASKBAR_ICON_2_BASE64,
+            fileName: "WorldRaid_Icon_Siddim_02.png",
             icoName: "siddim_02_v4.ico",
             appId: "Google.Antigravity.Shittim.Siddim02.v4",
         },
@@ -338,7 +377,7 @@ function resolveSessionTaskbarIconInfo() {
 
     for (let i = 0; i < ordered.length; i += 1) {
         const item = ordered[i];
-        const buf = loadTaskbarIconBuffer(item.filePath, item.b64);
+        const buf = loadTaskbarIconBuffer(item.fileName);
         if (!buf || buf.length === 0) continue;
         try {
             if (!electron_1.nativeImage || typeof electron_1.nativeImage.createFromBuffer !== "function") {
@@ -701,23 +740,20 @@ function updateAndBroadcastConfig(partial) {
 }
 
 /**
- * 读取图片文件并转为 Data URL（优先本地热加载，失败则使用 Base64 内联保底）
- * @param {string} localPath
- * @param {string} fallbackBase64
+ * 从外置运行目录读取图片文件并转为 Data URL
+ * @param {string} fileName
  * @param {string} mimeType
  */
-function resolveImageDataUrl(localPath, fallbackBase64, mimeType = "image/jpeg") {
+function resolveImageDataUrl(fileName, mimeType = "image/jpeg") {
     try {
-        if (localPath && !localPath.startsWith("__SHITTIM_") && fs.existsSync(localPath)) {
+        const localPath = resolveAssetPath(fileName);
+        if (localPath && fs.existsSync(localPath)) {
             const b64 = fs.readFileSync(localPath).toString("base64");
             return `data:${mimeType};base64,${b64}`;
         }
     }
     catch (_) {
-        // Fallback to embedded base64
-    }
-    if (fallbackBase64 && !fallbackBase64.startsWith("__SHITTIM_")) {
-        return `data:${mimeType};base64,${fallbackBase64}`;
+        // Ignore read error
     }
     return "";
 }
@@ -728,8 +764,8 @@ function resolveImageDataUrl(localPath, fallbackBase64, mimeType = "image/jpeg")
 function getBackgroundDataUrls() {
     if (!cachedBgDataUrls) {
         cachedBgDataUrls = {
-            day: resolveImageDataUrl(BG_DAY_PATH, BG_DAY_BASE64, "image/jpeg"),
-            night: resolveImageDataUrl(BG_NIGHT_PATH, BG_NIGHT_BASE64, "image/jpeg"),
+            day: resolveImageDataUrl("BG_AronaRoom.jpg", "image/jpeg"),
+            night: resolveImageDataUrl("BG_AronaRoom_Night.jpg", "image/jpeg"),
         };
     }
     return cachedBgDataUrls;
@@ -741,8 +777,8 @@ function getBackgroundDataUrls() {
 function getAvatarDataUrls() {
     if (!cachedAvatarDataUrls) {
         cachedAvatarDataUrls = {
-            day: resolveImageDataUrl(AVATAR_ARONA_PATH, AVATAR_ARONA_BASE64, "image/png"),
-            night: resolveImageDataUrl(AVATAR_PLANA_PATH, AVATAR_PLANA_BASE64, "image/png"),
+            day: resolveImageDataUrl("A.R.O.N.A-Arona-avatar.png", "image/png"),
+            night: resolveImageDataUrl("A.R.O.N.A-Plana-avatar.png", "image/png"),
         };
     }
     return cachedAvatarDataUrls;
@@ -754,15 +790,15 @@ function getAvatarDataUrls() {
 function getDecorDataUrls() {
     if (!cachedDecorDataUrls) {
         cachedDecorDataUrls = {
-            schale: resolveImageDataUrl(SCHALE_MARK_PATH, SCHALE_MARK_BASE64, "image/png"),
-            halo: resolveImageDataUrl(ARONA_HALO_PATH, ARONA_HALO_BASE64, "image/png"),
-            composerDecor: resolveImageDataUrl(COMPOSER_DECOR_PATH, COMPOSER_DECOR_BASE64, "image/png"),
-            fieldCampaign: resolveImageDataUrl(FIELD_CAMPAIGN_PATH, FIELD_CAMPAIGN_BASE64, "image/png"),
-            battlePass: resolveImageDataUrl(BATTLE_PASS_PATH, BATTLE_PASS_BASE64, "image/png"),
-            battlePass2: resolveImageDataUrl(BATTLE_PASS_2_PATH, BATTLE_PASS_2_BASE64, "image/png"),
-            clueDeco: resolveImageDataUrl(CLUE_DECO_PATH, CLUE_DECO_BASE64, "image/png"),
-            schaleLogin: resolveImageDataUrl(SCHALE_LOGIN_PATH, SCHALE_LOGIN_BASE64, "image/png"),
-            gscMark: resolveImageDataUrl(GSC_MARK_PATH, GSC_MARK_BASE64, "image/png"),
+            schale: resolveImageDataUrl("schale-mark.png", "image/png"),
+            halo: resolveImageDataUrl("arona-halo.png", "image/png"),
+            composerDecor: resolveImageDataUrl("Image_Attend_Event20Days_1015.png", "image/png"),
+            fieldCampaign: resolveImageDataUrl("Field_Campaign_Result_Bg.png", "image/png"),
+            battlePass: resolveImageDataUrl("Emblem_BG_BattlePass_1.png", "image/png"),
+            battlePass2: resolveImageDataUrl("Emblem_BG_BattlePass_2.png", "image/png"),
+            clueDeco: resolveImageDataUrl("Img_ClueSearch_BgComplete_Deco_857.png", "image/png"),
+            schaleLogin: resolveImageDataUrl("Login_Image_SCHALE.png", "image/png"),
+            gscMark: resolveImageDataUrl("联邦学生会.png", "image/png"),
         };
     }
     return cachedDecorDataUrls;
@@ -1040,28 +1076,20 @@ function resolveConversationModel(query) {
 }
 
 /**
- * 读取什亭之匣启动动画 HTML 源码（优先热加载本地文件，失败则使用内联 Base64 保底）
+ * 读取什亭之匣启动动画 HTML 源码（从外置运行目录或开发源码目录读取）
  * @param {string} foregroundColor 宿主前景色
  * @param {string} backgroundColor 宿主背景色
  * @returns {string} 完整的 HTML 字符串
  */
 function resolveShittimHtml(foregroundColor, backgroundColor) {
     try {
-        if (HOT_RELOAD_HTML_PATH && !HOT_RELOAD_HTML_PATH.startsWith("__SHITTIM_") && fs.existsSync(HOT_RELOAD_HTML_PATH)) {
-            return fs.readFileSync(HOT_RELOAD_HTML_PATH, "utf-8");
+        const htmlPath = runtimeContext.htmlPath || defaultPaths.htmlPath;
+        if (htmlPath && fs.existsSync(htmlPath)) {
+            return fs.readFileSync(htmlPath, "utf-8");
         }
     }
     catch (err) {
-        console.warn("[ShittimOverlay] Failed to read hot-reload HTML, using embedded fallback:", err);
-    }
-
-    if (FALLBACK_HTML_BASE64 && !FALLBACK_HTML_BASE64.startsWith("__SHITTIM_")) {
-        try {
-            return Buffer.from(FALLBACK_HTML_BASE64, "base64").toString("utf-8");
-        }
-        catch (_) {
-            // Ignore decode error and use minimal emergency template
-        }
+        console.warn("[ShittimOverlay] Failed to read shittim-chest.html, using emergency fallback:", err);
     }
 
     return `<!DOCTYPE html><html><body style="margin:0;background:${backgroundColor};color:${foregroundColor};display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">SHITTIM CHEST OS INITIALIZING...</body></html>`;
@@ -4156,6 +4184,7 @@ function setupBackgroundController(win) {
                 sidebarAnimation
               );
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
+              applyShittimHomeHero(cur);
               applyGeminiAvatars(cur);
 
               const stateKey = [
@@ -5461,6 +5490,7 @@ function setupBackgroundController(win) {
               if (window.__shittimAvatarTimer) return;
               const runQuickSync = () => {
                 const cur = window.__shittimBgConfig;
+                applyShittimHomeHero(cur);
                 applyGeminiAvatars(cur);
                 if (cur && cur.showComposerDoodles !== false && !document.querySelector(".shittim-composer-doodles")) {
                   const active = cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999;
@@ -5478,6 +5508,265 @@ function setupBackgroundController(win) {
                 window.__shittimAvatarLastAt = Date.now();
                 requestAnimationFrame(runQuickSync);
               }, 200);
+            };
+
+            /**
+             * 为主页面夏莱徽标（schale-mark.png）生成昼/夜双版本着色图：
+             * 原图为纯白透明底，白天 Arona 浅色背景下需着半透明夏莱蓝以保证对比度，
+             * 夜晚 Plana 深色背景下着柔白淡紫并附带柔和微光；异步结果缓存于 window.__shittimSchaleMarkCache。
+             */
+            const getProcessedSchaleMarkAssets = (schaleUrl) => {
+              if (!schaleUrl) return null;
+              const sig = "mark-v1:" + schaleUrl.length;
+              const cache = window.__shittimSchaleMarkCache;
+              if (cache && cache.sig === sig) {
+                return cache.status === "ready" ? cache.data : null;
+              }
+              const entry = { sig, status: "pending", data: null };
+              window.__shittimSchaleMarkCache = entry;
+
+              const img = new Image();
+              img.onload = () => {
+                if (window.__shittimSchaleMarkCache !== entry) return;
+                const renderTinted = (fillStyle, shadowColor, shadowBlur) => {
+                  try {
+                    const natW = Math.max(1, img.naturalWidth || 200);
+                    const natH = Math.max(1, img.naturalHeight || 236);
+                    const dw = 220;
+                    const dh = Math.max(1, Math.round((dw * natH) / natW));
+                    const pad = 18;
+                    const tmp = document.createElement("canvas");
+                    tmp.width = dw + pad * 2;
+                    tmp.height = dh + pad * 2;
+                    const tCtx = tmp.getContext("2d");
+                    if (!tCtx) return "";
+                    tCtx.drawImage(img, pad, pad, dw, dh);
+                    tCtx.globalCompositeOperation = "source-in";
+                    tCtx.fillStyle = fillStyle;
+                    tCtx.fillRect(0, 0, tmp.width, tmp.height);
+
+                    const out = document.createElement("canvas");
+                    out.width = tmp.width;
+                    out.height = tmp.height;
+                    const oCtx = out.getContext("2d");
+                    if (!oCtx) return "";
+                    oCtx.shadowColor = shadowColor;
+                    oCtx.shadowBlur = shadowBlur;
+                    oCtx.drawImage(tmp, 0, 0);
+                    return out.toDataURL("image/png");
+                  } catch (_) {
+                    return "";
+                  }
+                };
+                entry.data = {
+                  dayUrl: renderTinted("rgba(18, 138, 250, 0.78)", "rgba(18, 138, 250, 0.30)", 12),
+                  nightUrl: renderTinted("rgba(224, 210, 255, 0.84)", "rgba(194, 168, 255, 0.42)", 14)
+                };
+                entry.status = "ready";
+                if (typeof window.__shittimScheduleApply === "function") {
+                  window.__shittimScheduleApply(false);
+                }
+              };
+              img.onerror = () => {
+                entry.status = "error";
+              };
+              img.src = schaleUrl;
+              return null;
+            };
+
+            /**
+             * 注入/更新主页面夏莱徽标与问候语样式：
+             * 全程采用 CSS 隐藏原文本 + ::before/::after 伪元素替换展示，
+             * 绝不直接修改 React 管理的 textContent 或移除原节点，避免切换会话时触发 React removeChild 异常。
+             * showThemeDecorations 仅控制徽标是否开启轻微呼吸微光动效。
+             */
+            const ensureHomeHeroStyle = (markUrl, isNight, breatheEnabled, greetingText) => {
+              let styleEl = document.getElementById("shittim-home-hero-style");
+              if (!styleEl && document.head) {
+                styleEl = document.createElement("style");
+                styleEl.id = "shittim-home-hero-style";
+                document.head.appendChild(styleEl);
+              }
+              if (!styleEl) return;
+
+              const escapedGreeting = String(greetingText || "")
+                .replace(/\\\\/g, "\\\\\\\\")
+                .replace(/"/g, '\\\\"');
+              const textColorFallback = isNight ? "rgba(240, 244, 255, 0.92)" : "rgba(22, 34, 56, 0.88)";
+              const glowShadow = isNight
+                ? "drop-shadow(0 0 10px rgba(194, 168, 255, 0.38))"
+                : "drop-shadow(0 0 8px rgba(18, 138, 250, 0.24))";
+              const glowShadowPeak = isNight
+                ? "drop-shadow(0 0 18px rgba(194, 168, 255, 0.64))"
+                : "drop-shadow(0 0 15px rgba(18, 138, 250, 0.44))";
+              const markBgCss = markUrl ? 'url("' + markUrl + '")' : "none";
+
+              const nextCss = [
+                "@keyframes shittim-home-mark-breathe {",
+                "  0%, 100% { opacity: 0.86; filter: " + glowShadow + "; }",
+                "  50% { opacity: 1; filter: " + glowShadowPeak + "; }",
+                "}",
+                '[data-shittim-home-logo="1"] {',
+                "  opacity: 0 !important;",
+                "  pointer-events: none !important;",
+                "}",
+                '[data-shittim-home-logo-wrap="1"] {',
+                "  position: relative !important;",
+                "}",
+                '[data-shittim-home-logo-wrap="1"]::before {',
+                '  content: "" !important;',
+                "  position: absolute !important;",
+                "  left: 50% !important;",
+                "  top: 50% !important;",
+                "  transform: translate(-50%, -50%) !important;",
+                "  width: 68px !important;",
+                "  height: 80px !important;",
+                "  pointer-events: none !important;",
+                "  background-image: " + markBgCss + " !important;",
+                "  background-size: contain !important;",
+                "  background-repeat: no-repeat !important;",
+                "  background-position: center !important;",
+                breatheEnabled
+                  ? "  animation: shittim-home-mark-breathe 3.8s ease-in-out infinite !important;"
+                  : "  opacity: 0.92 !important; filter: " + glowShadow + " !important;",
+                "}",
+                '[data-shittim-home-greeting="1"][data-shittim-home-greeting-has-logo="1"]::before {',
+                '  content: "" !important;',
+                "  display: block !important;",
+                "  width: 68px !important;",
+                "  height: 80px !important;",
+                "  margin: 0 auto 14px !important;",
+                "  pointer-events: none !important;",
+                "  background-image: " + markBgCss + " !important;",
+                "  background-size: contain !important;",
+                "  background-repeat: no-repeat !important;",
+                "  background-position: center !important;",
+                breatheEnabled
+                  ? "  animation: shittim-home-mark-breathe 3.8s ease-in-out infinite !important;"
+                  : "  opacity: 0.92 !important; filter: " + glowShadow + " !important;",
+                "}",
+                '[data-shittim-home-greeting="1"],',
+                '[data-shittim-home-greeting="1"] * {',
+                "  color: transparent !important;",
+                "  font-size: 0 !important;",
+                "  line-height: 0 !important;",
+                "  letter-spacing: 0 !important;",
+                "}",
+                '[data-shittim-home-greeting="1"]::after {',
+                '  content: "' + escapedGreeting + '" !important;',
+                "  display: block !important;",
+                "  font-size: clamp(16px, 2vw, 22px) !important;",
+                "  line-height: 1.45 !important;",
+                "  font-weight: 500 !important;",
+                "  letter-spacing: 0.35px !important;",
+                "  color: var(--shittim-text-primary, " + textColorFallback + ") !important;",
+                "  text-align: center !important;",
+                "  white-space: pre-wrap !important;",
+                "}"
+              ].join("\\n");
+
+              if (styleEl.textContent !== nextCss) {
+                styleEl.textContent = nextCss;
+              }
+            };
+
+            /**
+             * 扫描并替换主页面（空白新会话 / 欢迎页）的反重力徽标与问候语：
+             * - 称呼统一为「老师 / Sensei」
+             * - 语言跟随系统/界面语言（中文环境显示中文，其他统一英文）
+             * - 文案随 Arona（白天）/ Plana（夜晚）双人格自动切换
+             */
+            const applyShittimHomeHero = (latestCfg) => {
+              const theme = resolveShittimTheme(latestCfg);
+              const rawLang = String((typeof navigator !== "undefined" && navigator.language) || document.documentElement.lang || "en").toLowerCase();
+              const isZh = rawLang.startsWith("zh");
+              const greetingText = theme.persona === "plana"
+                ? (isZh ? "连接稳定，老师。什亭之箱待命中，请下达指令。" : "Connection stable, Sensei. Shittim Chest is standing by.")
+                : (isZh ? "老师，什亭之箱已就绪，今天要构筑什么？" : "Sensei, Shittim Chest is ready. What should we build today?");
+
+              const rawSchaleUrl = latestCfg && latestCfg.schaleUrl ? latestCfg.schaleUrl : "";
+              const markAssets = getProcessedSchaleMarkAssets(rawSchaleUrl);
+              const markUrl = markAssets
+                ? (theme.isNight ? (markAssets.nightUrl || rawSchaleUrl) : (markAssets.dayUrl || rawSchaleUrl))
+                : rawSchaleUrl;
+              const breatheEnabled = !latestCfg || latestCfg.showThemeDecorations !== false;
+
+              ensureHomeHeroStyle(markUrl, theme.isNight, breatheEnabled, greetingText);
+
+              const scopeRoot = document.querySelector(".agy-home") || document.querySelector('[data-main-content-body]') || document.body;
+              if (!scopeRoot) return;
+
+              const isGreetingText = (txt) => {
+                if (!txt || txt.length > 140) return false;
+                return (
+                  /^(?:Hey|Hi|Hello)\\s+.+?,\\s*what should we build today\\??$/i.test(txt) ||
+                  /^What should we build today\\??$/i.test(txt) ||
+                  /^(?:嗨|你好|早上好|下午好|晚上好)[，,\\s]+.*今天.*(?:构建|做|写|开发).*$/i.test(txt)
+                );
+              };
+
+              let greetEl = document.querySelector('[data-shittim-home-greeting="1"]');
+              if (greetEl && (!greetEl.isConnected || !isGreetingText((greetEl.textContent || "").trim()))) {
+                greetEl.removeAttribute("data-shittim-home-greeting");
+                greetEl.removeAttribute("data-shittim-home-greeting-has-logo");
+                greetEl = null;
+              }
+
+              if (!greetEl) {
+                const candidates = scopeRoot.querySelectorAll("h1, h2, h3, p, div, span");
+                for (let i = 0; i < candidates.length; i += 1) {
+                  const el = candidates[i];
+                  if (el.children.length > 2) continue;
+                  if (el.closest('[role="navigation"], [data-testid="conversation-list-sidebar"], [role="dialog"], [role="menu"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], [role="article"]')) {
+                    continue;
+                  }
+                  const txt = (el.textContent || "").trim();
+                  if (!isGreetingText(txt)) continue;
+                  const r = el.getBoundingClientRect();
+                  if (r.width < 80 || r.height < 14 || r.height > 140) continue;
+                  greetEl = el;
+                  break;
+                }
+              }
+
+              if (!greetEl) return;
+              if (greetEl.getAttribute("data-shittim-home-greeting") !== "1") {
+                greetEl.setAttribute("data-shittim-home-greeting", "1");
+              }
+
+              // 向上回溯 1~3 层容器，定位紧邻问候语上方的反重力 SVG/IMG 徽标
+              const existingLogo = document.querySelector('[data-shittim-home-logo="1"]');
+              if (existingLogo && existingLogo.isConnected) return;
+
+              const greetRect = greetEl.getBoundingClientRect();
+              const greetCenterX = greetRect.left + greetRect.width / 2;
+              let container = greetEl.parentElement;
+              let foundLogo = null;
+              for (let depth = 0; container && depth < 3 && container !== document.body; depth += 1, container = container.parentElement) {
+                const marks = container.querySelectorAll("svg, img");
+                for (let j = 0; j < marks.length; j += 1) {
+                  const m = marks[j];
+                  if (m.closest("button, [role='button'], [data-testid='agent-input-box']")) continue;
+                  const mr = m.getBoundingClientRect();
+                  if (mr.width < 24 || mr.width > 180 || mr.height < 24 || mr.height > 180) continue;
+                  if (mr.bottom > greetRect.top + 16 || greetRect.top - mr.bottom > 140) continue;
+                  const mCenterX = mr.left + mr.width / 2;
+                  if (Math.abs(mCenterX - greetCenterX) > 90) continue;
+                  foundLogo = m;
+                  break;
+                }
+                if (foundLogo) break;
+              }
+
+              if (foundLogo) {
+                foundLogo.setAttribute("data-shittim-home-logo", "1");
+                const lp = foundLogo.parentElement;
+                if (lp && lp !== greetEl && lp.children.length === 1) {
+                  lp.setAttribute("data-shittim-home-logo-wrap", "1");
+                } else {
+                  greetEl.setAttribute("data-shittim-home-greeting-has-logo", "1");
+                }
+              }
             };
 
             const applyGeminiAvatars = (latestCfg) => {
@@ -6298,8 +6587,25 @@ function setupBackgroundController(win) {
  * @param {boolean} initialIsNight
  * @param {boolean} [hostIsDark] 来自宿主主窗口的真实明/暗主题
  */
-function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
+function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
     const safeCfg = JSON.stringify(cfg);
+    const safeUpdateState = JSON.stringify(
+        updateState && typeof updateState === "object"
+            ? updateState
+            : {
+                version: runtimeContext.version || "1.7.0",
+                loaderVersion: runtimeContext.loaderVersion || 1,
+                autoUpdate: true,
+                checkIntervalHours: 12,
+                mirrorPrefix: "",
+                lastCheckAt: 0,
+                pendingUpdateVersion: null,
+                pendingUpdateNotes: null,
+                pendingLoaderUpgrade: false,
+                isDevMode: Boolean(runtimeContext.isDevMode),
+                canRelaunch: true,
+            }
+    );
     const safeHostIsDark = typeof hostIsDark === "boolean"
         ? hostIsDark
         : Boolean(
@@ -6685,6 +6991,69 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
       color: var(--text-muted);
       margin-top: 2px;
     }
+    .update-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      padding: 9px 12px;
+      margin-bottom: 8px;
+    }
+    .update-banner.visible { display: flex; }
+    .update-banner-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent-strong);
+    }
+    .update-banner-notes {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      line-height: 1.35;
+      max-height: 44px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mirror-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      width: 100%;
+    }
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      height: 29px;
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid var(--row-border);
+      background: var(--panel-bg);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-family: ui-monospace, Consolas, monospace;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .text-input:focus {
+      border-color: var(--accent);
+    }
+    .dev-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      border: 1px solid var(--row-border);
+      vertical-align: middle;
+    }
     .footer {
       text-align: right;
       font-size: 11px;
@@ -6705,7 +7074,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
             <div class="schale-icon" id="schaleIcon"></div>
             <div class="title">SHITTIM CHEST OS // 控制面板</div>
           </div>
-          <div class="subtitle">快捷键：<span id="shortcutLabel"></span></div>
+          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.7.0</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
         </div>
         <button class="close-btn" id="closeBtn" title="关闭 (Esc)">✕</button>
       </div>
@@ -6791,18 +7160,66 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
         </div>
       </div>
 
+      <div class="section">
+        <div class="section-label">版本与自动更新</div>
+        <div class="update-banner" id="updatePendingBanner">
+          <div class="row-info">
+            <div class="update-banner-title" id="updatePendingTitle">新版本已就绪</div>
+            <div class="update-banner-notes" id="updatePendingNotes"></div>
+          </div>
+          <button class="btn" id="relaunchNowBtn">立即重启生效</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.7.0</span></div>
+            <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
+          </div>
+          <button class="btn" id="checkUpdateBtn">检查更新</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">每 12 小时自动检查更新</div>
+            <div class="row-desc">后台静默拉取轻量主题包并弹窗提醒重启生效</div>
+          </div>
+          <button class="btn" id="toggleAutoUpdateBtn"></button>
+        </div>
+        <div class="row" style="flex-direction:column;align-items:stretch;gap:4px;">
+          <div class="row-info">
+            <div class="row-title">GitHub 镜像前缀</div>
+            <div class="row-desc">留空使用系统代理直连；国内可填入加速前缀（如 https://gh-proxy.com/）</div>
+          </div>
+          <div class="mirror-row">
+            <input type="text" class="text-input" id="mirrorPrefixInput" placeholder="留空直连，如 https://gh-proxy.com/" />
+            <button class="btn" id="saveMirrorBtn">保存</button>
+          </div>
+        </div>
+      </div>
+
       <div class="footer">按 Esc 或点击空白区域关闭</div>
     </div>
   </div>
 
   <script>
     const state = ${safeCfg};
+    let updateState = ${safeUpdateState};
+    let updateStatusHint = "";
+    let isCheckingUpdate = false;
     let hostIsDark = ${safeHostIsDark};
     window.__shittimSyncHostTheme = (nextHostIsDark) => {
       if (typeof nextHostIsDark === "boolean" && nextHostIsDark !== hostIsDark) {
         hostIsDark = nextHostIsDark;
         renderState();
       }
+    };
+    window.__shittimSyncUpdateState = (nextUpdateState, nextHint) => {
+      if (nextUpdateState && typeof nextUpdateState === "object") {
+        updateState = nextUpdateState;
+      }
+      if (typeof nextHint === "string") {
+        updateStatusHint = nextHint;
+      }
+      isCheckingUpdate = false;
+      renderUpdateSection();
     };
     const panelAssetBank = {
       bannerDay: "",
@@ -7037,12 +7454,95 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
       sendCmd("updateConfig", { backgroundOpacity: state.backgroundOpacity });
     });
 
+    const formatCheckTime = (ts) => {
+      const n = Number(ts || 0);
+      if (!n) return "尚未检查";
+      const diffMin = Math.max(0, Math.floor((Date.now() - n) / 60000));
+      if (diffMin < 1) return "刚刚";
+      if (diffMin < 60) return diffMin + " 分钟前";
+      const diffHour = Math.floor(diffMin / 60);
+      if (diffHour < 24) return diffHour + " 小时前";
+      return Math.floor(diffHour / 24) + " 天前";
+    };
+
+    const renderUpdateSection = () => {
+      const ver = updateState && updateState.version ? String(updateState.version) : "1.7.0";
+      const headerVerEl = document.getElementById("headerVersionLabel");
+      const currentVerEl = document.getElementById("currentVersionText");
+      const devBadgeEl = document.getElementById("devModeBadge");
+      if (headerVerEl) headerVerEl.textContent = "v" + ver;
+      if (currentVerEl) currentVerEl.textContent = "v" + ver;
+      if (devBadgeEl) devBadgeEl.style.display = updateState && updateState.isDevMode ? "inline-block" : "none";
+
+      const bannerEl = document.getElementById("updatePendingBanner");
+      const pendingVer = updateState && updateState.pendingUpdateVersion;
+      if (bannerEl) {
+        bannerEl.classList.toggle("visible", Boolean(pendingVer));
+        if (pendingVer) {
+          document.getElementById("updatePendingTitle").textContent = "新版本 v" + pendingVer + " 已准备就绪";
+          document.getElementById("updatePendingNotes").textContent = updateState.pendingUpdateNotes || "主题资源已完成校验，重启 Antigravity 后立即生效。";
+        }
+      }
+
+      const statusDescEl = document.getElementById("updateStatusDesc");
+      if (statusDescEl) {
+        statusDescEl.textContent = updateStatusHint || ("上次检查：" + formatCheckTime(updateState && updateState.lastCheckAt));
+      }
+
+      const checkBtn = document.getElementById("checkUpdateBtn");
+      if (checkBtn) {
+        checkBtn.disabled = isCheckingUpdate;
+        checkBtn.textContent = isCheckingUpdate ? "检查中..." : "检查更新";
+      }
+
+      const autoBtn = document.getElementById("toggleAutoUpdateBtn");
+      if (autoBtn) {
+        const autoOn = !updateState || updateState.autoUpdate !== false;
+        autoBtn.textContent = autoOn ? "已启用" : "已禁用";
+        autoBtn.classList.toggle("is-off", !autoOn);
+      }
+
+      const mirrorInput = document.getElementById("mirrorPrefixInput");
+      if (mirrorInput && document.activeElement !== mirrorInput) {
+        mirrorInput.value = (updateState && typeof updateState.mirrorPrefix === "string") ? updateState.mirrorPrefix : "";
+      }
+    };
+
     const uiOpacityRange = document.getElementById("uiOpacityRange");
     uiOpacityRange.addEventListener("input", () => {
       const pct = Number(uiOpacityRange.value);
       state.uiPanelOpacity = Math.round(pct) / 100;
       document.getElementById("uiOpacityValue").textContent = pct + "%";
       sendCmd("updateConfig", { uiPanelOpacity: state.uiPanelOpacity });
+    });
+
+    document.getElementById("checkUpdateBtn").addEventListener("click", () => {
+      if (isCheckingUpdate) return;
+      isCheckingUpdate = true;
+      updateStatusHint = "正在连接 GitHub Release 检查更新...";
+      renderUpdateSection();
+      sendCmd("checkUpdate");
+    });
+
+    document.getElementById("toggleAutoUpdateBtn").addEventListener("click", () => {
+      const nextAuto = !(!updateState || updateState.autoUpdate !== false);
+      updateState = Object.assign({}, updateState, { autoUpdate: nextAuto });
+      updateStatusHint = nextAuto ? "已开启每 12 小时自动检查更新" : "已关闭自动检查更新";
+      renderUpdateSection();
+      sendCmd("saveUpdateConfig", { autoUpdate: nextAuto });
+    });
+
+    document.getElementById("saveMirrorBtn").addEventListener("click", () => {
+      const mirrorInput = document.getElementById("mirrorPrefixInput");
+      const val = mirrorInput ? mirrorInput.value.trim() : "";
+      updateState = Object.assign({}, updateState, { mirrorPrefix: val });
+      updateStatusHint = val ? "已保存 GitHub 镜像前缀" : "已恢复直连（无镜像前缀）";
+      renderUpdateSection();
+      sendCmd("saveUpdateConfig", { mirrorPrefix: val });
+    });
+
+    document.getElementById("relaunchNowBtn").addEventListener("click", () => {
+      sendCmd("relaunch");
     });
 
     document.body.addEventListener("click", (e) => {
@@ -7059,6 +7559,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark) {
     });
 
     renderState();
+    renderUpdateSection();
   </script>
 </body>
 </html>`;
@@ -7101,6 +7602,7 @@ function setupSettingsPanelController(win) {
     let panelView = null;
     let resizeHandler = null;
     let themeSyncTimer = null;
+    let unsubscribeUpdate = null;
     let panelOpening = false;
 
     const closePanel = () => {
@@ -7108,6 +7610,15 @@ function setupSettingsPanelController(win) {
         if (themeSyncTimer) {
             clearInterval(themeSyncTimer);
             themeSyncTimer = null;
+        }
+        if (typeof unsubscribeUpdate === "function") {
+            try {
+                unsubscribeUpdate();
+            }
+            catch (_) {
+                // Ignore
+            }
+            unsubscribeUpdate = null;
         }
         if (!panelView) {
             return;
@@ -7131,6 +7642,15 @@ function setupSettingsPanelController(win) {
         }
     };
 
+    const syncPanelUpdateState = (nextState, hintText = "") => {
+        if (!panelView || panelView.webContents.isDestroyed()) {
+            return;
+        }
+        void panelView.webContents
+            .executeJavaScript(`window.__shittimSyncUpdateState && window.__shittimSyncUpdateState(${JSON.stringify(nextState || null)}, ${JSON.stringify(hintText)});`)
+            .catch(() => {});
+    };
+
     const openPanel = async () => {
         if (win.isDestroyed() || panelView || panelOpening) {
             return;
@@ -7150,6 +7670,10 @@ function setupSettingsPanelController(win) {
             return;
         }
         const cfg = loadConfig();
+        const bridge = runtimeContext.hostBridge;
+        const initialUpdateState = bridge && typeof bridge.getState === "function"
+            ? bridge.getState()
+            : null;
         const view = new electron_1.WebContentsView({
             webPreferences: {
                 nodeIntegration: false,
@@ -7178,7 +7702,7 @@ function setupSettingsPanelController(win) {
         updateBounds();
         win.on("resize", updateBounds);
 
-        view.webContents.on("console-message", (eventOrLevel, _level, messageArg) => {
+        view.webContents.on("console-message", async (eventOrLevel, _level, messageArg) => {
             const rawMsg = typeof eventOrLevel === "object" && eventOrLevel !== null
                 ? eventOrLevel.message
                 : messageArg;
@@ -7194,13 +7718,61 @@ function setupSettingsPanelController(win) {
                     const { cmd: _cmd, ...rest } = payload;
                     updateAndBroadcastConfig(rest);
                 }
+                else if (payload.cmd === "checkUpdate") {
+                    if (!bridge || typeof bridge.checkForUpdate !== "function") {
+                        syncPanelUpdateState(null, "当前为独立运行模式，未连接更新引擎");
+                        return;
+                    }
+                    const res = await bridge.checkForUpdate(true);
+                    const nextState = res && res.state ? res.state : (bridge.getState ? bridge.getState() : null);
+                    let hint = "";
+                    if (!res || res.ok === false) {
+                        hint = `检查失败：${(res && res.error) || "请检查网络或代理/镜像设置"}`;
+                    }
+                    else if (res.status === "updated" || res.status === "updated_staged") {
+                        hint = `新版本 v${res.version} 已下载并校验完成，请点击「立即重启生效」`;
+                    }
+                    else {
+                        hint = `当前已是最新版本 (v${(nextState && nextState.version) || runtimeContext.version})`;
+                    }
+                    syncPanelUpdateState(nextState, hint);
+                }
+                else if (payload.cmd === "saveUpdateConfig") {
+                    if (!bridge || typeof bridge.saveUpdateConfig !== "function") {
+                        syncPanelUpdateState(null, "当前未连接更新引擎，无法保存配置");
+                        return;
+                    }
+                    const nextState = await bridge.saveUpdateConfig({
+                        autoUpdate: payload.autoUpdate,
+                        mirrorPrefix: payload.mirrorPrefix,
+                    });
+                    syncPanelUpdateState(nextState, "更新配置已保存");
+                }
+                else if (payload.cmd === "relaunch") {
+                    if (bridge && typeof bridge.triggerRelaunch === "function") {
+                        bridge.triggerRelaunch();
+                    }
+                }
             }
             catch (_) {
                 // Ignore malformed payload
             }
         });
 
-        const html = buildSettingsPanelHtml(cfg, resolveEffectiveIsNight(cfg, hostIsDark), hostIsDark);
+        if (bridge && typeof bridge.onUpdateEvent === "function") {
+            unsubscribeUpdate = bridge.onUpdateEvent((res) => {
+                const nextState = (res && res.state) || (bridge.getState ? bridge.getState() : null);
+                const hint = res && res.version ? `新版本 v${res.version} 已下载就绪，可重启生效` : "";
+                syncPanelUpdateState(nextState, hint);
+            });
+        }
+
+        const html = buildSettingsPanelHtml(
+            cfg,
+            resolveEffectiveIsNight(cfg, hostIsDark),
+            hostIsDark,
+            initialUpdateState
+        );
         view.webContents.once("did-finish-load", () => {
             if (win.isDestroyed() || view.webContents.isDestroyed()) {
                 return;
@@ -7315,12 +7887,4 @@ function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     }
 }
 
-// 在主进程模块加载阶段（app.whenReady 之前）尽早绑定随机 AppUserModelID，确保 Win10 任务栏分组与图标不提前固化为原版 exe
-if (process.platform === "win32" && electron_1 && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
-    try {
-        resolveSessionTaskbarIconInfo();
-    }
-    catch (_) {
-        // Ignore non-Electron or standalone syntax checks
-    }
-}
+// 注意：早期 AppUserModelID 绑定已统一收口到 initShittimRuntime()，确保仅在插件处于启用态时执行

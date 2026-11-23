@@ -1,41 +1,40 @@
 # Antigravity 2.0 — 什亭之匣
 
-## 第一步：安装指南（按难易程度与推荐度排序）
+## 第一步：安装指南（推荐下载 Release 一键安装）
 
-请根据你的使用习惯选择以下任意一种安装方式（**推荐优先使用方式一**）：
-### 方式一：双击一键脚本安装（最简单 · 最推荐）
+### 方式一：下载独立安装包（最简单 · 最推荐）
 
-1. 确保已安装 Antigravity 2.0（默认路径为 `%LOCALAPPDATA%\Programs\antigravity\resources\app.asar`）。
-2. 进入本项目的 `scripts` 目录，直接双击运行 [`scripts/install.bat`](scripts/install.bat)。
-3. 脚本会自动检测系统 `Node.js` 或 Antigravity 内置的 `%APPDATA%\Antigravity\bin\agy-node.cmd`，自动创建原版备份 `app.asar.shittim.bak`，并完成注入。
-4. 若提示文件被占用，请先在系统托盘右键完全退出 Antigravity 2.0，再重新双击运行即可。
+1. 前往本仓库 [**GitHub Releases**](https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/releases/latest) 页面，下载对应平台的离线安装包：
+   - Windows x64：`ag-shittim-chest-win-x64.exe`
+   - macOS Apple Silicon：`ag-shittim-chest-macos-arm64`
+   - macOS Intel：`ag-shittim-chest-macos-x64`
+   - Linux x64：`ag-shittim-chest-linux-x64`
+2. **Windows 用户**：直接双击运行 `ag-shittim-chest-win-x64.exe`（若首次运行弹出 SmartScreen 提示，点击「更多信息」→「仍要运行」即可）。
+   - 程序将自动部署插件至 `%USERPROFILE%\.gemini\config\plugins\antigravity-shittim-chest\`，实时打印安装日志，完成就地增量注入后**自动重启 Antigravity**。
+3. **macOS / Linux 用户**：在终端赋予执行权限后运行：
+   ```bash
+   chmod +x ag-shittim-chest-*
+   ./ag-shittim-chest-*
+   ```
+   > **提示**：macOS 修改 `app.asar` 可能触发应用签名校验（Apple Silicon 尤其需要注意），如系统拦截可参考移除隔离属性或重签说明。
 
-### 方式二：命令行标准安装（较简单 · 适合开发者）
+### 方式二：开发者本地热加载模式（适合改源码调试）
 
-在项目根目录打开终端执行：
-
-```bash
-# （可选）先进行封包自检，不写入目标文件
-node scripts/asar-patcher.mjs dry-run
-
-# 执行注入安装（自动备份原版 app.asar）
-node scripts/asar-patcher.mjs install
-```
-
-### 方式三：自定义路径安装（进阶 · 非默认安装目录）
-
-如果你的 Antigravity 安装在其他盘符或自定义目录，可通过 `--asar` 参数显式指定 `app.asar` 路径：
-
-```bash
-node scripts/asar-patcher.mjs install --asar "D:\YourPath\antigravity\resources\app.asar"
-```
-
-## 使用、升级与还原
-
-- **立即体验**：安装完成后，启动 Antigravity 2.0 或在主界面按 **`Ctrl + Shift + N`** 新建窗口，即可看到 1:1 复刻的什亭之匣启动画面；按 **`Esc`** 可静默跳过。
-- **控制面板与动态背景**：在主界面按 **`Ctrl + Shift + A`** 可呼出什亭之匣控制面板，支持重播启动动画、开关自动播放，以及切换阿罗娜房间背景模式（**跟随主题自动切换白天/黑夜**、指定白天 `BG_AronaRoom`、指定黑夜 `BG_AronaRoom_Night` 或关闭）、调节阿罗娜背景透明度及 **UI 组件背景透明度**（左侧边栏、右侧 Overview、输入框与中间对话气泡）。
-- **热加载调试**：直接修改 [`src/shittim-chest.html`](src/shittim-chest.html) 并保存，无需重新打包 `app.asar`，重启 Antigravity 即可生效（若移动或删除工程目录，会自动回退至内联 Base64 保底版本）。
-- **版本更新后重装**：Antigravity 2.0 客户端自动更新会覆盖 `app.asar`，更新后重新双击 [`scripts/install.bat`](scripts/install.bat) 即可恢复。
-- **一键还原官方原版**：随时双击 [`scripts/restore.bat`](scripts/restore.bat)（或运行 `node scripts/asar-patcher.mjs restore`），即可从 `app.asar.shittim.bak` 还原官方默认状态。
+如果你克隆了本仓库并希望修改 `src/` 或 `assets/` 后免打包直接预览效果，请在仓库根目录双击运行 [`scripts/install.bat`](scripts/install.bat)（会调用 `ag-shittim-chest.exe install --dev` 绑定当前仓库路径）。
 
 ---
+
+## 核心特性与自动更新机制
+
+- **立即体验**：启动 Antigravity 2.0 或按 **`Ctrl + Shift + N`** 新建窗口，即可看到 1:1 复刻的什亭之匣启动画面；按 **`Esc`** 可静默跳过。
+- **控制面板与更新中心**：在主界面按 **`Ctrl + Shift + A`** 呼出控制面板，支持：
+  - 切换启动动画、阿罗娜/普拉娜日夜动态背景、透明度、磨砂质感、对话头像与手绘涂鸦；
+  - **每 12 小时自动检查更新**：后台静默下载校验轻量 `shittim-runtime.zip` 更新包，完成后弹出 **Antigravity 原生系统通知**，点击通知或面板内的「立即重启生效」即可完成更新；
+  - **国内网络镜像支持**：自动继承系统代理，并支持在控制面板中填入 GitHub 镜像前缀（如 `https://gh-proxy.com/`）。
+- **Antigravity 官方更新双保险自愈**：
+  - 官方客户端触发自动更新时，内置接力钩子会监听新版 `app.asar` 落盘并自动就地重注入（保留你已更新的插件主题与设置）；
+  - 若官方覆盖安装漏接，开启对话时 `hooks.json` 的 `SessionStart` 钩子也会自动检测修复并提示重启生效。
+- **原生插件页联动 & 多插件共存**：
+  - 安装后可在 Antigravity 原生插件管理页看到 `什亭之匣 (Shittim Chest)`；在插件页点击**禁用**或**卸载**时，引导垫片会自动静默回退为官方原版外观；
+  - 全面采用带起止标记的**就地增量修补**，与 `antigravity-effort-slider` 等其他插件安全共存、互不覆盖。
+- **一键卸载还原**：再次双击 `ag-shittim-chest-win-x64.exe` 选择 `[4] 卸载什亭之匣`，或运行 [`scripts/restore.bat`](scripts/restore.bat) / `ag-shittim-chest uninstall`，即可精确剥离什亭补丁还原官方原版。
