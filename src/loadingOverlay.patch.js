@@ -7,6 +7,7 @@ exports.getSessionWindowIconPath = getSessionWindowIconPath;
 exports.getSessionTrayIcon = getSessionTrayIcon;
 exports.getLocalizedAppDisplayName = getLocalizedAppDisplayName;
 exports.applyRandomTaskbarIcon = applyRandomTaskbarIcon;
+exports.healPollutedStartMenuShortcut = healPollutedStartMenuShortcut;
 
 const electron_1 = require("electron");
 const fs = require("fs");
@@ -48,12 +49,34 @@ const runtimeContext = {
     isDevMode: false,
     devRepoRoot: "",
     loaderVersion: 1,
-    version: "1.7.0",
+    version: "1.7.3",
     hostBridge: null,
 };
 
+/**
+ * Antigravity 原生进程 AUMID（与安装包快捷方式一致）。
+ * Electron 44 的 windows_toast_activator.cc 在触发通知时会将进程级 AUMID 同步写入开始菜单 Antigravity.lnk；
+ * 因此进程级必须始终保持原版 AUMID，绝不能传入什亭窗口级 AUMID，避免开始菜单彩虹 A 快捷方式劫持任务栏。
+ */
+const OFFICIAL_PROCESS_APP_USER_MODEL_ID = "com.google.antigravity";
+
+/** 进程级 AUMID 解耦幂等标记 */
+let processAumidDecoupled = false;
+
+/** 开始菜单受污染快捷方式洗白幂等标记 */
+let pollutedStartMenuShortcutHealed = false;
+
 /** 记录所有已挂载的窗口同步回调，修改设置后可实时广播至所有打开的窗口 */
 const activeWindowControllers = new Set();
+
+/** 记录所有已打开的 Ctrl+Shift+A 悬浮面板同步回调（外部 Sidecar 改配置时联动刷新） */
+const activePanelSyncers = new Set();
+
+/** 最近一次已广播的配置序列化指纹，防止外部 fs.watch 产生重复广播 */
+let lastBroadcastConfigJson = "";
+
+/** 外部配置文件监听器幂等标志 */
+let configWatcherStarted = false;
 
 /** 缓存已解析的背景图 Data URL，避免重复读取大文件 */
 let cachedBgDataUrls = null;
@@ -106,9 +129,10 @@ function initShittimRuntime(ctx) {
         }
     }
 
-    // 仅在确认插件启用且完成 initShittimRuntime 后绑定随机 AppUserModelID，避免插件禁用时影响原版任务栏分组
-    if (process.platform === "win32" && electron_1 && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
+    // 仅在确认插件启用且完成 initShittimRuntime 后解耦进程级 AUMID、洗白受污染快捷方式并初始化窗口级 v5 图标信息
+    if (process.platform === "win32") {
         try {
+            ensureProcessAumidDecoupled();
             resolveSessionTaskbarIconInfo();
         }
         catch (_) {
@@ -352,24 +376,133 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
 }
 
 /**
+ * 判断快捷方式中记录的 AppUserModelID 是否为旧版什亭之匣写入的污染值
+ * @param {unknown} appId
+ * @returns {boolean}
+ */
+function isPollutedShittimAppUserModelId(appId) {
+    return typeof appId === "string"
+        && /^(?:Google\.Antigravity\.Shittim|com\.google\.antigravity\.shittim)\./i.test(appId.trim());
+}
+
+/**
+ * 清理旧版因进程级 AUMID 与窗口级共用导致被 Electron ToastActivator 自动改写的开始菜单快捷方式：
+ * 仅当检测到目标 .lnk 的 appUserModelId 确实为什亭旧版 ID 时，才通过 read-merge-write 还原为官方 com.google.antigravity，
+ * 保留原有的 target、cwd、args、description、icon 与 toastActivatorClsid，绝不触碰未被污染的快捷方式。
+ * @returns {boolean} 是否实际执行了洗白写入
+ */
+function healPollutedStartMenuShortcut() {
+    if (process.platform !== "win32" || pollutedStartMenuShortcutHealed) {
+        return false;
+    }
+    const shellApi = electron_1 && electron_1.shell;
+    if (!shellApi
+        || typeof shellApi.readShortcutLink !== "function"
+        || typeof shellApi.writeShortcutLink !== "function") {
+        return false;
+    }
+    pollutedStartMenuShortcutHealed = true;
+
+    let appDataDir = typeof process.env.APPDATA === "string" ? process.env.APPDATA.trim() : "";
+    if (!appDataDir) {
+        try {
+            if (electron_1.app && typeof electron_1.app.getPath === "function") {
+                appDataDir = electron_1.app.getPath("appData") || "";
+            }
+        }
+        catch (_) {
+            appDataDir = "";
+        }
+    }
+    if (!appDataDir) {
+        appDataDir = path.join(os.homedir(), "AppData", "Roaming");
+    }
+
+    const candidates = [
+        path.join(appDataDir, "Microsoft", "Windows", "Start Menu", "Programs", "Antigravity.lnk"),
+        path.join(appDataDir, "Microsoft", "Windows", "Start Menu", "Programs", "Antigravity", "Antigravity.lnk"),
+    ];
+
+    let healedAny = false;
+    for (let i = 0; i < candidates.length; i += 1) {
+        const lnkPath = candidates[i];
+        if (!fs.existsSync(lnkPath)) continue;
+        try {
+            const existing = shellApi.readShortcutLink(lnkPath);
+            if (!existing || !isPollutedShittimAppUserModelId(existing.appUserModelId)) {
+                continue;
+            }
+            const updateDetails = {
+                target: existing.target || process.execPath,
+                appUserModelId: OFFICIAL_PROCESS_APP_USER_MODEL_ID,
+            };
+            if (typeof existing.cwd === "string" && existing.cwd) {
+                updateDetails.cwd = existing.cwd;
+            }
+            if (typeof existing.args === "string") {
+                updateDetails.args = existing.args;
+            }
+            if (typeof existing.description === "string") {
+                updateDetails.description = existing.description;
+            }
+            if (typeof existing.icon === "string" && existing.icon.trim()) {
+                updateDetails.icon = existing.icon;
+                if (typeof existing.iconIndex === "number") {
+                    updateDetails.iconIndex = existing.iconIndex;
+                }
+            }
+            if (typeof existing.toastActivatorClsid === "string" && existing.toastActivatorClsid) {
+                updateDetails.toastActivatorClsid = existing.toastActivatorClsid;
+            }
+            if (shellApi.writeShortcutLink(lnkPath, "update", updateDetails)) {
+                healedAny = true;
+            }
+        }
+        catch (_) {
+            // Ignore shortcut read/write errors so startup is never blocked
+        }
+    }
+    return healedAny;
+}
+
+/**
+ * 将进程级 AUMID 固定解耦为官方 com.google.antigravity，并洗白旧版污染的开始菜单快捷方式。
+ * 这样即使后续任意模块触发 Windows Toast 通知，Electron 也只会把原版 ID 写入 .lnk，永不劫持窗口级 v5 图标。
+ */
+function ensureProcessAumidDecoupled() {
+    if (process.platform !== "win32") return;
+    if (!processAumidDecoupled && electron_1 && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
+        try {
+            electron_1.app.setAppUserModelId(OFFICIAL_PROCESS_APP_USER_MODEL_ID);
+            processAumidDecoupled = true;
+        }
+        catch (_) {
+            // Ignore AppUserModelId override failures
+        }
+    }
+    healPollutedStartMenuShortcut();
+}
+
+/**
  * 在主进程每次启动时 50/50 随机择一初始化窗口与托盘图标信息（并生成 Win10 混合多帧 .ico 与原生 NativeImage）
  */
 function resolveSessionTaskbarIconInfo() {
     if (cachedSessionTaskbarIconInfo !== undefined) {
         return cachedSessionTaskbarIconInfo;
     }
+    ensureProcessAumidDecoupled();
     const candidates = [
         {
             idx: 0,
             fileName: "WorldRaid_Icon_Siddim_01.png",
-            icoName: "siddim_01_v4.ico",
-            appId: "Google.Antigravity.Shittim.Siddim01.v4",
+            icoName: "siddim_01_v5.ico",
+            appId: "Google.Antigravity.Shittim.Siddim01.v5",
         },
         {
             idx: 1,
             fileName: "WorldRaid_Icon_Siddim_02.png",
-            icoName: "siddim_02_v4.ico",
-            appId: "Google.Antigravity.Shittim.Siddim02.v4",
+            icoName: "siddim_02_v5.ico",
+            appId: "Google.Antigravity.Shittim.Siddim02.v5",
         },
     ];
     const firstIdx = Math.random() < 0.5 ? 0 : 1;
@@ -418,14 +551,7 @@ function resolveSessionTaskbarIconInfo() {
                 }
             }
 
-            if (process.platform === "win32" && electron_1.app && typeof electron_1.app.setAppUserModelId === "function") {
-                try {
-                    electron_1.app.setAppUserModelId(item.appId);
-                }
-                catch (_) {
-                    // Ignore AppUserModelId override failures
-                }
-            }
+            ensureProcessAumidDecoupled();
 
             cachedSessionTaskbarIconInfo = {
                 idx: item.idx,
@@ -572,16 +698,17 @@ function applyRandomTaskbarIcon(win) {
     const displayName = getLocalizedAppDisplayName();
     const applyOnce = () => {
         if (!win || win.isDestroyed()) return;
+        const currentDisplayName = getLocalizedAppDisplayName() || displayName;
         // 兜底同步窗口标题：即便底层 dist/utils.js 标题补丁因结构变更被跳过，仍可修正初始或带后缀的标题
         try {
             if (typeof win.getTitle === "function" && typeof win.setTitle === "function") {
                 const curTitle = String(win.getTitle() || "");
                 const rawAppName = (electron_1.app && typeof electron_1.app.getName === "function" ? electron_1.app.getName() : "Antigravity") || "Antigravity";
                 if (!curTitle || curTitle === rawAppName) {
-                    win.setTitle(displayName);
+                    win.setTitle(currentDisplayName);
                 }
                 else if (curTitle.startsWith(`${rawAppName} (`)) {
-                    win.setTitle(`${displayName}${curTitle.slice(rawAppName.length)}`);
+                    win.setTitle(`${currentDisplayName}${curTitle.slice(rawAppName.length)}`);
                 }
             }
         }
@@ -596,7 +723,7 @@ function applyRandomTaskbarIcon(win) {
                     appIconPath: info.icoPath,
                     appIconIndex: 0,
                     relaunchCommand: `"${process.execPath}"`,
-                    relaunchDisplayName: displayName,
+                    relaunchDisplayName: currentDisplayName,
                 });
             }
         }
@@ -711,11 +838,192 @@ function loadConfig() {
 }
 
 /**
+ * 广播已规范化的配置到所有打开窗口与悬浮面板（不写盘，供外部文件监听调用）
+ * @param {object} nextConfig
+ */
+function broadcastConfigToAll(nextConfig) {
+    lastBroadcastConfigJson = JSON.stringify(nextConfig);
+    for (const ctrl of activeWindowControllers) {
+        try {
+            ctrl.applyConfig(nextConfig);
+        }
+        catch (_) {
+            // Ignore destroyed windows
+        }
+    }
+    for (const syncFn of activePanelSyncers) {
+        try {
+            syncFn(nextConfig);
+        }
+        catch (_) {
+            // Ignore closed panel
+        }
+    }
+}
+
+/**
+ * 解析 Antigravity ~/.gemini/config 目录与联动插件 antigravity-geminichat-avatar 状态
+ */
+function getGeminiConfigDir() {
+    const envCfg = process.env.AG_SHITTIM_CONFIG_DIR;
+    if (envCfg && envCfg.trim()) {
+        return envCfg.trim();
+    }
+    return path.join(os.homedir(), ".gemini", "config");
+}
+
+function getCustomAvatarConfigPath() {
+    const envDir = process.env.AG_GEMINICHAT_USER_DATA_DIR;
+    if (envDir && envDir.trim()) {
+        return path.join(envDir.trim(), "config.json");
+    }
+    return path.join(path.dirname(getConfigFilePath()), "geminichat-avatar", "config.json");
+}
+
+function readCustomAvatarStatus() {
+    const fallback = {
+        installed: false,
+        pluginEnabled: false,
+        enabled: false,
+        downloadUrl: "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest",
+    };
+    try {
+        const cfgDir = getGeminiConfigDir();
+        const pluginRoot = process.env.AG_GEMINICHAT_PLUGIN_ROOT && process.env.AG_GEMINICHAT_PLUGIN_ROOT.trim()
+            ? process.env.AG_GEMINICHAT_PLUGIN_ROOT.trim()
+            : path.join(cfgDir, "plugins", "antigravity-geminichat-avatar");
+        const installed = fs.existsSync(path.join(pluginRoot, "plugin.json"));
+        if (!installed) {
+            return fallback;
+        }
+        let pluginEnabled = true;
+        const rootCfgPath = path.join(cfgDir, "config.json");
+        if (fs.existsSync(rootCfgPath)) {
+            const rootCfg = JSON.parse(fs.readFileSync(rootCfgPath, "utf-8"));
+            if (rootCfg?.plugins?.["antigravity-geminichat-avatar"]?.enabled === false) {
+                pluginEnabled = false;
+            }
+        }
+        let enabled = false;
+        if (pluginEnabled) {
+            const customCfgPath = getCustomAvatarConfigPath();
+            if (fs.existsSync(customCfgPath)) {
+                const parsed = JSON.parse(fs.readFileSync(customCfgPath, "utf-8"));
+                enabled = parsed.enabled !== false;
+            }
+            else {
+                enabled = true;
+            }
+        }
+        return {
+            installed,
+            pluginEnabled,
+            enabled,
+            downloadUrl: fallback.downloadUrl,
+        };
+    }
+    catch (_) {
+        return fallback;
+    }
+}
+
+function writeCustomAvatarEnabled(enabled) {
+    try {
+        const cfgPath = getCustomAvatarConfigPath();
+        let data = {
+            enabled: Boolean(enabled),
+            avatarSize: 42,
+            speakerName: "Gemini",
+            showModelName: true,
+            perModelEnabled: false,
+            defaultAvatarFile: "",
+            modelSettings: {},
+        };
+        if (fs.existsSync(cfgPath)) {
+            const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+            if (parsed && typeof parsed === "object") {
+                data = { ...data, ...parsed, enabled: Boolean(enabled) };
+            }
+        }
+        const dir = path.dirname(cfgPath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        fs.writeFileSync(cfgPath, JSON.stringify(data, null, 2), "utf-8");
+        return true;
+    }
+    catch (_) {
+        return false;
+    }
+}
+
+/**
+ * 监听外部（如右侧 Overview -> Plugins Sidecar 面板）对 shittim-config.json 的修改并实时热同步
+ */
+function ensureExternalConfigWatcher() {
+    if (configWatcherStarted) {
+        return;
+    }
+    configWatcherStarted = true;
+    try {
+        const filePath = getConfigFilePath();
+        const dir = path.dirname(filePath);
+        const targetBase = path.basename(filePath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        let debounceTimer = null;
+        const watcher = fs.watch(dir, (_eventType, filename) => {
+            if (filename && String(filename) !== targetBase) {
+                return;
+            }
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                try {
+                    if (!fs.existsSync(filePath)) return;
+                    const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+                    const normalized = normalizeConfig(parsed);
+                    const serialized = JSON.stringify(normalized);
+                    if (serialized !== lastBroadcastConfigJson) {
+                        broadcastConfigToAll(normalized);
+                    }
+                }
+                catch (_) {
+                    // Ignore partial write mid-flush
+                }
+            }, 40);
+        });
+        if (typeof watcher.unref === "function") {
+            watcher.unref();
+        }
+        // 只读监听联动插件 geminichat-avatar/config.json，同步刷新已打开的悬浮面板状态（绝不反写）
+        const customDir = path.dirname(getCustomAvatarConfigPath());
+        if (fs.existsSync(customDir)) {
+            let customTimer = null;
+            const cw = fs.watch(customDir, (_ev, filename) => {
+                if (filename && String(filename) !== "config.json") return;
+                if (customTimer) clearTimeout(customTimer);
+                customTimer = setTimeout(() => {
+                    broadcastConfigToAll(loadConfig());
+                }, 60);
+            });
+            if (typeof cw.unref === "function") {
+                cw.unref();
+            }
+        }
+    }
+    catch (_) {
+        // Ignore fs.watch unsupported environment
+    }
+}
+
+/**
  * 保存配置到本地文件并广播到所有已打开窗口
  * @param {object} partial
  */
 function updateAndBroadcastConfig(partial) {
     const nextConfig = normalizeConfig({ ...loadConfig(), ...partial });
+    lastBroadcastConfigJson = JSON.stringify(nextConfig);
     try {
         const filePath = getConfigFilePath();
         const dir = path.dirname(filePath);
@@ -728,14 +1036,14 @@ function updateAndBroadcastConfig(partial) {
         console.warn("[ShittimOverlay] Failed to save config:", err);
     }
 
-    for (const ctrl of activeWindowControllers) {
-        try {
-            ctrl.applyConfig(nextConfig);
-        }
-        catch (_) {
-            // Ignore destroyed windows
+    if (partial && partial.showGeminiAvatar === true) {
+        const customStatus = readCustomAvatarStatus();
+        if (customStatus.installed && customStatus.pluginEnabled) {
+            writeCustomAvatarEnabled(false);
         }
     }
+
+    broadcastConfigToAll(nextConfig);
     return nextConfig;
 }
 
@@ -1966,12 +2274,16 @@ function setupBackgroundController(win) {
         if (needAssets) {
             rendererAssetsSynced = true;
         }
+        const customAvatarStatus = readCustomAvatarStatus();
+        const effectiveShowAvatar =
+            cfg.showGeminiAvatar !== false &&
+            !(customAvatarStatus.installed && customAvatarStatus.pluginEnabled && customAvatarStatus.enabled);
         const payload = JSON.stringify({
             mode: cfg.backgroundMode,
             opacity: cfg.backgroundOpacity,
             uiOpacity: cfg.uiPanelOpacity,
             glassLevel: cfg.glassLevel || "standard",
-            showAvatar: cfg.showGeminiAvatar !== false,
+            showAvatar: effectiveShowAvatar,
             showComposerDoodles: cfg.showComposerDoodles !== false,
             showThemeDecorations: cfg.showThemeDecorations !== false,
             sidebarAnimation: cfg.sidebarAnimation === "full" ? "full" : "lite",
@@ -5114,7 +5426,7 @@ function setupBackgroundController(win) {
                 styleEl.textContent = [
                   ".shittim-discord-turn {",
                   "  position: relative !important;",
-                  "  min-height: 44px;",
+                  "  min-height: 58px;",
                   "}",
                   'div[data-testid="conversation-view"]:not(.shittim-compact-mode) .shittim-discord-turn {',
                   "  overflow: visible !important;",
@@ -5133,10 +5445,10 @@ function setupBackgroundController(win) {
                   "}",
                   ".shittim-gemini-avatar-col {",
                   "  position: absolute;",
-                  "  left: -48px;",
+                  "  left: -62px;",
                   "  top: 4px;",
-                  "  width: 38px;",
-                  "  height: 38px;",
+                  "  width: 52px;",
+                  "  height: 52px;",
                   "  pointer-events: none;",
                   "  z-index: 2;",
                   "  user-select: none;",
@@ -5144,10 +5456,10 @@ function setupBackgroundController(win) {
                   ".shittim-gemini-avatar-col::before {",
                   '  content: "";',
                   "  position: absolute;",
-                  "  left: 6px;",
-                  "  top: -7px;",
-                  "  width: 24px;",
-                  "  height: 6px;",
+                  "  left: 8px;",
+                  "  top: -9px;",
+                  "  width: 34px;",
+                  "  height: 8px;",
                   "  border-radius: 50%;",
                   "  border: 1.5px solid var(--shittim-persona-ring, #4AAEFF);",
                   "  box-shadow: 0 0 6px var(--shittim-persona-glow, rgba(74, 174, 255, 0.30));",
@@ -5155,8 +5467,8 @@ function setupBackgroundController(win) {
                   "  pointer-events: none;",
                   "}",
                   ".shittim-gemini-avatar-img {",
-                  "  width: 36px;",
-                  "  height: 36px;",
+                  "  width: 50px;",
+                  "  height: 50px;",
                   "  border-radius: 50%;",
                   "  object-fit: cover;",
                   "  display: block;",
@@ -5168,10 +5480,10 @@ function setupBackgroundController(win) {
                   "  min-width: 0;",
                   "}",
                   ".shittim-gemini-name-row {",
-                  "  font-size: 14px;",
+                  "  font-size: 18px;",
                   "  font-weight: 700;",
-                  "  line-height: 19px;",
-                  "  margin: 2px 0 2px 0;",
+                  "  line-height: 24px;",
+                  "  margin: 2px 0 3px 0;",
                   "  color: var(--shittim-accent-strong, inherit) !important;",
                   "  letter-spacing: 0.6px;",
                   "  opacity: 0.98;",
@@ -5208,7 +5520,7 @@ function setupBackgroundController(win) {
                   ".shittim-compact-mode .shittim-gemini-header {",
                   "  display: flex;",
                   "  flex-direction: row;",
-                  "  align-items: center;",
+                  "  align-items: flex-start;",
                   "  gap: 10px;",
                   "  margin: 4px 0 8px 0;",
                   "}",
@@ -5222,11 +5534,12 @@ function setupBackgroundController(win) {
                   "  display: flex;",
                   "  flex-direction: column;",
                   "  align-items: flex-start;",
-                  "  justify-content: center;",
+                  "  justify-content: flex-start;",
+                  "  padding-top: 2px;",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-name-row {",
-                  "  line-height: 19px;",
-                  "  margin: 0 0 2px 0;",
+                  "  line-height: 24px;",
+                  "  margin: 0 0 3px 0;",
                   "}",
                   ".shittim-compact-mode .shittim-gemini-model-row {",
                   "  line-height: 15px;",
@@ -5859,7 +6172,7 @@ function setupBackgroundController(win) {
               };
 
               const rawTurns = collectAssistantTurnNodes(conv);
-              const turns = rawTurns.filter((node) => {
+              const candidateTurns = rawTurns.filter((node) => {
                 if (node.matches('[data-testid="autoscroll-viewport"]')) return false;
                 for (const other of rawTurns) {
                   if (other !== node && other.contains(node)) return false;
@@ -5869,6 +6182,39 @@ function setupBackgroundController(win) {
                 const r = node.getBoundingClientRect();
                 return r.width >= 160 && r.height >= 24;
               });
+
+              const WORK_BLOCK_SELECTOR =
+                '[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]';
+              const isWorkBlockNode = (el) =>
+                Boolean(el && (el.matches(WORK_BLOCK_SELECTOR) || el.querySelector(WORK_BLOCK_SELECTOR)));
+              const userNodes = Array.from(
+                conv.querySelectorAll('[role="article"][aria-label="User message"], [data-testid="user-input-step"]')
+              );
+              const timeline = [];
+              userNodes.forEach((el) => timeline.push({ type: "user", el }));
+              candidateTurns.forEach((el) => timeline.push({ type: "assistant", el }));
+              timeline.sort((a, b) => {
+                if (a.el === b.el) return a.type === "user" ? -1 : 1;
+                const pos = a.el.compareDocumentPosition(b.el);
+                if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+                if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+                return 0;
+              });
+              const turns = [];
+              let hasHeaderSinceLastUser = false;
+              for (const item of timeline) {
+                if (item.type === "user") {
+                  hasHeaderSinceLastUser = false;
+                  continue;
+                }
+                if (isWorkBlockNode(item.el)) {
+                  turns.push(item.el);
+                  hasHeaderSinceLastUser = true;
+                } else if (!hasHeaderSinceLastUser) {
+                  turns.push(item.el);
+                  hasHeaderSinceLastUser = true;
+                }
+              }
 
               if (turns.length > 0) {
                 const vhNow = window.innerHeight || 1;
@@ -5888,7 +6234,7 @@ function setupBackgroundController(win) {
                   }
                 }
                 const leftSpace = sampleMetrics.effectiveLeft - clipLeft;
-                conv.classList.toggle("shittim-compact-mode", leftSpace < 52);
+                conv.classList.toggle("shittim-compact-mode", leftSpace < 66);
               }
 
               const validTurnSet = new Set(turns);
@@ -6587,13 +6933,18 @@ function setupBackgroundController(win) {
  * @param {boolean} initialIsNight
  * @param {boolean} [hostIsDark] 来自宿主主窗口的真实明/暗主题
  */
-function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
+function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, customAvatarStatus) {
     const safeCfg = JSON.stringify(cfg);
+    const safeCustomAvatar = JSON.stringify(
+        customAvatarStatus && typeof customAvatarStatus === "object"
+            ? customAvatarStatus
+            : readCustomAvatarStatus()
+    );
     const safeUpdateState = JSON.stringify(
         updateState && typeof updateState === "object"
             ? updateState
             : {
-                version: runtimeContext.version || "1.7.0",
+                version: runtimeContext.version || "1.7.3",
                 loaderVersion: runtimeContext.loaderVersion || 1,
                 autoUpdate: true,
                 checkIntervalHours: 12,
@@ -7074,7 +7425,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
             <div class="schale-icon" id="schaleIcon"></div>
             <div class="title">SHITTIM CHEST OS // 控制面板</div>
           </div>
-          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.7.0</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.7.3</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
         </div>
         <button class="close-btn" id="closeBtn" title="关闭 (Esc)">✕</button>
       </div>
@@ -7136,6 +7487,13 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
         </div>
         <div class="row">
           <div class="row-info">
+            <div class="row-title">自定义头像</div>
+            <div class="row-desc" id="customAvatarDesc">开启本功能会禁用主题自带的头像</div>
+          </div>
+          <button class="btn is-off" id="toggleCustomAvatarBtn">未安装 · 前往下载</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
             <div class="row-title">输入框手绘涂鸦</div>
             <div class="row-desc">在底部输入框四周环绕显示 15 枚阿罗娜/普拉娜手绘涂鸦</div>
           </div>
@@ -7171,7 +7529,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.7.0</span></div>
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.7.3</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
@@ -7201,6 +7559,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
 
   <script>
     const state = ${safeCfg};
+    let customAvatar = ${safeCustomAvatar};
     let updateState = ${safeUpdateState};
     let updateStatusHint = "";
     let isCheckingUpdate = false;
@@ -7208,6 +7567,12 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
     window.__shittimSyncHostTheme = (nextHostIsDark) => {
       if (typeof nextHostIsDark === "boolean" && nextHostIsDark !== hostIsDark) {
         hostIsDark = nextHostIsDark;
+        renderState();
+      }
+    };
+    window.__shittimSyncConfig = (nextCfg) => {
+      if (nextCfg && typeof nextCfg === "object") {
+        Object.assign(state, nextCfg);
         renderState();
       }
     };
@@ -7376,6 +7741,28 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
       toggleAvatarBtn.textContent = avatarOn ? "已启用" : "已禁用";
       toggleAvatarBtn.classList.toggle("is-off", !avatarOn);
 
+      const customAvatarBtn = document.getElementById("toggleCustomAvatarBtn");
+      const customAvatarDesc = document.getElementById("customAvatarDesc");
+      if (customAvatarBtn && customAvatarDesc) {
+        if (!customAvatar.installed) {
+          customAvatarBtn.textContent = "未安装 · 前往下载";
+          customAvatarBtn.classList.add("is-off");
+          customAvatarBtn.disabled = false;
+          customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像";
+        } else if (!customAvatar.pluginEnabled) {
+          customAvatarBtn.textContent = "插件已禁用";
+          customAvatarBtn.classList.add("is-off");
+          customAvatarBtn.disabled = true;
+          customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像（请先在插件页启用对话头像插件）";
+        } else {
+          const cOn = Boolean(customAvatar.enabled);
+          customAvatarBtn.textContent = cOn ? "已启用" : "已禁用";
+          customAvatarBtn.classList.toggle("is-off", !cOn);
+          customAvatarBtn.disabled = false;
+          customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像";
+        }
+      }
+
       const toggleDoodlesBtn = document.getElementById("toggleDoodlesBtn");
       const doodlesOn = state.showComposerDoodles !== false;
       toggleDoodlesBtn.textContent = doodlesOn ? "已启用" : "已禁用";
@@ -7417,8 +7804,23 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
     });
     document.getElementById("toggleAvatarBtn").addEventListener("click", () => {
       state.showGeminiAvatar = state.showGeminiAvatar === false;
+      if (state.showGeminiAvatar && customAvatar.installed && customAvatar.pluginEnabled) {
+        customAvatar.enabled = false;
+      }
       renderState();
       sendCmd("updateConfig", { showGeminiAvatar: state.showGeminiAvatar });
+    });
+    document.getElementById("toggleCustomAvatarBtn").addEventListener("click", () => {
+      if (!customAvatar.installed) {
+        sendCmd("openCustomAvatarDownload");
+        return;
+      }
+      if (!customAvatar.pluginEnabled) return;
+      const nextEnabled = !customAvatar.enabled;
+      customAvatar.enabled = nextEnabled;
+      state.showGeminiAvatar = !nextEnabled;
+      renderState();
+      sendCmd("toggleCustomAvatar", { enabled: nextEnabled });
     });
     document.getElementById("toggleDoodlesBtn").addEventListener("click", () => {
       state.showComposerDoodles = state.showComposerDoodles === false;
@@ -7466,7 +7868,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState) {
     };
 
     const renderUpdateSection = () => {
-      const ver = updateState && updateState.version ? String(updateState.version) : "1.7.0";
+      const ver = updateState && updateState.version ? String(updateState.version) : "1.7.3";
       const headerVerEl = document.getElementById("headerVersionLabel");
       const currentVerEl = document.getElementById("currentVersionText");
       const devBadgeEl = document.getElementById("devModeBadge");
@@ -7603,6 +8005,7 @@ function setupSettingsPanelController(win) {
     let resizeHandler = null;
     let themeSyncTimer = null;
     let unsubscribeUpdate = null;
+    let panelSyncEntry = null;
     let panelOpening = false;
 
     const closePanel = () => {
@@ -7610,6 +8013,10 @@ function setupSettingsPanelController(win) {
         if (themeSyncTimer) {
             clearInterval(themeSyncTimer);
             themeSyncTimer = null;
+        }
+        if (panelSyncEntry) {
+            activePanelSyncers.delete(panelSyncEntry);
+            panelSyncEntry = null;
         }
         if (typeof unsubscribeUpdate === "function") {
             try {
@@ -7718,6 +8125,20 @@ function setupSettingsPanelController(win) {
                     const { cmd: _cmd, ...rest } = payload;
                     updateAndBroadcastConfig(rest);
                 }
+                else if (payload.cmd === "toggleCustomAvatar") {
+                    const status = readCustomAvatarStatus();
+                    if (status.installed && status.pluginEnabled) {
+                        const nextEnabled = Boolean(payload.enabled);
+                        writeCustomAvatarEnabled(nextEnabled);
+                        updateAndBroadcastConfig({ showGeminiAvatar: !nextEnabled });
+                    }
+                }
+                else if (payload.cmd === "openCustomAvatarDownload") {
+                    const url = "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest";
+                    if (electron_1.shell && typeof electron_1.shell.openExternal === "function") {
+                        void electron_1.shell.openExternal(url).catch(() => {});
+                    }
+                }
                 else if (payload.cmd === "checkUpdate") {
                     if (!bridge || typeof bridge.checkForUpdate !== "function") {
                         syncPanelUpdateState(null, "当前为独立运行模式，未连接更新引擎");
@@ -7771,7 +8192,8 @@ function setupSettingsPanelController(win) {
             cfg,
             resolveEffectiveIsNight(cfg, hostIsDark),
             hostIsDark,
-            initialUpdateState
+            initialUpdateState,
+            readCustomAvatarStatus()
         );
         view.webContents.once("did-finish-load", () => {
             if (win.isDestroyed() || view.webContents.isDestroyed()) {
@@ -7792,6 +8214,15 @@ function setupSettingsPanelController(win) {
         void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
         win.contentView.addChildView(view);
         view.webContents.focus();
+
+        panelSyncEntry = (nextCfg) => {
+            if (panelView !== view || view.webContents.isDestroyed()) return;
+            const nextCustom = readCustomAvatarStatus();
+            void view.webContents
+                .executeJavaScript(`if (typeof customAvatar !== "undefined") { customAvatar = ${JSON.stringify(nextCustom)}; } window.__shittimSyncConfig && window.__shittimSyncConfig(${JSON.stringify(nextCfg)});`)
+                .catch(() => {});
+        };
+        activePanelSyncers.add(panelSyncEntry);
 
         // 面板打开期间轻量轮询宿主主题，确保 Toggle Between Light/Dark Themes 后控制面板立即热同步
         let lastSyncedHostDark = hostIsDark;
@@ -7854,6 +8285,8 @@ function setupSettingsPanelController(win) {
  */
 function attachLoadingOverlay(win, foregroundColor, backgroundColor) {
     const cfg = loadConfig();
+    lastBroadcastConfigJson = JSON.stringify(cfg);
+    ensureExternalConfigWatcher();
     ensureTitleBarHost(win, foregroundColor, backgroundColor);
     applyRandomTaskbarIcon(win);
 

@@ -1,0 +1,809 @@
+use crate::paths::{
+    custom_avatar_config_path, custom_avatar_plugin_root, detect_asar_path, gemini_config_dir,
+    plugin_root, relaunch_antigravity, shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID,
+};
+use crate::plugin::{read_state, write_state};
+use crate::updater::{check_and_apply_update, now_millis};
+use anyhow::{Context, Result};
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+const MAX_BODY_BYTES: usize = 256 * 1024;
+const CUSTOM_AVATAR_RELEASE_URL: &str =
+    "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest";
+
+fn read_custom_avatar_status() -> Value {
+    let installed = custom_avatar_plugin_root()
+        .map(|p| p.join("plugin.json").exists())
+        .unwrap_or(false);
+    let mut plugin_enabled = installed;
+    if installed {
+        if let Ok(cfg_dir) = gemini_config_dir() {
+            if let Ok(raw) = fs::read_to_string(cfg_dir.join("config.json")) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    if val
+                        .get("plugins")
+                        .and_then(|p| p.get(CUSTOM_AVATAR_PLUGIN_ID))
+                        .and_then(|e| e.get("enabled"))
+                        .and_then(|b| b.as_bool())
+                        == Some(false)
+                    {
+                        plugin_enabled = false;
+                    }
+                }
+            }
+        }
+    }
+    let enabled = if installed && plugin_enabled {
+        custom_avatar_config_path()
+            .ok()
+            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v.get("enabled").and_then(|b| b.as_bool()))
+            .unwrap_or(true)
+    } else {
+        false
+    };
+    json!({
+        "installed": installed,
+        "pluginEnabled": plugin_enabled,
+        "enabled": enabled,
+        "downloadUrl": CUSTOM_AVATAR_RELEASE_URL,
+    })
+}
+
+fn write_custom_avatar_enabled(enabled: bool) -> Result<()> {
+    let cfg_path = custom_avatar_config_path()?;
+    let mut val = fs::read_to_string(&cfg_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .unwrap_or_else(|| {
+            json!({
+                "enabled": enabled,
+                "avatarSize": 42,
+                "speakerName": "Gemini",
+                "showModelName": true,
+                "perModelEnabled": false,
+                "defaultAvatarFile": "",
+                "modelSettings": {}
+            })
+        });
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("enabled".to_string(), json!(enabled));
+    }
+    if let Some(parent) = cfg_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let serialized = serde_json::to_string_pretty(&val)?;
+    let tmp = cfg_path.with_extension("json.tmp");
+    fs::write(&tmp, &serialized)?;
+    fs::rename(&tmp, &cfg_path).or_else(|_| fs::write(&cfg_path, &serialized))?;
+    Ok(())
+}
+
+fn open_external_url(url: &str) -> Result<()> {
+    if !url.starts_with("https://github.com/LLYSH-HANNARI/") {
+        anyhow::bail!("不支持的外部链接");
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use crate::paths::CREATE_NO_WINDOW;
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(url).spawn()?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open").arg(url).spawn()?;
+    }
+    Ok(())
+}
+
+struct SidecarConfig {
+    token: Option<String>,
+}
+
+fn default_shittim_config() -> Value {
+    json!({
+        "bootEnabled": true,
+        "shortcut": "Ctrl+Shift+A",
+        "shortcutVersion": 2,
+        "backgroundMode": "auto",
+        "backgroundOpacity": 0.60,
+        "uiPanelOpacity": 0.88,
+        "glassLevel": "standard",
+        "showGeminiAvatar": true,
+        "showComposerDoodles": true,
+        "showThemeDecorations": true,
+        "sidebarAnimation": "lite"
+    })
+}
+
+fn normalize_shittim_config(raw: &Value) -> Value {
+    let mut cfg = default_shittim_config();
+    let Some(dst) = cfg.as_object_mut() else {
+        return cfg;
+    };
+    if let Some(src) = raw.as_object() {
+        for (k, v) in src {
+            dst.insert(k.clone(), v.clone());
+        }
+    }
+    if !dst.get("bootEnabled").and_then(|v| v.as_bool()).is_some() {
+        dst.insert("bootEnabled".to_string(), json!(true));
+    }
+    let bg_mode = dst
+        .get("backgroundMode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("auto");
+    if !matches!(bg_mode, "auto" | "day" | "night" | "off") {
+        dst.insert("backgroundMode".to_string(), json!("auto"));
+    }
+    let bg_op = dst
+        .get("backgroundOpacity")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.60);
+    let bg_op_clamped = ((bg_op.clamp(0.05, 1.0)) * 100.0).round() / 100.0;
+    dst.insert("backgroundOpacity".to_string(), json!(bg_op_clamped));
+
+    let ui_op = dst
+        .get("uiPanelOpacity")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.88);
+    let ui_op_clamped = ((ui_op.clamp(0.0, 1.0)) * 100.0).round() / 100.0;
+    dst.insert("uiPanelOpacity".to_string(), json!(ui_op_clamped));
+
+    let glass = dst
+        .get("glassLevel")
+        .and_then(|v| v.as_str())
+        .unwrap_or("standard");
+    if !matches!(glass, "standard" | "lite") {
+        dst.insert("glassLevel".to_string(), json!("standard"));
+    }
+    let sidebar_anim = dst
+        .get("sidebarAnimation")
+        .and_then(|v| v.as_str())
+        .unwrap_or("lite");
+    if !matches!(sidebar_anim, "lite" | "full") {
+        dst.insert("sidebarAnimation".to_string(), json!("lite"));
+    }
+    cfg
+}
+
+fn read_shittim_config() -> Value {
+    let Ok(cfg_path) = shittim_config_path() else {
+        return default_shittim_config();
+    };
+    if let Ok(raw) = fs::read_to_string(&cfg_path) {
+        if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
+            return normalize_shittim_config(&parsed);
+        }
+    }
+    default_shittim_config()
+}
+
+fn write_merged_shittim_config(partial: &Map<String, Value>) -> Result<Value> {
+    let mut cur = read_shittim_config();
+    if let Some(obj) = cur.as_object_mut() {
+        for (k, v) in partial {
+            obj.insert(k.clone(), v.clone());
+        }
+    }
+    let normalized = normalize_shittim_config(&cur);
+    let cfg_path = shittim_config_path()?;
+    if let Some(parent) = cfg_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&cfg_path, serde_json::to_string_pretty(&normalized)?)?;
+    Ok(normalized)
+}
+
+fn detect_host_is_dark() -> bool {
+    if let Ok(cfg_dir) = gemini_config_dir() {
+        let path = cfg_dir.join("config.json");
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                let mode = val
+                    .get("userSettings")
+                    .and_then(|u| u.get("themeMode"))
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("");
+                if mode.contains("LIGHT") {
+                    return false;
+                }
+                if mode.contains("DARK") {
+                    return true;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn resolve_sidecar_html(root: &Path) -> Result<Vec<u8>> {
+    let state = read_state(root);
+    let mut candidates = Vec::new();
+    if let Some(dev_repo) = state.dev_repo_root.as_deref() {
+        if !dev_repo.trim().is_empty() {
+            candidates.push(PathBuf::from(dev_repo).join("src").join("sidecar-panel.html"));
+        }
+    }
+    candidates.push(root.join("runtime").join("sidecar-panel.html"));
+    candidates.push(root.join("backup").join("sidecar-panel.html"));
+
+    for p in candidates {
+        if p.exists() {
+            return fs::read(&p).with_context(|| format!("读取 {} 失败", p.display()));
+        }
+    }
+    Ok(b"<!DOCTYPE html><html><body style=\"font-family:sans-serif;padding:16px;\">Shittim Chest Sidecar HTML not found.</body></html>".to_vec())
+}
+
+fn resolve_preload_js() -> Vec<u8> {
+    if let Ok(cfg_dir) = gemini_config_dir() {
+        let sdk_preload = cfg_dir.join("node_modules").join("sidecar_sdk").join("preload.js");
+        if let Ok(bytes) = fs::read(sdk_preload) {
+            return bytes;
+        }
+    }
+    // 内置最小兼容桥接（无 sidecar_sdk 时的兜底）
+    br#"(function(){var t=new URLSearchParams(window.location.search).get('token');window.sidecar={fetch:function(u,o){o=o||{};var h=new Headers(o.headers||{});h.set('Content-Type','application/json');if(t)h.set('X-Sidecar-Token',t);return fetch(u,Object.assign({},o,{headers:h}));}};})();"#.to_vec()
+}
+
+fn percent_decode(input: &str) -> Result<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                anyhow::bail!("非法 URL 编码");
+            }
+            let hex_str = std::str::from_utf8(&bytes[i + 1..i + 3])?;
+            let val = u8::from_str_radix(hex_str, 16)?;
+            out.push(val);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).context("文件名不是合法 UTF-8")
+}
+
+fn resolve_asset_bytes(root: &Path, encoded_name: &str) -> Result<Option<(Vec<u8>, &'static str)>> {
+    let name = percent_decode(encoded_name)?;
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || name.contains('\0')
+    {
+        anyhow::bail!("非法素材路径");
+    }
+
+    let state = read_state(root);
+    let mut dirs = Vec::new();
+    if let Some(dev_repo) = state.dev_repo_root.as_deref() {
+        if !dev_repo.trim().is_empty() {
+            dirs.push(PathBuf::from(dev_repo).join("assets"));
+        }
+    }
+    dirs.push(root.join("runtime").join("assets"));
+    dirs.push(root.join("backup").join("assets"));
+
+    let lower = name.to_ascii_lowercase();
+    let mime = if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        "image/jpeg"
+    } else if lower.ends_with(".svg") {
+        "image/svg+xml"
+    } else {
+        "image/png"
+    };
+
+    for dir in dirs {
+        let p = dir.join(&name);
+        if p.exists() && p.is_file() {
+            return Ok(Some((fs::read(p)?, mime)));
+        }
+    }
+    Ok(None)
+}
+
+fn send_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
+fn send_json(stream: &mut TcpStream, status: &str, val: &Value) {
+    let body = serde_json::to_vec(val).unwrap_or_else(|_| b"{}".to_vec());
+    send_response(stream, status, "application/json; charset=utf-8", &body);
+}
+
+fn parse_query_params(query: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let mut kv = pair.splitn(2, '=');
+        let k = kv.next().unwrap_or("");
+        let v = kv.next().unwrap_or("");
+        if let (Ok(dk), Ok(dv)) = (percent_decode(k), percent_decode(v)) {
+            map.insert(dk.to_ascii_lowercase(), dv);
+        }
+    }
+    map
+}
+
+fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 4096];
+    let mut header_end = None;
+
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                if raw.len() > MAX_BODY_BYTES + 16 * 1024 {
+                    send_json(&mut stream, "413 Payload Too Large", &json!({"error":"too large"}));
+                    return;
+                }
+                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    header_end = Some(pos + 4);
+                    break;
+                }
+            }
+            Err(_) => return,
+        }
+    }
+
+    let Some(hdr_end) = header_end else {
+        return;
+    };
+    let hdr_text = String::from_utf8_lossy(&raw[..hdr_end]).into_owned();
+    let mut lines = hdr_text.split("\r\n");
+    let request_line = lines.next().unwrap_or("");
+    let mut req_parts = request_line.split_whitespace();
+    let method = req_parts.next().unwrap_or("GET").to_ascii_uppercase();
+    let target = req_parts.next().unwrap_or("/").to_string();
+
+    let mut headers = HashMap::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+
+    let content_len = headers
+        .get("content-length")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(MAX_BODY_BYTES);
+
+    while raw.len() < hdr_end + content_len {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+        }
+    }
+    let body_slice = &raw[hdr_end..raw.len().min(hdr_end + content_len)];
+
+    let (path_only, query_str) = target.split_once('?').unwrap_or((&target, ""));
+    let query_params = parse_query_params(query_str);
+
+    // 校验 X-Sidecar-Token（所有非 GET 请求和 /api/* 请求均强制鉴权）
+    if let Some(expected) = cfg.token.as_deref() {
+        if !expected.is_empty() && (method != "GET" || path_only.starts_with("/api/")) {
+            let provided = headers
+                .get("x-sidecar-token")
+                .map(|s| s.as_str())
+                .or_else(|| query_params.get("token").map(|s| s.as_str()))
+                .unwrap_or("");
+            if provided != expected {
+                send_json(&mut stream, "401 Unauthorized", &json!({"error":"unauthorized"}));
+                return;
+            }
+        }
+    }
+
+    let Ok(root) = plugin_root() else {
+        send_json(&mut stream, "500 Internal Server Error", &json!({"error":"plugin root unavailable"}));
+        return;
+    };
+
+    match (method.as_str(), path_only) {
+        ("GET", "/") | ("GET", "/index.html") => match resolve_sidecar_html(&root) {
+            Ok(html) => send_response(&mut stream, "200 OK", "text/html; charset=utf-8", &html),
+            Err(e) => send_json(&mut stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+        },
+        ("GET", "/preload.js") => {
+            let js = resolve_preload_js();
+            send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js);
+        }
+        ("GET", p) if p.starts_with("/assets/") => {
+            let name = &p["/assets/".len()..];
+            match resolve_asset_bytes(&root, name) {
+                Ok(Some((bytes, mime))) => send_response(&mut stream, "200 OK", mime, &bytes),
+                Ok(None) => send_response(&mut stream, "404 Not Found", "text/plain", b"Not found"),
+                Err(_) => send_response(&mut stream, "400 Bad Request", "text/plain", b"Bad request"),
+            }
+        }
+        ("GET", "/api/state") => {
+            let mut st = read_state(&root);
+            let is_dev_mode = st
+                .dev_repo_root
+                .as_deref()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            let mut update_val = serde_json::to_value(&st).unwrap_or_else(|_| json!({}));
+            if let Some(obj) = update_val.as_object_mut() {
+                obj.insert("isDevMode".to_string(), json!(is_dev_mode));
+            }
+            let _ = &mut st;
+            let custom_avatar = read_custom_avatar_status();
+            send_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "ok": true,
+                    "config": read_shittim_config(),
+                    "customAvatar": custom_avatar,
+                    "updateState": update_val,
+                    "hostIsDark": detect_host_is_dark(),
+                }),
+            );
+        }
+        ("POST", "/api/config") => {
+            let parsed: Value = serde_json::from_slice(body_slice).unwrap_or_else(|_| json!({}));
+            let partial = parsed.as_object().cloned().unwrap_or_default();
+            let turning_on_shittim_avatar = partial.get("showGeminiAvatar").and_then(|b| b.as_bool()) == Some(true);
+            match write_merged_shittim_config(&partial) {
+                Ok(next_cfg) => {
+                    if turning_on_shittim_avatar {
+                        let status = read_custom_avatar_status();
+                        if status.get("installed").and_then(|v| v.as_bool()) == Some(true)
+                            && status.get("pluginEnabled").and_then(|v| v.as_bool()) == Some(true)
+                        {
+                            let _ = write_custom_avatar_enabled(false);
+                        }
+                    }
+                    send_json(
+                        &mut stream,
+                        "200 OK",
+                        &json!({
+                            "ok": true,
+                            "config": next_cfg,
+                            "customAvatar": read_custom_avatar_status()
+                        }),
+                    );
+                }
+                Err(e) => send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() })),
+            }
+        }
+        ("POST", "/api/custom-avatar") => {
+            let parsed: Value = serde_json::from_slice(body_slice).unwrap_or_else(|_| json!({}));
+            let target_enabled = parsed
+                .get("enabled")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(false);
+            let status = read_custom_avatar_status();
+            let installed = status.get("installed").and_then(|v| v.as_bool()) == Some(true);
+            let plugin_enabled = status.get("pluginEnabled").and_then(|v| v.as_bool()) == Some(true);
+            if !installed || !plugin_enabled {
+                send_json(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({
+                        "ok": false,
+                        "error": if !installed { "未检测到 antigravity-geminichat-avatar 插件" } else { "antigravity-geminichat-avatar 插件已在插件页被禁用" },
+                        "customAvatar": status
+                    }),
+                );
+                return;
+            }
+            if let Err(e) = write_custom_avatar_enabled(target_enabled) {
+                send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() }));
+                return;
+            }
+            let mut partial = Map::new();
+            partial.insert("showGeminiAvatar".to_string(), json!(!target_enabled));
+            match write_merged_shittim_config(&partial) {
+                Ok(next_cfg) => send_json(
+                    &mut stream,
+                    "200 OK",
+                    &json!({
+                        "ok": true,
+                        "config": next_cfg,
+                        "customAvatar": read_custom_avatar_status()
+                    }),
+                ),
+                Err(e) => send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() })),
+            }
+        }
+        ("POST", "/api/open-url") => {
+            let parsed: Value = serde_json::from_slice(body_slice).unwrap_or_else(|_| json!({}));
+            let url = parsed.get("url").and_then(|s| s.as_str()).unwrap_or("");
+            match open_external_url(url) {
+                Ok(()) => send_json(&mut stream, "200 OK", &json!({ "ok": true })),
+                Err(e) => send_json(&mut stream, "400 Bad Request", &json!({ "ok": false, "error": e.to_string() })),
+            }
+        }
+        ("POST", "/api/update/config") => {
+            let parsed: Value = serde_json::from_slice(body_slice).unwrap_or_else(|_| json!({}));
+            let mut st = read_state(&root);
+            if let Some(v) = parsed.get("autoUpdate").and_then(|b| b.as_bool()) {
+                st.auto_update = v;
+            }
+            if let Some(m) = parsed.get("mirrorPrefix").and_then(|s| s.as_str()) {
+                st.mirror_prefix = m.trim().to_string();
+            }
+            if let Err(e) = write_state(&root, &st) {
+                send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() }));
+                return;
+            }
+            send_json(&mut stream, "200 OK", &json!({ "ok": true, "updateState": st }));
+        }
+        ("POST", "/api/update/check") => match check_and_apply_update(false, true, None) {
+            Ok(res) => {
+                let st = read_state(&root);
+                send_json(&mut stream, "200 OK", &json!({ "ok": true, "result": res, "updateState": st }));
+            }
+            Err(e) => {
+                let st = read_state(&root);
+                send_json(&mut stream, "200 OK", &json!({ "ok": false, "error": format!("{e:#}"), "updateState": st }));
+            }
+        },
+        ("POST", "/api/relaunch") => {
+            let req_path = root.join(".relaunch-request");
+            let _ = fs::write(&req_path, now_millis().to_string());
+            send_json(&mut stream, "200 OK", &json!({ "ok": true }));
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(1600));
+                if req_path.exists() {
+                    let _ = fs::remove_file(&req_path);
+                    if let Ok(asar_path) = detect_asar_path(None) {
+                        let _ = relaunch_antigravity(&asar_path, |_| {});
+                    }
+                }
+            });
+        }
+        _ => send_response(&mut stream, "404 Not Found", "text/plain", b"Not found"),
+    }
+}
+
+/// 启动 Sidecar 本地 HTTP 服务器（由 Antigravity 宿主通过 sidecar.json 托管）
+pub fn run_sidecar_server(port_override: Option<u16>, token_override: Option<String>) -> Result<()> {
+    let port = port_override
+        .or_else(|| {
+            env::var("ANTIGRAVITY_SIDECAR_WEB_PORT")
+                .ok()
+                .and_then(|s| s.trim().parse::<u16>().ok())
+        })
+        .unwrap_or(0);
+    let token = token_override
+        .or_else(|| env::var("ANTIGRAVITY_SIDECAR_UI_TOKEN").ok())
+        .filter(|s| !s.trim().is_empty());
+
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .with_context(|| format!("Sidecar 监听 127.0.0.1:{port} 失败"))?;
+    let local_addr = listener.local_addr()?;
+    println!("[sidecar] listening on 127.0.0.1:{}", local_addr.port());
+    let _ = std::io::stdout().flush();
+
+    let cfg = Arc::new(SidecarConfig { token });
+    for incoming in listener.incoming() {
+        if let Ok(stream) = incoming {
+            let cfg_clone = Arc::clone(&cfg);
+            thread::spawn(move || handle_client(stream, cfg_clone));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    static ENV_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn send_raw_http(port: u16, req: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(req.as_bytes()).unwrap();
+        stream.flush().unwrap();
+        let mut resp = String::new();
+        let _ = stream.read_to_string(&mut resp);
+        resp
+    }
+
+    #[test]
+    fn sidecar_http_auth_assets_traversal_and_config_sync() {
+        let _guard = ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = env::temp_dir().join(format!("shittim_sidecar_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("plugin");
+        let user_data = base.join("userdata");
+        fs::create_dir_all(root.join("runtime").join("assets")).unwrap();
+        fs::create_dir_all(&user_data).unwrap();
+
+        fs::write(root.join("runtime").join("sidecar-panel.html"), b"<html>ok</html>").unwrap();
+        fs::write(root.join("runtime").join("assets").join("schale-mark.png"), b"PNGDATA").unwrap();
+
+        env::set_var("AG_SHITTIM_PLUGIN_ROOT", &root);
+        env::set_var("AG_SHITTIM_USER_DATA_DIR", &user_data);
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let cfg = Arc::new(SidecarConfig {
+            token: Some("secret-tok".to_string()),
+        });
+        thread::spawn(move || {
+            for inc in listener.incoming().take(5) {
+                if let Ok(s) = inc {
+                    let c = Arc::clone(&cfg);
+                    thread::spawn(move || handle_client(s, c));
+                }
+            }
+        });
+
+        // 1. 无 token 访问 /api/state -> 401
+        let r1 = send_raw_http(port, "GET /api/state HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assert!(r1.starts_with("HTTP/1.1 401"));
+
+        // 2. 带 token 访问 /assets/schale-mark.png -> 200
+        let r2 = send_raw_http(port, "GET /assets/schale-mark.png HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assert!(r2.starts_with("HTTP/1.1 200"));
+        assert!(r2.ends_with("PNGDATA"));
+
+        // 3. 路径穿越拦截 -> 400
+        let r3 = send_raw_http(port, "GET /assets/..%2Fsecret HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assert!(r3.starts_with("HTTP/1.1 400"));
+
+        // 4. 带 token POST /api/config -> 200 并持久化
+        let body = r#"{"backgroundOpacity":0.42}"#;
+        let r4 = send_raw_http(
+            port,
+            &format!(
+                "POST /api/config HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: secret-tok\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            ),
+        );
+        assert!(r4.starts_with("HTTP/1.1 200"));
+        assert!(r4.contains("0.42"));
+
+        // 5. 再次 GET /api/state 读回新值
+        let r5 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: secret-tok\r\n\r\n",
+        );
+        assert!(r5.starts_with("HTTP/1.1 200"));
+        assert!(r5.contains("0.42"));
+
+        env::remove_var("AG_SHITTIM_PLUGIN_ROOT");
+        env::remove_var("AG_SHITTIM_USER_DATA_DIR");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn custom_avatar_mutual_exclusion_and_open_url_guard() {
+        let _guard = ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = env::temp_dir().join(format!("shittim_linkage_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("plugin");
+        let user_data = base.join("userdata");
+        let gem_cfg = base.join("gemcfg");
+        let custom_plugin = gem_cfg.join("plugins").join(CUSTOM_AVATAR_PLUGIN_ID);
+        let custom_user_data = user_data.join("geminichat-avatar");
+
+        fs::create_dir_all(root.join("runtime")).unwrap();
+        fs::create_dir_all(&user_data).unwrap();
+        fs::create_dir_all(&custom_plugin).unwrap();
+        fs::create_dir_all(&custom_user_data).unwrap();
+        fs::write(custom_plugin.join("plugin.json"), b"{}").unwrap();
+        fs::write(custom_user_data.join("config.json"), r#"{"enabled":false}"#).unwrap();
+
+        env::set_var("AG_SHITTIM_PLUGIN_ROOT", &root);
+        env::set_var("AG_SHITTIM_USER_DATA_DIR", &user_data);
+        env::set_var("AG_SHITTIM_CONFIG_DIR", &gem_cfg);
+        env::set_var("AG_GEMINICHAT_PLUGIN_ROOT", &custom_plugin);
+        env::set_var("AG_GEMINICHAT_USER_DATA_DIR", &custom_user_data);
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let cfg = Arc::new(SidecarConfig {
+            token: Some("tok".to_string()),
+        });
+        thread::spawn(move || {
+            for inc in listener.incoming().take(4) {
+                if let Ok(s) = inc {
+                    let c = Arc::clone(&cfg);
+                    thread::spawn(move || handle_client(s, c));
+                }
+            }
+        });
+
+        // 1. 开启自定义头像 -> 自动关闭主题自带 showGeminiAvatar
+        let b1 = r#"{"enabled":true}"#;
+        let r1 = send_raw_http(
+            port,
+            &format!(
+                "POST /api/custom-avatar HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\nContent-Length: {}\r\n\r\n{}",
+                b1.len(),
+                b1
+            ),
+        );
+        assert!(r1.starts_with("HTTP/1.1 200"));
+        assert!(r1.contains(r#""showGeminiAvatar":false"#));
+        assert!(r1.contains(r#""enabled":true"#));
+
+        // 2. 关闭自定义头像 -> 自动恢复主题自带 showGeminiAvatar:true
+        let b2 = r#"{"enabled":false}"#;
+        let r2 = send_raw_http(
+            port,
+            &format!(
+                "POST /api/custom-avatar HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\nContent-Length: {}\r\n\r\n{}",
+                b2.len(),
+                b2
+            ),
+        );
+        assert!(r2.starts_with("HTTP/1.1 200"));
+        assert!(r2.contains(r#""showGeminiAvatar":true"#));
+
+        // 3. 重新开启自定义头像后，直接通过 /api/config 开启 showGeminiAvatar -> 自动关闭自定义头像
+        let _ = send_raw_http(
+            port,
+            &format!(
+                "POST /api/custom-avatar HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\nContent-Length: {}\r\n\r\n{}",
+                b1.len(),
+                b1
+            ),
+        );
+        let b3 = r#"{"showGeminiAvatar":true}"#;
+        let r3 = send_raw_http(
+            port,
+            &format!(
+                "POST /api/config HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\nContent-Length: {}\r\n\r\n{}",
+                b3.len(),
+                b3
+            ),
+        );
+        assert!(r3.starts_with("HTTP/1.1 200"));
+        assert!(r3.contains(r#""showGeminiAvatar":true"#));
+        assert!(r3.contains(r#""enabled":false"#));
+
+        // 4. 非白名单 URL 必须拒绝
+        assert!(open_external_url("https://evil.example.com").is_err());
+
+        env::remove_var("AG_GEMINICHAT_USER_DATA_DIR");
+        env::remove_var("AG_GEMINICHAT_PLUGIN_ROOT");
+        env::remove_var("AG_SHITTIM_CONFIG_DIR");
+        env::remove_var("AG_SHITTIM_USER_DATA_DIR");
+        env::remove_var("AG_SHITTIM_PLUGIN_ROOT");
+        let _ = fs::remove_dir_all(&base);
+    }
+}

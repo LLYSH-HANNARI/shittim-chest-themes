@@ -66,6 +66,78 @@ pub fn plugin_binary_path(root: &Path) -> PathBuf {
     root.join("bin").join(binary_file_name())
 }
 
+/// 获取 Antigravity 主进程持久化主题配置路径（%APPDATA%/Antigravity/shittim-config.json）
+pub fn shittim_config_path() -> Result<PathBuf> {
+    if let Ok(v) = env::var("AG_SHITTIM_USER_DATA_DIR") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed).join("shittim-config.json"));
+        }
+    }
+    if let Some(cfg_dir) = dirs::config_dir() {
+        return Ok(cfg_dir.join("Antigravity").join("shittim-config.json"));
+    }
+    let home = dirs::home_dir().context("无法解析用户主目录")?;
+    Ok(home.join(".shittim-config.json"))
+}
+
+pub const CUSTOM_AVATAR_PLUGIN_ID: &str = "antigravity-geminichat-avatar";
+
+/// 获取联动插件 antigravity-geminichat-avatar 的安装根目录
+pub fn custom_avatar_plugin_root() -> Result<PathBuf> {
+    if let Ok(v) = env::var("AG_GEMINICHAT_PLUGIN_ROOT") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+    Ok(gemini_config_dir()?
+        .join("plugins")
+        .join(CUSTOM_AVATAR_PLUGIN_ID))
+}
+
+/// 获取联动插件的配置文件路径（%APPDATA%/Antigravity/geminichat-avatar/config.json）
+pub fn custom_avatar_config_path() -> Result<PathBuf> {
+    if let Ok(v) = env::var("AG_GEMINICHAT_USER_DATA_DIR") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed).join("config.json"));
+        }
+    }
+    let shittim_cfg = shittim_config_path()?;
+    if let Some(parent) = shittim_cfg.parent() {
+        return Ok(parent.join("geminichat-avatar").join("config.json"));
+    }
+    if let Some(cfg_dir) = dirs::config_dir() {
+        return Ok(cfg_dir
+            .join("Antigravity")
+            .join("geminichat-avatar")
+            .join("config.json"));
+    }
+    let home = dirs::home_dir().context("无法解析用户主目录")?;
+    Ok(home.join(".geminichat-avatar").join("config.json"))
+}
+
+/// 卸载路径硬校验：仅允许删除插件专属目录，绝不误删父级 plugins/ 或其他插件目录
+pub fn is_safe_plugin_dir_to_delete(dir: &Path) -> bool {
+    let Some(name) = dir.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if name.eq_ignore_ascii_case("plugins") || name.eq_ignore_ascii_case("config") {
+        return false;
+    }
+    if name == PLUGIN_ID {
+        return true;
+    }
+    if let Ok(env_root) = env::var("AG_SHITTIM_PLUGIN_ROOT") {
+        let trimmed = env_root.trim();
+        if !trimmed.is_empty() && Path::new(trimmed) == dir {
+            return true;
+        }
+    }
+    false
+}
+
 /// 跨平台探测 Antigravity app.asar 路径（支持 --asar 与环境变量覆盖）
 pub fn detect_asar_path(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(p) = explicit {
@@ -274,5 +346,26 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
         std::thread::sleep(std::time::Duration::from_millis(800));
         spawn_detached_executable(&exe)?;
         return Ok(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delete_guard_blocks_parent_and_other_plugins() {
+        assert!(is_safe_plugin_dir_to_delete(Path::new(
+            r"C:\Users\Test\.gemini\config\plugins\antigravity-shittim-chest"
+        )));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new(
+            r"C:\Users\Test\.gemini\config\plugins"
+        )));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new(
+            r"C:\Users\Test\.gemini\config\plugins\antigravity-effort-slider"
+        )));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new(
+            r"C:\Users\Test\.gemini\config\plugins\codex-effort-slider"
+        )));
     }
 }

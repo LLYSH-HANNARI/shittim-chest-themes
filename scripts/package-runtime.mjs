@@ -140,6 +140,7 @@ function packageRuntime(outDir) {
   const meta = readVersionMeta();
   const loadingJsPath = path.join(PROJECT_ROOT, "src", "loadingOverlay.patch.js");
   const htmlPath = path.join(PROJECT_ROOT, "src", "shittim-chest.html");
+  const sidecarHtmlPath = path.join(PROJECT_ROOT, "src", "sidecar-panel.html");
 
   if (!fs.existsSync(loadingJsPath)) {
     throw new Error(`找不到运行时主脚本: ${loadingJsPath}`);
@@ -147,10 +148,14 @@ function packageRuntime(outDir) {
   if (!fs.existsSync(htmlPath)) {
     throw new Error(`找不到启动动画 HTML: ${htmlPath}，请先运行 node scripts/build-html.mjs`);
   }
+  if (!fs.existsSync(sidecarHtmlPath)) {
+    throw new Error(`找不到侧边栏控制面板 HTML: ${sidecarHtmlPath}`);
+  }
 
   const entries = [
     { name: "loadingOverlay.js", data: fs.readFileSync(loadingJsPath) },
     { name: "shittim-chest.html", data: fs.readFileSync(htmlPath) },
+    { name: "sidecar-panel.html", data: fs.readFileSync(sidecarHtmlPath) },
     {
       name: "runtime-meta.json",
       data: Buffer.from(

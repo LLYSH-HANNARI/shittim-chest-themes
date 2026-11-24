@@ -74,7 +74,7 @@ function getStatePath() {
  */
 function readStateSafe() {
     const fallback = {
-        version: "1.7.0",
+        version: "1.7.3",
         loaderVersion: LOADER_VERSION,
         autoUpdate: true,
         checkIntervalHours: 12,
@@ -97,7 +97,7 @@ function readStateSafe() {
             ? parsed.devRepoRoot.trim()
             : null;
         return {
-            version: typeof parsed.version === "string" && parsed.version ? parsed.version : "1.7.0",
+            version: typeof parsed.version === "string" && parsed.version ? parsed.version : "1.7.3",
             loaderVersion: Number(parsed.loaderVersion || LOADER_VERSION),
             autoUpdate: parsed.autoUpdate !== false,
             checkIntervalHours: Number(parsed.checkIntervalHours || 12),
@@ -497,6 +497,38 @@ function ensureAutoUpdateScheduler() {
     };
 
     app.whenReady().then(() => {
+        // 监听 Sidecar 发起的优雅重启请求（<pluginRoot>/.relaunch-request）
+        try {
+            const rootDir = getPluginRoot();
+            if (fs.existsSync(rootDir)) {
+                let relaunchDebounce = null;
+                const watcher = fs.watch(rootDir, (_ev, filename) => {
+                    if (filename && String(filename) !== ".relaunch-request") return;
+                    if (relaunchDebounce) clearTimeout(relaunchDebounce);
+                    relaunchDebounce = setTimeout(() => {
+                        const reqPath = path.join(rootDir, ".relaunch-request");
+                        if (!fs.existsSync(reqPath)) return;
+                        try {
+                            const rawTs = Number(fs.readFileSync(reqPath, "utf8").trim() || "0");
+                            fs.unlinkSync(reqPath);
+                            if (!rawTs || Math.abs(Date.now() - rawTs) < 15000) {
+                                triggerRelaunch();
+                            }
+                        }
+                        catch (_) {
+                            // Ignore concurrent removal
+                        }
+                    }, 80);
+                });
+                if (typeof watcher.unref === "function") {
+                    watcher.unref();
+                }
+            }
+        }
+        catch (_) {
+            // Ignore fs.watch setup error
+        }
+
         setTimeout(() => {
             void runIfDue();
         }, INITIAL_UPDATE_CHECK_DELAY_MS);

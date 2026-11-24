@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHITTIM CHEST OS // 侧边栏控制面板</title>
+  <script src="/preload.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(250, 253, 255, 0.96);
+      --panel-border: rgba(18, 138, 250, 0.34);
+      --row-bg: rgba(238, 247, 255, 0.85);
+      --row-border: rgba(18, 138, 250, 0.22);
+      --accent: #128AFA;
+      --accent-strong: #0B6ED6;
+      --accent-light: #4DC2FF;
+      --accent-sub: #FF88BC;
+      --accent-soft: rgba(18, 138, 250, 0.12);
+      --text-primary: #132844;
+      --text-secondary: #436185;
+      --text-muted: #728CA8;
+      --text-on-accent: #FFFFFF;
+      --top-bar: linear-gradient(90deg, #128AFA 0%, #4DC2FF 72%, #FF88BC 100%);
+      --header-scrim: linear-gradient(90deg, rgba(236, 248, 255, 0.84) 0%, rgba(255, 248, 252, 0.44) 56%, rgba(236, 248, 255, 0.80) 100%);
+      --btn-shadow: 0 2px 0 #0B63C4;
+    }
+    :root[data-theme="night"] {
+      color-scheme: dark;
+      --panel-bg: rgba(24, 18, 54, 0.98);
+      --panel-border: rgba(194, 168, 255, 0.34);
+      --row-bg: rgba(34, 25, 74, 0.78);
+      --row-border: rgba(194, 168, 255, 0.24);
+      --accent: #C2A8FF;
+      --accent-strong: #E1D4FF;
+      --accent-light: #A98BFF;
+      --accent-sub: #6EE7FF;
+      --accent-soft: rgba(194, 168, 255, 0.16);
+      --text-primary: #F3EEFF;
+      --text-secondary: #C4B8E4;
+      --text-muted: #8E82B4;
+      --text-on-accent: #140D2E;
+      --top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
+      --header-scrim: linear-gradient(90deg, rgba(22, 15, 52, 0.78) 0%, rgba(30, 20, 68, 0.42) 60%, rgba(22, 15, 52, 0.74) 100%);
+      --btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background-color: var(--panel-bg);
+      color: var(--text-primary);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      user-select: none;
+      overflow-x: hidden;
+    }
+    .panel {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--panel-bg);
+      background-repeat: no-repeat;
+      background-position: right bottom;
+      background-size: 152px auto;
+    }
+    :root[data-theme="night"] .panel {
+      background-image:
+        radial-gradient(85% 42% at 14% 0%, rgba(194, 168, 255, 0.14), transparent 65%),
+        radial-gradient(60% 35% at 88% 100%, rgba(110, 231, 255, 0.08), transparent 70%);
+    }
+    .header-banner {
+      position: relative;
+      flex-shrink: 0;
+      overflow: hidden;
+      background: var(--row-bg);
+    }
+    .header-banner-img {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+      pointer-events: none;
+    }
+    .header-banner-scrim {
+      position: absolute;
+      inset: 0;
+      background: var(--header-scrim);
+      pointer-events: none;
+    }
+    .header-banner-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: var(--top-bar);
+      pointer-events: none;
+    }
+    .header-inner {
+      position: relative;
+      z-index: 1;
+      padding: 13px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .title-row { display: flex; align-items: center; gap: 7px; }
+    .schale-icon {
+      width: 17px;
+      height: 21px;
+      background-color: var(--accent-strong);
+      -webkit-mask-size: contain;
+      mask-size: contain;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-position: center;
+      mask-position: center;
+      flex-shrink: 0;
+      display: none;
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: var(--text-primary);
+    }
+    .subtitle { font-size: 11px; color: var(--text-secondary); }
+    .dev-badge {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      border: 1px solid var(--row-border);
+      vertical-align: middle;
+    }
+    .panel-body {
+      padding: 12px 14px 18px;
+      flex: 1;
+    }
+    .section { margin-bottom: 13px; }
+    .section:last-of-type { margin-bottom: 4px; }
+    .section-label {
+      position: relative;
+      isolation: isolate;
+      display: inline-block;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--accent-strong);
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+      padding: 2px 10px;
+      text-transform: uppercase;
+    }
+    .section-label::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--accent-soft);
+      border: 1px solid var(--row-border);
+      border-radius: 3px;
+      transform: skewX(-12deg);
+    }
+    :root[data-theme="night"] .section-label::before {
+      box-shadow: 0 0 10px rgba(194, 168, 255, 0.22);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      border-radius: 6px;
+      padding: 8px 11px;
+      margin-bottom: 7px;
+    }
+    .row-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .row-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+    .row-desc { font-size: 11px; color: var(--text-secondary); line-height: 1.35; }
+    .btn {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--text-on-accent);
+      padding: 6px 11px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: var(--btn-shadow);
+      transition: all 0.14s ease;
+    }
+    .btn:hover { filter: brightness(1.06); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn.is-off {
+      border-color: var(--row-border);
+      background: transparent;
+      color: var(--text-secondary);
+      box-shadow: none;
+      font-weight: 600;
+    }
+    .btn.is-off:hover { background: var(--accent-soft); color: var(--text-primary); border-color: var(--panel-border); }
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+    @media (max-width: 340px) {
+      .seg-group {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    .seg-btn {
+      position: relative;
+      isolation: isolate;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 7px 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .seg-btn::before {
+      content: "";
+      position: absolute;
+      inset: 0 2px;
+      z-index: -1;
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      border-radius: 4px;
+      transform: skewX(-12deg);
+      transition: all 0.15s ease;
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn:hover::before { background: var(--accent-soft); }
+    .seg-btn.active {
+      color: var(--text-on-accent);
+      font-weight: 700;
+    }
+    .seg-btn.active::before {
+      border-color: var(--accent);
+      background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
+      box-shadow: var(--btn-shadow);
+    }
+    .seg-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .seg-inline .seg-btn {
+      padding: 5px 10px;
+    }
+    .slider-wrap {
+      background: var(--row-bg);
+      border: 1px solid var(--row-border);
+      border-radius: 6px;
+      padding: 8px 11px 6px;
+      margin-bottom: 7px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: var(--text-primary);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    :root[data-theme="night"] input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(194, 168, 255, 0.18);
+      border: 1px solid rgba(194, 168, 255, 0.24);
+      outline: none;
+      margin: 4px 0;
+    }
+    :root[data-theme="night"] input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #E1D4FF 0%, #C2A8FF 65%, #6EE7FF 100%);
+      border: 1.5px solid #140D2E;
+      box-shadow: 0 0 8px rgba(194, 168, 255, 0.58);
+      cursor: pointer;
+    }
+    .ticks {
+      display: flex;
+      justify-content: space-between;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 9.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .update-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+    }
+    .update-banner.visible { display: flex; }
+    .update-banner-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent-strong);
+    }
+    .update-banner-notes {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      line-height: 1.35;
+      max-height: 44px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mirror-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      width: 100%;
+    }
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      height: 29px;
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid var(--row-border);
+      background: var(--panel-bg);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-family: ui-monospace, Consolas, monospace;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .text-input:focus { border-color: var(--accent); }
+    .footer {
+      text-align: right;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel" id="panelCard">
+    <div class="header-banner">
+      <div class="header-banner-img" id="headerBannerImg"></div>
+      <div class="header-banner-scrim"></div>
+      <div class="header-banner-bar"></div>
+      <div class="header-inner">
+        <div class="title-row">
+          <div class="schale-icon" id="schaleIcon"></div>
+          <div class="title">SHITTIM CHEST OS // 控制面板</div>
+        </div>
+        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.7.3</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <div class="section">
+        <div class="section-label">启动动画</div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">自动播放启动动画</div>
+            <div class="row-desc">启动或新建窗口时自动显示启动动画</div>
+          </div>
+          <button class="btn" id="toggleBootBtn"></button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">主题与背景</div>
+        <div class="seg-group" id="modeGroup">
+          <button class="seg-btn" data-mode="auto">跟随主题</button>
+          <button class="seg-btn" data-mode="day">指定白天</button>
+          <button class="seg-btn" data-mode="night">指定黑夜</button>
+          <button class="seg-btn" data-mode="off">关闭背景</button>
+        </div>
+        <div class="slider-wrap">
+          <div class="slider-head">
+            <span>阿罗娜背景透明度（实时预览）</span>
+            <span id="opacityValue">60%</span>
+          </div>
+          <input type="range" id="opacityRange" min="5" max="100" step="1" />
+          <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+        <div class="slider-wrap">
+          <div class="slider-head">
+            <span>UI 组件背景透明度（侧边栏 / 输入框 / 气泡）</span>
+            <span id="uiOpacityValue">88%</span>
+          </div>
+          <input type="range" id="uiOpacityRange" min="0" max="100" step="1" />
+          <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">磨砂质感</div>
+            <div class="row-desc">标准为分层磨砂玻璃；轻量关闭模糊以获最高帧率</div>
+          </div>
+          <button class="btn" id="toggleGlassBtn"></button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">对话外观与装饰</div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">显示 Gemini 头像</div>
+            <div class="row-desc">在 AI 回复上方显示光环头像与斜切模型标签</div>
+          </div>
+          <button class="btn" id="toggleAvatarBtn"></button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">自定义头像</div>
+            <div class="row-desc" id="customAvatarDesc">开启本功能会禁用主题自带的头像</div>
+          </div>
+          <button class="btn is-off" id="toggleCustomAvatarBtn">未安装 · 前往下载</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">输入框手绘涂鸦</div>
+            <div class="row-desc">在底部输入框四周环绕显示 15 枚阿罗娜/普拉娜手绘涂鸦</div>
+          </div>
+          <button class="btn" id="toggleDoodlesBtn"></button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">双翼徽章与几何装饰</div>
+            <div class="row-desc">显示顶栏日夜横幅、夏莱/联邦学生会双翼水印与几何角纹</div>
+          </div>
+          <button class="btn" id="toggleDecorBtn"></button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">侧边栏动画</div>
+            <div class="row-desc">精简仅指针悬停播放；完整动画在指针离开后也持续播放</div>
+          </div>
+          <div class="seg-inline" id="sidebarAnimGroup">
+            <button class="seg-btn" data-sidebar-anim="lite">精简</button>
+            <button class="seg-btn" data-sidebar-anim="full">完整动画</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">版本与自动更新</div>
+        <div class="update-banner" id="updatePendingBanner">
+          <div class="row-info">
+            <div class="update-banner-title" id="updatePendingTitle">新版本已就绪</div>
+            <div class="update-banner-notes" id="updatePendingNotes"></div>
+          </div>
+          <button class="btn" id="relaunchNowBtn">立即重启生效</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.7.3</span></div>
+            <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
+          </div>
+          <button class="btn" id="checkUpdateBtn">检查更新</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">每 12 小时自动检查更新</div>
+            <div class="row-desc">后台静默拉取轻量主题包并弹窗提醒重启生效</div>
+          </div>
+          <button class="btn" id="toggleAutoUpdateBtn"></button>
+        </div>
+        <div class="row" style="flex-direction:column;align-items:stretch;gap:4px;">
+          <div class="row-info">
+            <div class="row-title">GitHub 镜像前缀</div>
+            <div class="row-desc">留空使用系统代理直连；国内可填入加速前缀（如 https://gh-proxy.com/）</div>
+          </div>
+          <div class="mirror-row">
+            <input type="text" class="text-input" id="mirrorPrefixInput" placeholder="留空直连，如 https://gh-proxy.com/" />
+            <button class="btn" id="saveMirrorBtn">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">修改实时同步生效 · 也可按 Ctrl+Shift+A 呼出悬浮面板</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const token = new URLSearchParams(window.location.search).get("token") || "";
+      async function apiFetch(url, options) {
+        if (window.sidecar && typeof window.sidecar.fetch === "function") {
+          return window.sidecar.fetch(url, options);
+        }
+        const opts = Object.assign({}, options || {});
+        const headers = new Headers(opts.headers || {});
+        headers.set("Content-Type", "application/json");
+        if (token) headers.set("X-Sidecar-Token", token);
+        opts.headers = headers;
+        return fetch(url, opts);
+      }
+
+      let state = {
+        bootEnabled: true,
+        shortcut: "Ctrl+Shift+A",
+        backgroundMode: "auto",
+        backgroundOpacity: 0.60,
+        uiPanelOpacity: 0.88,
+        glassLevel: "standard",
+        showGeminiAvatar: true,
+        showComposerDoodles: true,
+        showThemeDecorations: true,
+        sidebarAnimation: "lite",
+      };
+      let updateState = {
+        version: "1.7.3",
+        autoUpdate: true,
+        checkIntervalHours: 12,
+        mirrorPrefix: "",
+        lastCheckAt: 0,
+        pendingUpdateVersion: null,
+        pendingUpdateNotes: null,
+        isDevMode: false,
+      };
+      let customAvatar = {
+        installed: false,
+        pluginEnabled: false,
+        enabled: false,
+        downloadUrl: "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest",
+      };
+      let hostIsDark = false;
+      let updateStatusHint = "";
+      let isCheckingUpdate = false;
+      let isDraggingRange = false;
+      let lastSliderPushAt = 0;
+      let sliderFlushTimer = null;
+
+      const panelAssetBank = {
+        bannerDay: "",
+        bannerNight: "",
+        clueBrDay: "",
+        clueBrNight: "",
+        loaded: false,
+      };
+
+      const resolveIsNight = () => (
+        state.backgroundMode === "night" ? true : state.backgroundMode === "day" ? false : hostIsDark
+      );
+
+      const syncThemeAttr = () => {
+        document.documentElement.setAttribute("data-theme", resolveIsNight() ? "night" : "day");
+      };
+
+      const syncPanelVisualAssets = () => {
+        const isNight = resolveIsNight();
+        const showDecor = state.showThemeDecorations !== false;
+        const bannerEl = document.getElementById("headerBannerImg");
+        const panelEl = document.getElementById("panelCard");
+
+        if (bannerEl) {
+          const bannerUrl = showDecor ? (isNight ? panelAssetBank.bannerNight : panelAssetBank.bannerDay) : "";
+          bannerEl.style.backgroundImage = bannerUrl ? 'url("' + bannerUrl + '")' : "none";
+          bannerEl.style.opacity = bannerUrl ? "0.92" : "0";
+        }
+        if (panelEl) {
+          const clueUrl = showDecor ? (isNight ? panelAssetBank.clueBrNight : panelAssetBank.clueBrDay) : "";
+          if (clueUrl) {
+            panelEl.style.backgroundImage = 'url("' + clueUrl + '")';
+          } else if (!isNight) {
+            panelEl.style.backgroundImage = "none";
+          }
+        }
+      };
+
+      const initDecorAssets = () => {
+        if (panelAssetBank.loaded) return;
+        panelAssetBank.loaded = true;
+        const iconEl = document.getElementById("schaleIcon");
+        if (iconEl) {
+          const schaleUrl = "/assets/schale-mark.png";
+          iconEl.style.display = "block";
+          iconEl.style.webkitMaskImage = 'url("' + schaleUrl + '")';
+          iconEl.style.maskImage = 'url("' + schaleUrl + '")';
+        }
+        const loadImg = (url, cb, onErr) => {
+          const img = new Image();
+          img.onload = () => cb(img);
+          img.onerror = () => { if (onErr) onErr(); };
+          img.src = url;
+        };
+        const loadFallbackDayBanner = () => {
+          loadImg("/assets/Field_Campaign_Result_Bg.png", (img) => {
+            if (panelAssetBank.bannerDay) return;
+            try {
+              const cvs = document.createElement("canvas");
+              cvs.width = 760;
+              cvs.height = 242;
+              const ctx = cvs.getContext("2d");
+              if (!ctx) return;
+              const iw = img.naturalWidth || img.width;
+              const ih = img.naturalHeight || img.height;
+              const exact = iw >= 2048 && ih >= 600;
+              ctx.drawImage(img, exact ? 420 : 0, exact ? 80 : 0, exact ? 1628 : iw, exact ? 520 : ih, 0, 0, 760, 242);
+              panelAssetBank.bannerDay = cvs.toDataURL("image/jpeg", 0.88);
+              syncPanelVisualAssets();
+            } catch (_) {}
+          });
+        };
+        loadImg("/assets/Emblem_BG_BattlePass_2.png", (img) => {
+          try {
+            const cvs = document.createElement("canvas");
+            cvs.width = 524;
+            cvs.height = 70;
+            const ctx = cvs.getContext("2d");
+            if (!ctx) return;
+            const iw = img.naturalWidth || img.width;
+            const ih = img.naturalHeight || img.height;
+            const exact = iw >= 550 && ih >= 90;
+            ctx.drawImage(img, exact ? 16 : 0, exact ? 18 : 0, exact ? 524 : iw, exact ? 70 : ih, 0, 0, 524, 70);
+            panelAssetBank.bannerDay = cvs.toDataURL("image/png");
+            syncPanelVisualAssets();
+          } catch (_) {
+            loadFallbackDayBanner();
+          }
+        }, loadFallbackDayBanner);
+        loadImg("/assets/Emblem_BG_BattlePass_1.png", (img) => {
+          try {
+            const cvs = document.createElement("canvas");
+            cvs.width = 524;
+            cvs.height = 78;
+            const ctx = cvs.getContext("2d");
+            if (!ctx) return;
+            const iw = img.naturalWidth || img.width;
+            const ih = img.naturalHeight || img.height;
+            const exact = iw >= 550 && ih >= 90;
+            ctx.drawImage(img, exact ? 16 : 0, exact ? 10 : 0, exact ? 524 : iw, exact ? 78 : ih, 0, 0, 524, 78);
+            panelAssetBank.bannerNight = cvs.toDataURL("image/png");
+            syncPanelVisualAssets();
+          } catch (_) {}
+        });
+        loadImg("/assets/Img_ClueSearch_BgComplete_Deco_857.png", (img) => {
+          const makeClue = (fillStyle) => {
+            try {
+              const cvs = document.createElement("canvas");
+              cvs.width = 320;
+              cvs.height = 258;
+              const ctx = cvs.getContext("2d");
+              if (!ctx) return "";
+              ctx.translate(320, 258);
+              ctx.rotate(Math.PI);
+              ctx.drawImage(img, 0, 0, 320, 258);
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              ctx.globalCompositeOperation = "source-in";
+              ctx.fillStyle = fillStyle;
+              ctx.fillRect(0, 0, 320, 258);
+              return cvs.toDataURL("image/png");
+            } catch (_) {
+              return "";
+            }
+          };
+          panelAssetBank.clueBrDay = makeClue("rgba(18, 138, 250, 0.42)");
+          panelAssetBank.clueBrNight = makeClue("rgba(194, 168, 255, 0.40)");
+          syncPanelVisualAssets();
+        });
+      };
+
+      const formatCheckTime = (ts) => {
+        const n = Number(ts || 0);
+        if (!n) return "尚未检查";
+        const diffMin = Math.max(0, Math.floor((Date.now() - n) / 60000));
+        if (diffMin < 1) return "刚刚";
+        if (diffMin < 60) return diffMin + " 分钟前";
+        const diffHour = Math.floor(diffMin / 60);
+        if (diffHour < 24) return diffHour + " 小时前";
+        return Math.floor(diffHour / 24) + " 天前";
+      };
+
+      const renderUpdateSection = () => {
+        const ver = updateState && updateState.version ? String(updateState.version) : "1.7.3";
+        document.getElementById("headerVersionLabel").textContent = "v" + ver;
+        document.getElementById("currentVersionText").textContent = "v" + ver;
+        document.getElementById("devModeBadge").style.display = updateState && updateState.isDevMode ? "inline-block" : "none";
+
+        const bannerEl = document.getElementById("updatePendingBanner");
+        const pendingVer = updateState && updateState.pendingUpdateVersion;
+        bannerEl.classList.toggle("visible", Boolean(pendingVer));
+        if (pendingVer) {
+          document.getElementById("updatePendingTitle").textContent = "新版本 v" + pendingVer + " 已准备就绪";
+          document.getElementById("updatePendingNotes").textContent = updateState.pendingUpdateNotes || "主题资源已完成校验，重启 Antigravity 后立即生效。";
+        }
+
+        document.getElementById("updateStatusDesc").textContent =
+          updateStatusHint || ("上次检查：" + formatCheckTime(updateState && updateState.lastCheckAt));
+
+        const checkBtn = document.getElementById("checkUpdateBtn");
+        checkBtn.disabled = isCheckingUpdate;
+        checkBtn.textContent = isCheckingUpdate ? "检查中..." : "检查更新";
+
+        const autoOn = !updateState || updateState.autoUpdate !== false;
+        const autoBtn = document.getElementById("toggleAutoUpdateBtn");
+        autoBtn.textContent = autoOn ? "已启用" : "已禁用";
+        autoBtn.classList.toggle("is-off", !autoOn);
+
+        const mirrorInput = document.getElementById("mirrorPrefixInput");
+        if (document.activeElement !== mirrorInput) {
+          mirrorInput.value = (updateState && typeof updateState.mirrorPrefix === "string") ? updateState.mirrorPrefix : "";
+        }
+      };
+
+      const renderState = () => {
+        syncThemeAttr();
+        syncPanelVisualAssets();
+        document.getElementById("shortcutLabel").textContent = state.shortcut || "Ctrl+Shift+A";
+
+        const toggleBtn = document.getElementById("toggleBootBtn");
+        toggleBtn.textContent = state.bootEnabled ? "已启用" : "已禁用";
+        toggleBtn.classList.toggle("is-off", !state.bootEnabled);
+
+        const isLite = state.glassLevel === "lite";
+        const toggleGlassBtn = document.getElementById("toggleGlassBtn");
+        toggleGlassBtn.textContent = isLite ? "轻量无模糊" : "标准磨砂";
+        toggleGlassBtn.classList.toggle("is-off", isLite);
+
+        const avatarOn = state.showGeminiAvatar !== false;
+        const toggleAvatarBtn = document.getElementById("toggleAvatarBtn");
+        toggleAvatarBtn.textContent = avatarOn ? "已启用" : "已禁用";
+        toggleAvatarBtn.classList.toggle("is-off", !avatarOn);
+
+        const customAvatarBtn = document.getElementById("toggleCustomAvatarBtn");
+        const customAvatarDesc = document.getElementById("customAvatarDesc");
+        if (customAvatarBtn && customAvatarDesc) {
+          if (!customAvatar.installed) {
+            customAvatarBtn.textContent = "未安装 · 前往下载";
+            customAvatarBtn.classList.add("is-off");
+            customAvatarBtn.disabled = false;
+            customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像";
+          } else if (!customAvatar.pluginEnabled) {
+            customAvatarBtn.textContent = "插件已禁用";
+            customAvatarBtn.classList.add("is-off");
+            customAvatarBtn.disabled = true;
+            customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像（请先在插件页启用对话头像插件）";
+          } else {
+            const cOn = Boolean(customAvatar.enabled);
+            customAvatarBtn.textContent = cOn ? "已启用" : "已禁用";
+            customAvatarBtn.classList.toggle("is-off", !cOn);
+            customAvatarBtn.disabled = false;
+            customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像";
+          }
+        }
+
+        const doodlesOn = state.showComposerDoodles !== false;
+        const toggleDoodlesBtn = document.getElementById("toggleDoodlesBtn");
+        toggleDoodlesBtn.textContent = doodlesOn ? "已启用" : "已禁用";
+        toggleDoodlesBtn.classList.toggle("is-off", !doodlesOn);
+
+        const decorOn = state.showThemeDecorations !== false;
+        const toggleDecorBtn = document.getElementById("toggleDecorBtn");
+        toggleDecorBtn.textContent = decorOn ? "已启用" : "已禁用";
+        toggleDecorBtn.classList.toggle("is-off", !decorOn);
+
+        const sidebarAnimMode = state.sidebarAnimation === "full" ? "full" : "lite";
+        document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.sidebarAnim === sidebarAnimMode);
+        });
+
+        document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.mode === state.backgroundMode);
+        });
+
+        const pct = Math.round((state.backgroundOpacity ?? 0.60) * 100);
+        document.getElementById("opacityRange").value = String(pct);
+        document.getElementById("opacityValue").textContent = pct + "%";
+
+        const uiPct = Math.round((state.uiPanelOpacity ?? 0.88) * 100);
+        document.getElementById("uiOpacityRange").value = String(uiPct);
+        document.getElementById("uiOpacityValue").textContent = uiPct + "%";
+
+        renderUpdateSection();
+      };
+
+      async function pushConfig(partial) {
+        Object.assign(state, partial);
+        renderState();
+        try {
+          const res = await apiFetch("/api/config", {
+            method: "POST",
+            body: JSON.stringify(partial),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.config) {
+              state = Object.assign({}, state, data.config);
+            }
+            if (data && data.customAvatar) {
+              customAvatar = Object.assign({}, customAvatar, data.customAvatar);
+            }
+            if (data && (data.config || data.customAvatar)) {
+              renderState();
+            }
+          }
+        } catch (_) {}
+      }
+
+      function scheduleSliderPush(partial) {
+        Object.assign(state, partial);
+        const now = Date.now();
+        if (now - lastSliderPushAt >= 40) {
+          lastSliderPushAt = now;
+          void pushConfig(partial);
+          return;
+        }
+        if (sliderFlushTimer) clearTimeout(sliderFlushTimer);
+        sliderFlushTimer = setTimeout(() => {
+          lastSliderPushAt = Date.now();
+          void pushConfig(partial);
+        }, 42);
+      }
+
+      async function pullState() {
+        if (isDraggingRange) return;
+        try {
+          const res = await apiFetch("/api/state", { method: "GET" });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data && data.config) state = Object.assign({}, state, data.config);
+          if (data && data.customAvatar) customAvatar = Object.assign({}, customAvatar, data.customAvatar);
+          if (data && data.updateState) updateState = Object.assign({}, updateState, data.updateState);
+          if (typeof data.hostIsDark === "boolean") hostIsDark = data.hostIsDark;
+          renderState();
+        } catch (_) {}
+      }
+
+      function parseCssColorLuminance(colorStr) {
+        const s = String(colorStr || "").trim().toLowerCase();
+        if (s.startsWith("#")) {
+          const hex = s.slice(1);
+          const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+          if (full.length >= 6) {
+            const r = parseInt(full.slice(0, 2), 16);
+            const g = parseInt(full.slice(2, 4), 16);
+            const b = parseInt(full.slice(4, 6), 16);
+            return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          }
+        }
+        const m = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
+        if (m) {
+          return (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+        }
+        return null;
+      }
+
+      window.addEventListener("message", (event) => {
+        if (event.data && event.data.type === "theme-change") {
+          const vars = (event.data.payload && event.data.payload.cssVariables) || {};
+          const bg = vars["--background"] || vars["--vscode-editor-background"];
+          const lum = parseCssColorLuminance(bg);
+          if (lum !== null) {
+            hostIsDark = lum < 0.5;
+            renderState();
+          }
+        }
+      });
+
+      document.getElementById("toggleBootBtn").addEventListener("click", () => {
+        void pushConfig({ bootEnabled: !state.bootEnabled });
+      });
+      document.getElementById("toggleGlassBtn").addEventListener("click", () => {
+        void pushConfig({ glassLevel: state.glassLevel === "lite" ? "standard" : "lite" });
+      });
+      document.getElementById("toggleAvatarBtn").addEventListener("click", () => {
+        void pushConfig({ showGeminiAvatar: state.showGeminiAvatar === false });
+      });
+      document.getElementById("toggleCustomAvatarBtn").addEventListener("click", async () => {
+        if (!customAvatar.installed) {
+          try {
+            await apiFetch("/api/open-url", {
+              method: "POST",
+              body: JSON.stringify({ url: customAvatar.downloadUrl }),
+            });
+          } catch (_) {}
+          return;
+        }
+        if (!customAvatar.pluginEnabled) return;
+        const nextEnabled = !customAvatar.enabled;
+        customAvatar.enabled = nextEnabled;
+        state.showGeminiAvatar = !nextEnabled;
+        renderState();
+        try {
+          const res = await apiFetch("/api/custom-avatar", {
+            method: "POST",
+            body: JSON.stringify({ enabled: nextEnabled }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.config) state = Object.assign({}, state, data.config);
+            if (data && data.customAvatar) customAvatar = Object.assign({}, customAvatar, data.customAvatar);
+            renderState();
+          }
+        } catch (_) {}
+      });
+      document.getElementById("toggleDoodlesBtn").addEventListener("click", () => {
+        void pushConfig({ showComposerDoodles: state.showComposerDoodles === false });
+      });
+      document.getElementById("toggleDecorBtn").addEventListener("click", () => {
+        void pushConfig({ showThemeDecorations: state.showThemeDecorations === false });
+      });
+      document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          void pushConfig({ sidebarAnimation: btn.dataset.sidebarAnim === "full" ? "full" : "lite" });
+        });
+      });
+      document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          void pushConfig({ backgroundMode: btn.dataset.mode });
+        });
+      });
+
+      const opacityRange = document.getElementById("opacityRange");
+      opacityRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
+      opacityRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      opacityRange.addEventListener("input", () => {
+        const pct = Number(opacityRange.value);
+        document.getElementById("opacityValue").textContent = pct + "%";
+        scheduleSliderPush({ backgroundOpacity: Math.round(pct) / 100 });
+      });
+
+      const uiOpacityRange = document.getElementById("uiOpacityRange");
+      uiOpacityRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
+      uiOpacityRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      uiOpacityRange.addEventListener("input", () => {
+        const pct = Number(uiOpacityRange.value);
+        document.getElementById("uiOpacityValue").textContent = pct + "%";
+        scheduleSliderPush({ uiPanelOpacity: Math.round(pct) / 100 });
+      });
+
+      document.getElementById("checkUpdateBtn").addEventListener("click", async () => {
+        if (isCheckingUpdate) return;
+        isCheckingUpdate = true;
+        updateStatusHint = "正在连接 GitHub Release 检查更新...";
+        renderUpdateSection();
+        try {
+          const res = await apiFetch("/api/update/check", { method: "POST", body: "{}" });
+          const data = await res.json();
+          if (data && data.updateState) updateState = data.updateState;
+          if (!data || !data.ok) {
+            updateStatusHint = "检查失败：" + ((data && data.error) || "请检查网络或代理/镜像设置");
+          } else if (data.result && (data.result.status === "updated" || data.result.status === "updated_staged")) {
+            updateStatusHint = "新版本 v" + data.result.version + " 已下载并校验完成，请点击「立即重启生效」";
+          } else {
+            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.7.3") + ")";
+          }
+        } catch (err) {
+          updateStatusHint = "检查失败：" + (err && err.message ? err.message : "网络异常");
+        } finally {
+          isCheckingUpdate = false;
+          renderUpdateSection();
+        }
+      });
+
+      document.getElementById("toggleAutoUpdateBtn").addEventListener("click", async () => {
+        const nextAuto = !(!updateState || updateState.autoUpdate !== false);
+        updateState = Object.assign({}, updateState, { autoUpdate: nextAuto });
+        updateStatusHint = nextAuto ? "已开启每 12 小时自动检查更新" : "已关闭自动检查更新";
+        renderUpdateSection();
+        try {
+          const res = await apiFetch("/api/update/config", {
+            method: "POST",
+            body: JSON.stringify({ autoUpdate: nextAuto }),
+          });
+          const data = await res.json();
+          if (data && data.updateState) updateState = data.updateState;
+        } catch (_) {}
+      });
+
+      document.getElementById("saveMirrorBtn").addEventListener("click", async () => {
+        const mirrorInput = document.getElementById("mirrorPrefixInput");
+        const val = mirrorInput ? mirrorInput.value.trim() : "";
+        updateState = Object.assign({}, updateState, { mirrorPrefix: val });
+        updateStatusHint = val ? "已保存 GitHub 镜像前缀" : "已恢复直连（无镜像前缀）";
+        renderUpdateSection();
+        try {
+          const res = await apiFetch("/api/update/config", {
+            method: "POST",
+            body: JSON.stringify({ mirrorPrefix: val }),
+          });
+          const data = await res.json();
+          if (data && data.updateState) updateState = data.updateState;
+        } catch (_) {}
+      });
+
+      document.getElementById("relaunchNowBtn").addEventListener("click", async () => {
+        try {
+          await apiFetch("/api/relaunch", { method: "POST", body: "{}" });
+        } catch (_) {}
+      });
+
+      window.addEventListener("focus", () => { void pullState(); });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") void pullState();
+      });
+      setInterval(() => {
+        if (document.visibilityState === "visible") void pullState();
+      }, 2500);
+
+      initDecorAssets();
+      void pullState();
+    })();
+  </script>
+</body>
+</html>

@@ -3,13 +3,17 @@ mod lifecycle;
 mod patcher;
 mod paths;
 mod plugin;
+mod sidecar;
 mod updater;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use lifecycle::{handle_deferred_swap, handle_hook_session_start, handle_watch_update};
 use patcher::{inspect_asar, patch_asar_in_place, unpatch_asar_in_place, LOADER_VERSION};
-use paths::{detect_asar_path, plugin_binary_path, plugin_root, relaunch_antigravity};
+use paths::{
+    detect_asar_path, is_safe_plugin_dir_to_delete, plugin_binary_path, plugin_root,
+    relaunch_antigravity,
+};
 use plugin::{
     extract_runtime_zip_atomic, install_self_binary, read_state, write_plugin_manifests,
     write_state, DEFAULT_VERSION, EMBEDDED_RUNTIME_ZIP,
@@ -133,6 +137,13 @@ enum Commands {
         #[arg(long)]
         pid: Option<u32>,
     },
+    /// 启动右侧 Overview -> Plugins Sidecar 控制面板本地 HTTP 服务
+    Sidecar {
+        #[arg(long)]
+        port: Option<u16>,
+        #[arg(long)]
+        token: Option<String>,
+    },
     /// 输出引擎与内嵌运行时版本
     Version,
 }
@@ -190,10 +201,11 @@ fn run_install<F: Fn(&str)>(
     state.pending_update_notes = None;
     state.pending_loader_upgrade = false;
     state.dev_repo_root = dev_repo.map(|p| {
-        fs::canonicalize(p)
+        let s = fs::canonicalize(p)
             .unwrap_or_else(|_| p.clone())
             .to_string_lossy()
-            .to_string()
+            .to_string();
+        s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
     });
 
     log(&format!("[4/5] 就地增量注入 Antigravity: {}", asar_path.display()));
@@ -253,15 +265,18 @@ fn run_uninstall<F: Fn(&str)>(
 
     let mut self_inside_plugin_dir = false;
     if !keep_config && root.exists() {
+        if !is_safe_plugin_dir_to_delete(&root) {
+            anyhow::bail!("安全拦截：拒绝删除非本插件专属目录 {}", root.display());
+        }
         log(&format!("[2/2] 清理插件目录: {}", root.display()));
-        // 最优先删除清单与钩子，确保残留会话中的 SessionStart 钩子不会反向触发重装
+        // 最优先删除 sidecars、清单与钩子，确保 Antigravity 停止托管且残留会话不会触发重装
         for f in ["hooks.json", "plugin.json", "state.json"] {
             let p = root.join(f);
             if p.exists() {
                 let _ = fs::remove_file(&p);
             }
         }
-        for sub in ["runtime", "backup", "staging", "assets"] {
+        for sub in ["sidecars", "runtime", "backup", "staging", "assets"] {
             let p = root.join(sub);
             if p.exists() {
                 let _ = fs::remove_dir_all(&p);
@@ -286,6 +301,9 @@ fn run_uninstall<F: Fn(&str)>(
 }
 
 fn schedule_self_cleanup_on_exit(dir: &Path) {
+    if !is_safe_plugin_dir_to_delete(dir) {
+        return;
+    }
     #[cfg(target_os = "windows")]
     {
         let dir_str = dir.to_string_lossy().replace('"', "");
@@ -737,6 +755,14 @@ fn main() {
                 pid,
             );
             0
+        }
+        Some(Commands::Sidecar { port, token }) => {
+            if let Err(err) = sidecar::run_sidecar_server(port, token) {
+                eprintln!("[sidecar error] {err:#}");
+                1
+            } else {
+                0
+            }
         }
         Some(Commands::Version) => {
             println!("ag-shittim-chest v{DEFAULT_VERSION} (loaderVersion={LOADER_VERSION})");

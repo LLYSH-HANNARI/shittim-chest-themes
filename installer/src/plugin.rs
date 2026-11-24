@@ -10,7 +10,7 @@ use zip::ZipArchive;
 
 /// 编译期内嵌的离线运行时包（构建时由 package-runtime.mjs 生成）
 pub const EMBEDDED_RUNTIME_ZIP: &[u8] = include_bytes!(env!("SHITTIM_RUNTIME_ZIP_PATH"));
-pub const DEFAULT_VERSION: &str = "1.7.0";
+pub const DEFAULT_VERSION: &str = "1.7.3";
 pub const REPO_URL: &str = "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,6 +202,36 @@ pub fn write_plugin_manifests(plugin_root: &Path, version: &str) -> Result<()> {
         serde_json::to_string_pretty(&hooks_json)?,
     )?;
 
+    // 注册右侧 Overview -> Plugins 原生 Sidecar 控制面板
+    let sidecar_dir = plugin_root.join("sidecars").join("shittim_panel");
+    fs::create_dir_all(&sidecar_dir)?;
+    let bin_path = plugin_binary_path(plugin_root);
+    let sidecar_json = serde_json::json!({
+        "command": bin_path.to_string_lossy(),
+        "args": ["sidecar"],
+        "restart_policy": "always",
+        "display_name": "什亭之匣控制面板",
+        "description": "什亭之匣启动动画、阿罗娜/普拉娜日夜主题、透明度与自动更新设置",
+        "has_web_ui": true,
+        "agent_permissions": {
+            "allows_user_interactions": false
+        },
+        "ui_config": {
+            "display_name": "什亭之匣控制面板",
+            "views": [
+                {
+                    "path": "/",
+                    "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+                    "title": "什亭之匣"
+                }
+            ]
+        }
+    });
+    fs::write(
+        sidecar_dir.join("sidecar.json"),
+        serde_json::to_string_pretty(&sidecar_json)?,
+    )?;
+
     Ok(())
 }
 
@@ -213,11 +243,14 @@ pub fn install_self_binary(plugin_root: &Path) -> Result<std::path::PathBuf> {
     }
     let current_exe = env::current_exe().context("获取当前可执行文件路径失败")?;
     if current_exe != dest {
-        // 若目标正在被占用，先重命名旧文件再拷贝
+        // 若目标正在被占用（例如 Sidecar 正在运行），先尝试重命名旧文件再拷贝
         if dest.exists() {
             let old = dest.with_extension("old");
             let _ = fs::remove_file(&old);
-            let _ = fs::rename(&dest, &old);
+            if fs::rename(&dest, &old).is_err() {
+                let fallback_old = dest.with_extension(format!("old.{}", std::process::id()));
+                let _ = fs::rename(&dest, &fallback_old);
+            }
         }
         fs::copy(&current_exe, &dest)
             .with_context(|| format!("复制引擎到 {} 失败", dest.display()))?;

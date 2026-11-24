@@ -139,7 +139,7 @@ fn build_http_agent() -> ureq::Agent {
     let mut builder = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(12))
         .timeout_read(Duration::from_secs(45))
-        .user_agent("ag-shittim-chest/1.7.0");
+        .user_agent("ag-shittim-chest/1.7.3");
 
     let env_proxy = env::var("HTTPS_PROXY")
         .or_else(|_| env::var("https_proxy"))
@@ -330,6 +330,7 @@ mod tests {
     #[test]
     fn semver_and_throttle_checks() {
         assert!(is_newer_version("1.7.1", "1.7.0"));
+        assert!(is_newer_version("1.7.2", "1.7.1"));
         assert!(is_newer_version("v1.8.0", "1.7.9"));
         assert!(!is_newer_version("1.7.0", "1.7.0"));
         assert!(!is_newer_version("1.6.6", "1.7.0"));
