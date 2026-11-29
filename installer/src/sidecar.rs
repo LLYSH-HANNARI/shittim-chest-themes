@@ -129,7 +129,15 @@ fn default_shittim_config() -> Value {
         "showGeminiAvatar": true,
         "showComposerDoodles": true,
         "showThemeDecorations": true,
-        "sidebarAnimation": "lite"
+        "sidebarAnimation": "lite",
+        "cursorFxEnabled": true,
+        "cursorFxClickEnabled": true,
+        "cursorFxTrailEnabled": true,
+        "cursorFxTrailAlways": false,
+        "cursorFxColorMode": "auto",
+        "cursorFxCustomColor": "#4ca7ff",
+        "cursorFxScale": 1.0,
+        "cursorFxOpacity": 0.90
     })
 }
 
@@ -181,6 +189,54 @@ fn normalize_shittim_config(raw: &Value) -> Value {
     if !matches!(sidebar_anim, "lite" | "full") {
         dst.insert("sidebarAnimation".to_string(), json!("lite"));
     }
+
+    if dst.get("cursorFxEnabled").and_then(|v| v.as_bool()).is_none() {
+        dst.insert("cursorFxEnabled".to_string(), json!(true));
+    }
+    if dst.get("cursorFxClickEnabled").and_then(|v| v.as_bool()).is_none() {
+        dst.insert("cursorFxClickEnabled".to_string(), json!(true));
+    }
+    if dst.get("cursorFxTrailEnabled").and_then(|v| v.as_bool()).is_none() {
+        dst.insert("cursorFxTrailEnabled".to_string(), json!(true));
+    }
+    if dst.get("cursorFxTrailAlways").and_then(|v| v.as_bool()).is_none() {
+        dst.insert("cursorFxTrailAlways".to_string(), json!(false));
+    }
+    let fx_color_mode = dst
+        .get("cursorFxColorMode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("auto");
+    if !matches!(fx_color_mode, "auto" | "arona" | "plana" | "custom") {
+        dst.insert("cursorFxColorMode".to_string(), json!("auto"));
+    }
+    let fx_custom_color = dst
+        .get("cursorFxCustomColor")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .unwrap_or("#4ca7ff");
+    let valid_hex = fx_custom_color.len() == 7
+        && fx_custom_color.starts_with('#')
+        && fx_custom_color[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    dst.insert(
+        "cursorFxCustomColor".to_string(),
+        json!(if valid_hex {
+            fx_custom_color.to_ascii_lowercase()
+        } else {
+            "#4ca7ff".to_string()
+        }),
+    );
+    let fx_scale = dst
+        .get("cursorFxScale")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(1.0);
+    let fx_scale_clamped = ((fx_scale.clamp(0.5, 1.8)) * 100.0).round() / 100.0;
+    dst.insert("cursorFxScale".to_string(), json!(fx_scale_clamped));
+    let fx_opacity = dst
+        .get("cursorFxOpacity")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.90);
+    let fx_opacity_clamped = ((fx_opacity.clamp(0.2, 1.0)) * 100.0).round() / 100.0;
+    dst.insert("cursorFxOpacity".to_string(), json!(fx_opacity_clamped));
     cfg
 }
 
@@ -251,6 +307,27 @@ fn resolve_sidecar_html(root: &Path) -> Result<Vec<u8>> {
         }
     }
     Ok(b"<!DOCTYPE html><html><body style=\"font-family:sans-serif;padding:16px;\">Shittim Chest Sidecar HTML not found.</body></html>".to_vec())
+}
+
+fn resolve_cursor_fx_runtime_js(root: &Path) -> Option<Vec<u8>> {
+    let state = read_state(root);
+    let mut candidates = Vec::new();
+    if let Some(dev_repo) = state.dev_repo_root.as_deref() {
+        if !dev_repo.trim().is_empty() {
+            candidates.push(PathBuf::from(dev_repo).join("src").join("cursor-fx.runtime.js"));
+        }
+    }
+    candidates.push(root.join("runtime").join("cursor-fx.runtime.js"));
+    candidates.push(root.join("backup").join("cursor-fx.runtime.js"));
+
+    for p in candidates {
+        if p.exists() {
+            if let Ok(bytes) = fs::read(&p) {
+                return Some(bytes);
+            }
+        }
+    }
+    None
 }
 
 fn resolve_preload_js() -> Vec<u8> {
@@ -444,6 +521,10 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             let js = resolve_preload_js();
             send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js);
         }
+        ("GET", "/cursor-fx.runtime.js") => match resolve_cursor_fx_runtime_js(&root) {
+            Some(js) => send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js),
+            None => send_response(&mut stream, "404 Not Found", "text/plain", b"Not found"),
+        },
         ("GET", p) if p.starts_with("/assets/") => {
             let name = &p["/assets/".len()..];
             match resolve_asset_bytes(&root, name) {

@@ -87,6 +87,9 @@ let cachedAvatarDataUrls = null;
 /** 缓存已解析的夏莱徽标 / 光环 Data URL */
 let cachedDecorDataUrls = null;
 
+/** 缓存已读取的光标特效精简运行时源码（避免每次同步配置重复读盘） */
+let cachedCursorFxRuntimeScript = null;
+
 /** 当前进程会话级随机任务栏与托盘图标信息（同一次启动内多窗口保持一致） */
 let cachedSessionTaskbarIconInfo = undefined;
 
@@ -127,6 +130,7 @@ function initShittimRuntime(ctx) {
             cachedAvatarDataUrls = null;
             cachedDecorDataUrls = null;
         }
+        cachedCursorFxRuntimeScript = null;
     }
 
     // 仅在确认插件启用且完成 initShittimRuntime 后解耦进程级 AUMID、洗白受污染快捷方式并初始化窗口级 v5 图标信息
@@ -153,6 +157,14 @@ const DEFAULT_CONFIG = {
     showComposerDoodles: true,
     showThemeDecorations: true,
     sidebarAnimation: "lite", // "lite" | "full"
+    cursorFxEnabled: true,
+    cursorFxClickEnabled: true,
+    cursorFxTrailEnabled: true,
+    cursorFxTrailAlways: false,
+    cursorFxColorMode: "auto", // "auto" | "arona" | "plana" | "custom"
+    cursorFxCustomColor: "#4ca7ff",
+    cursorFxScale: 1.0,
+    cursorFxOpacity: 0.90,
 };
 
 /**
@@ -817,6 +829,33 @@ function normalizeConfig(raw) {
         ? cfg.sidebarAnimation
         : DEFAULT_CONFIG.sidebarAnimation;
 
+    cfg.cursorFxEnabled = typeof cfg.cursorFxEnabled === "boolean"
+        ? cfg.cursorFxEnabled
+        : DEFAULT_CONFIG.cursorFxEnabled;
+    cfg.cursorFxClickEnabled = typeof cfg.cursorFxClickEnabled === "boolean"
+        ? cfg.cursorFxClickEnabled
+        : DEFAULT_CONFIG.cursorFxClickEnabled;
+    cfg.cursorFxTrailEnabled = typeof cfg.cursorFxTrailEnabled === "boolean"
+        ? cfg.cursorFxTrailEnabled
+        : DEFAULT_CONFIG.cursorFxTrailEnabled;
+    cfg.cursorFxTrailAlways = typeof cfg.cursorFxTrailAlways === "boolean"
+        ? cfg.cursorFxTrailAlways
+        : DEFAULT_CONFIG.cursorFxTrailAlways;
+    cfg.cursorFxColorMode = ["auto", "arona", "plana", "custom"].includes(cfg.cursorFxColorMode)
+        ? cfg.cursorFxColorMode
+        : DEFAULT_CONFIG.cursorFxColorMode;
+    cfg.cursorFxCustomColor = typeof cfg.cursorFxCustomColor === "string" && /^#[0-9a-fA-F]{6}$/.test(cfg.cursorFxCustomColor.trim())
+        ? cfg.cursorFxCustomColor.trim().toLowerCase()
+        : DEFAULT_CONFIG.cursorFxCustomColor;
+    const cursorScaleNum = Number(cfg.cursorFxScale);
+    cfg.cursorFxScale = Number.isFinite(cursorScaleNum)
+        ? Math.max(0.5, Math.min(1.8, Math.round(cursorScaleNum * 100) / 100))
+        : DEFAULT_CONFIG.cursorFxScale;
+    const cursorOpacityNum = Number(cfg.cursorFxOpacity);
+    cfg.cursorFxOpacity = Number.isFinite(cursorOpacityNum)
+        ? Math.max(0.2, Math.min(1.0, Math.round(cursorOpacityNum * 100) / 100))
+        : DEFAULT_CONFIG.cursorFxOpacity;
+
     return cfg;
 }
 
@@ -1110,6 +1149,54 @@ function getDecorDataUrls() {
         };
     }
     return cachedDecorDataUrls;
+}
+
+/**
+ * 读取并缓存光标特效精简运行时脚本（cursor-fx.runtime.js）
+ * @returns {string}
+ */
+function getCursorFxRuntimeScript() {
+    if (typeof cachedCursorFxRuntimeScript === "string") {
+        return cachedCursorFxRuntimeScript;
+    }
+    const candidates = [
+        path.join(runtimeContext.runtimeDir || defaultPaths.runtimeDir, "cursor-fx.runtime.js"),
+        path.join(__dirname, "cursor-fx.runtime.js"),
+    ];
+    for (let i = 0; i < candidates.length; i += 1) {
+        const p = candidates[i];
+        try {
+            if (p && fs.existsSync(p)) {
+                cachedCursorFxRuntimeScript = fs.readFileSync(p, "utf8");
+                return cachedCursorFxRuntimeScript;
+            }
+        }
+        catch (_) {
+            // Try next candidate
+        }
+    }
+    cachedCursorFxRuntimeScript = "";
+    return "";
+}
+
+/**
+ * 组装下发给浏览器端 __shittimCursorFx.apply(...) 的标准配置载荷
+ * @param {object} cfg
+ * @param {boolean} isNight
+ */
+function buildCursorFxPayload(cfg, isNight) {
+    return {
+        enabled: cfg.cursorFxEnabled !== false,
+        clickEnabled: cfg.cursorFxClickEnabled !== false,
+        trailEnabled: cfg.cursorFxTrailEnabled !== false,
+        trailAlways: Boolean(cfg.cursorFxTrailAlways),
+        colorMode: cfg.cursorFxColorMode || "auto",
+        customColor: cfg.cursorFxCustomColor || "#4ca7ff",
+        scale: Number.isFinite(Number(cfg.cursorFxScale)) ? Number(cfg.cursorFxScale) : 1.0,
+        opacity: Number.isFinite(Number(cfg.cursorFxOpacity)) ? Number(cfg.cursorFxOpacity) : 0.90,
+        isNight: Boolean(isNight),
+        lazy: true,
+    };
 }
 
 /**
@@ -2244,6 +2331,7 @@ function setupBackgroundController(win) {
     const avatarUrls = getAvatarDataUrls();
     const targetWc = getTargetHubWebContents(win);
     let rendererAssetsSynced = false;
+    let rendererCursorFxInjected = false;
 
     const buildAssetBankScript = () => {
         const assetBankPayload = JSON.stringify({
@@ -2288,7 +2376,21 @@ function setupBackgroundController(win) {
             showThemeDecorations: cfg.showThemeDecorations !== false,
             sidebarAnimation: cfg.sidebarAnimation === "full" ? "full" : "lite",
             hostIsDarkHint: readAntigravitySettingsIsDark(),
+            cursorFx: buildCursorFxPayload(cfg, false),
         });
+
+        // 仅在光标特效开启且尚未向当前页面注入运行时时按需下发一次，避免每次拖动滑杆重复序列化
+        const needCursorFxInject = cfg.cursorFxEnabled !== false && !rendererCursorFxInjected;
+        let cursorFxRuntimePromise = Promise.resolve();
+        if (needCursorFxInject) {
+            const fxRuntimeCode = getCursorFxRuntimeScript();
+            if (fxRuntimeCode) {
+                rendererCursorFxInjected = true;
+                cursorFxRuntimePromise = targetWc.executeJavaScript(fxRuntimeCode).catch(() => {
+                    rendererCursorFxInjected = false;
+                });
+            }
+        }
 
         const script = `
           ${assetInitScript}(() => {
@@ -4498,6 +4600,9 @@ function setupBackgroundController(win) {
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
               applyShittimHomeHero(cur);
               applyGeminiAvatars(cur);
+              if (window.__shittimCursorFx && cur.cursorFx) {
+                window.__shittimCursorFx.apply({ ...cur.cursorFx, isNight: useNight });
+              }
 
               const stateKey = [
                 cur.mode,
@@ -6871,10 +6976,15 @@ function setupBackgroundController(win) {
           })();
         `;
 
-        void targetWc.executeJavaScript(script).catch(() => {
-            if (needAssets) {
-                rendererAssetsSynced = false;
+        void cursorFxRuntimePromise.then(() => {
+            if (win.isDestroyed() || !targetWc || targetWc.isDestroyed()) {
+                return;
             }
+            return targetWc.executeJavaScript(script).catch(() => {
+                if (needAssets) {
+                    rendererAssetsSynced = false;
+                }
+            });
         });
     };
 
@@ -6899,6 +7009,7 @@ function setupBackgroundController(win) {
 
     const onDidFinishLoad = () => {
         rendererAssetsSynced = false;
+        rendererCursorFxInjected = false;
         syncBackgroundToRenderer(loadConfig());
     };
     if (targetWc && !targetWc.isDestroyed()) {
@@ -7411,6 +7522,43 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       color: var(--text-muted);
       padding-top: 4px;
     }
+    .fx-sub-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: opacity 0.18s ease;
+    }
+    .fx-sub-wrap.is-disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .fx-color-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-bg-alt, rgba(128, 128, 128, 0.06));
+    }
+    .fx-color-row.visible {
+      display: flex;
+    }
+    .fx-color-picker {
+      width: 34px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .fx-color-hex {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      opacity: 0.85;
+    }
   </style>
 </head>
 <body>
@@ -7514,6 +7662,67 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
           <div class="seg-inline" id="sidebarAnimGroup">
             <button class="seg-btn" data-sidebar-anim="lite">精简</button>
             <button class="seg-btn" data-sidebar-anim="full">完整动画</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">鼠标特效与光标拖尾</div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">启用蔚蓝档案鼠标特效</div>
+            <div class="row-desc">点击溶解圆环、碎片爆发与光标拖尾（WebGL2 优先，静止零占用）</div>
+          </div>
+          <button class="btn" id="toggleCursorFxBtn"></button>
+        </div>
+        <div class="fx-sub-wrap" id="cursorFxSubWrap">
+          <div class="row">
+            <div class="row-info">
+              <div class="row-title">点击特效</div>
+              <div class="row-desc">点击界面时触发圆环扩散、中心光盘与几何碎片</div>
+            </div>
+            <button class="btn" id="toggleCursorClickBtn"></button>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <div class="row-title">光标拖尾</div>
+              <div class="row-desc">沿鼠标滑动轨迹绘制渐隐光带</div>
+            </div>
+            <button class="btn" id="toggleCursorTrailBtn"></button>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <div class="row-title">常驻拖尾</div>
+              <div class="row-desc">关闭时按住拖动触发（还原游戏）；开启后移动鼠标即显示</div>
+            </div>
+            <button class="btn" id="toggleCursorTrailAlwaysBtn"></button>
+          </div>
+          <div class="seg-group" id="cursorColorModeGroup">
+            <button class="seg-btn" data-fx-color="auto">跟随日夜</button>
+            <button class="seg-btn" data-fx-color="arona">经典蓝</button>
+            <button class="seg-btn" data-fx-color="plana">普拉娜紫</button>
+            <button class="seg-btn" data-fx-color="custom">自定义</button>
+          </div>
+          <div class="fx-color-row" id="cursorCustomColorRow">
+            <span class="row-title" style="font-size:12px;">自定义特效色</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="fx-color-hex" id="cursorCustomColorHex">#4ca7ff</span>
+              <input type="color" class="fx-color-picker" id="cursorCustomColorInput" value="#4ca7ff" />
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <div class="slider-head">
+              <span>特效缩放</span>
+              <span id="cursorScaleValue">100%</span>
+            </div>
+            <input type="range" id="cursorScaleRange" min="50" max="180" step="5" />
+          </div>
+          <div class="slider-wrap">
+            <div class="slider-head">
+              <span>特效透明度</span>
+              <span id="cursorOpacityValue">90%</span>
+            </div>
+            <input type="range" id="cursorOpacityRange" min="20" max="100" step="1" />
           </div>
         </div>
       </div>
@@ -7722,9 +7931,27 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       document.documentElement.setAttribute("data-theme", resolveIsNight() ? "night" : "day");
     };
 
+    const syncPanelCursorFx = () => {
+      if (!window.__shittimCursorFx) return;
+      window.__shittimCursorFx.apply({
+        enabled: state.cursorFxEnabled !== false,
+        clickEnabled: state.cursorFxClickEnabled !== false,
+        trailEnabled: state.cursorFxTrailEnabled !== false,
+        trailAlways: Boolean(state.cursorFxTrailAlways),
+        colorMode: state.cursorFxColorMode || "auto",
+        customColor: state.cursorFxCustomColor || "#4ca7ff",
+        scale: Number.isFinite(Number(state.cursorFxScale)) ? Number(state.cursorFxScale) : 1.0,
+        opacity: Number.isFinite(Number(state.cursorFxOpacity)) ? Number(state.cursorFxOpacity) : 0.90,
+        isNight: resolveIsNight(),
+        lazy: true,
+      });
+    };
+    window.__shittimSyncCursorFx = syncPanelCursorFx;
+
     const renderState = () => {
       syncThemeAttr();
       syncPanelVisualAssets();
+      syncPanelCursorFx();
       document.getElementById("shortcutLabel").textContent = state.shortcut || "Ctrl+Shift+A";
 
       const toggleBtn = document.getElementById("toggleBootBtn");
@@ -7789,6 +8016,46 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       const uiPct = Math.round((state.uiPanelOpacity ?? 0.88) * 100);
       document.getElementById("uiOpacityRange").value = String(uiPct);
       document.getElementById("uiOpacityValue").textContent = uiPct + "%";
+
+      const fxEnabled = state.cursorFxEnabled !== false;
+      const fxBtn = document.getElementById("toggleCursorFxBtn");
+      fxBtn.textContent = fxEnabled ? "已启用" : "已禁用";
+      fxBtn.classList.toggle("is-off", !fxEnabled);
+      document.getElementById("cursorFxSubWrap").classList.toggle("is-disabled", !fxEnabled);
+
+      const fxClickOn = state.cursorFxClickEnabled !== false;
+      const fxClickBtn = document.getElementById("toggleCursorClickBtn");
+      fxClickBtn.textContent = fxClickOn ? "已启用" : "已禁用";
+      fxClickBtn.classList.toggle("is-off", !fxClickOn);
+
+      const fxTrailOn = state.cursorFxTrailEnabled !== false;
+      const fxTrailBtn = document.getElementById("toggleCursorTrailBtn");
+      fxTrailBtn.textContent = fxTrailOn ? "已启用" : "已禁用";
+      fxTrailBtn.classList.toggle("is-off", !fxTrailOn);
+
+      const fxTrailAlways = Boolean(state.cursorFxTrailAlways);
+      const fxTrailAlwaysBtn = document.getElementById("toggleCursorTrailAlwaysBtn");
+      fxTrailAlwaysBtn.textContent = fxTrailAlways ? "移动常驻" : "按住拖动";
+      fxTrailAlwaysBtn.classList.toggle("is-off", !fxTrailAlways);
+
+      const fxColorMode = state.cursorFxColorMode || "auto";
+      document.querySelectorAll("#cursorColorModeGroup .seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.fxColor === fxColorMode);
+      });
+      const fxCustomHex = typeof state.cursorFxCustomColor === "string" && /^#[0-9a-fA-F]{6}$/.test(state.cursorFxCustomColor)
+        ? state.cursorFxCustomColor.toLowerCase()
+        : "#4ca7ff";
+      document.getElementById("cursorCustomColorRow").classList.toggle("visible", fxColorMode === "custom");
+      document.getElementById("cursorCustomColorInput").value = fxCustomHex;
+      document.getElementById("cursorCustomColorHex").textContent = fxCustomHex;
+
+      const fxScalePct = Math.round((state.cursorFxScale ?? 1.0) * 100);
+      document.getElementById("cursorScaleRange").value = String(fxScalePct);
+      document.getElementById("cursorScaleValue").textContent = fxScalePct + "%";
+
+      const fxOpacityPct = Math.round((state.cursorFxOpacity ?? 0.90) * 100);
+      document.getElementById("cursorOpacityRange").value = String(fxOpacityPct);
+      document.getElementById("cursorOpacityValue").textContent = fxOpacityPct + "%";
     };
 
     document.getElementById("closeBtn").addEventListener("click", () => sendCmd("close"));
@@ -7838,6 +8105,58 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         renderState();
         sendCmd("updateConfig", { sidebarAnimation: state.sidebarAnimation });
       });
+    });
+
+    document.getElementById("toggleCursorFxBtn").addEventListener("click", () => {
+      state.cursorFxEnabled = state.cursorFxEnabled === false;
+      renderState();
+      sendCmd("updateConfig", { cursorFxEnabled: state.cursorFxEnabled });
+    });
+    document.getElementById("toggleCursorClickBtn").addEventListener("click", () => {
+      state.cursorFxClickEnabled = state.cursorFxClickEnabled === false;
+      renderState();
+      sendCmd("updateConfig", { cursorFxClickEnabled: state.cursorFxClickEnabled });
+    });
+    document.getElementById("toggleCursorTrailBtn").addEventListener("click", () => {
+      state.cursorFxTrailEnabled = state.cursorFxTrailEnabled === false;
+      renderState();
+      sendCmd("updateConfig", { cursorFxTrailEnabled: state.cursorFxTrailEnabled });
+    });
+    document.getElementById("toggleCursorTrailAlwaysBtn").addEventListener("click", () => {
+      state.cursorFxTrailAlways = !state.cursorFxTrailAlways;
+      renderState();
+      sendCmd("updateConfig", { cursorFxTrailAlways: state.cursorFxTrailAlways });
+    });
+    document.querySelectorAll("#cursorColorModeGroup .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.cursorFxColorMode = btn.dataset.fxColor || "auto";
+        renderState();
+        sendCmd("updateConfig", { cursorFxColorMode: state.cursorFxColorMode });
+      });
+    });
+    const cursorCustomColorInput = document.getElementById("cursorCustomColorInput");
+    cursorCustomColorInput.addEventListener("input", () => {
+      const hex = String(cursorCustomColorInput.value || "#4ca7ff").toLowerCase();
+      state.cursorFxCustomColor = hex;
+      document.getElementById("cursorCustomColorHex").textContent = hex;
+      syncPanelCursorFx();
+      sendCmd("updateConfig", { cursorFxCustomColor: hex });
+    });
+    const cursorScaleRange = document.getElementById("cursorScaleRange");
+    cursorScaleRange.addEventListener("input", () => {
+      const pct = Number(cursorScaleRange.value);
+      state.cursorFxScale = Math.round(pct) / 100;
+      document.getElementById("cursorScaleValue").textContent = pct + "%";
+      syncPanelCursorFx();
+      sendCmd("updateConfig", { cursorFxScale: state.cursorFxScale });
+    });
+    const cursorOpacityRange = document.getElementById("cursorOpacityRange");
+    cursorOpacityRange.addEventListener("input", () => {
+      const pct = Number(cursorOpacityRange.value);
+      state.cursorFxOpacity = Math.round(pct) / 100;
+      document.getElementById("cursorOpacityValue").textContent = pct + "%";
+      syncPanelCursorFx();
+      sendCmd("updateConfig", { cursorFxOpacity: state.cursorFxOpacity });
     });
 
     document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
@@ -8210,6 +8529,17 @@ function setupSettingsPanelController(win) {
             void view.webContents
                 .executeJavaScript(`window.__shittimSetPanelAssets && window.__shittimSetPanelAssets(${panelAssets});`)
                 .catch(() => {});
+            const fxRuntimeCode = getCursorFxRuntimeScript();
+            if (fxRuntimeCode) {
+                void view.webContents
+                    .executeJavaScript(fxRuntimeCode)
+                    .then(() => {
+                        if (!win.isDestroyed() && !view.webContents.isDestroyed()) {
+                            return view.webContents.executeJavaScript(`window.__shittimSyncCursorFx && window.__shittimSyncCursorFx();`);
+                        }
+                    })
+                    .catch(() => {});
+            }
         });
         void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
         win.contentView.addChildView(view);

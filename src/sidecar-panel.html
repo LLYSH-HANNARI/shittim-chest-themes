@@ -373,7 +373,45 @@
       color: var(--text-muted);
       padding-top: 4px;
     }
+    .fx-sub-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: opacity 0.18s ease;
+    }
+    .fx-sub-wrap.is-disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .fx-color-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--row-border);
+      background: var(--row-bg);
+    }
+    .fx-color-row.visible {
+      display: flex;
+    }
+    .fx-color-picker {
+      width: 34px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid var(--row-border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .fx-color-hex {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
   </style>
+  <script src="/cursor-fx.runtime.js" defer></script>
 </head>
 <body>
   <div class="panel" id="panelCard">
@@ -478,6 +516,67 @@
       </div>
 
       <div class="section">
+        <div class="section-label">鼠标特效与光标拖尾</div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">启用蔚蓝档案鼠标特效</div>
+            <div class="row-desc">点击溶解圆环、碎片爆发与光标拖尾（WebGL2 优先，静止零占用）</div>
+          </div>
+          <button class="btn" id="toggleCursorFxBtn"></button>
+        </div>
+        <div class="fx-sub-wrap" id="cursorFxSubWrap">
+          <div class="row">
+            <div class="row-info">
+              <div class="row-title">点击特效</div>
+              <div class="row-desc">点击界面时触发圆环扩散、中心光盘与几何碎片</div>
+            </div>
+            <button class="btn" id="toggleCursorClickBtn"></button>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <div class="row-title">光标拖尾</div>
+              <div class="row-desc">沿鼠标滑动轨迹绘制渐隐光带</div>
+            </div>
+            <button class="btn" id="toggleCursorTrailBtn"></button>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <div class="row-title">常驻拖尾</div>
+              <div class="row-desc">关闭时按住拖动触发（还原游戏）；开启后移动鼠标即显示</div>
+            </div>
+            <button class="btn" id="toggleCursorTrailAlwaysBtn"></button>
+          </div>
+          <div class="seg-group" id="cursorColorModeGroup">
+            <button class="seg-btn" data-fx-color="auto">跟随日夜</button>
+            <button class="seg-btn" data-fx-color="arona">经典蓝</button>
+            <button class="seg-btn" data-fx-color="plana">普拉娜紫</button>
+            <button class="seg-btn" data-fx-color="custom">自定义</button>
+          </div>
+          <div class="fx-color-row" id="cursorCustomColorRow">
+            <span class="row-title" style="font-size:12px;">自定义特效色</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="fx-color-hex" id="cursorCustomColorHex">#4ca7ff</span>
+              <input type="color" class="fx-color-picker" id="cursorCustomColorInput" value="#4ca7ff" />
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <div class="slider-head">
+              <span>特效缩放</span>
+              <span id="cursorScaleValue">100%</span>
+            </div>
+            <input type="range" id="cursorScaleRange" min="50" max="180" step="5" />
+          </div>
+          <div class="slider-wrap">
+            <div class="slider-head">
+              <span>特效透明度</span>
+              <span id="cursorOpacityValue">90%</span>
+            </div>
+            <input type="range" id="cursorOpacityRange" min="20" max="100" step="1" />
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
         <div class="section-label">版本与自动更新</div>
         <div class="update-banner" id="updatePendingBanner">
           <div class="row-info">
@@ -542,6 +641,14 @@
         showComposerDoodles: true,
         showThemeDecorations: true,
         sidebarAnimation: "lite",
+        cursorFxEnabled: true,
+        cursorFxClickEnabled: true,
+        cursorFxTrailEnabled: true,
+        cursorFxTrailAlways: false,
+        cursorFxColorMode: "auto",
+        cursorFxCustomColor: "#4ca7ff",
+        cursorFxScale: 1.0,
+        cursorFxOpacity: 0.90,
       };
       let updateState = {
         version: "1.7.3",
@@ -806,7 +913,64 @@
         document.getElementById("uiOpacityRange").value = String(uiPct);
         document.getElementById("uiOpacityValue").textContent = uiPct + "%";
 
+        const fxEnabled = state.cursorFxEnabled !== false;
+        const fxBtn = document.getElementById("toggleCursorFxBtn");
+        fxBtn.textContent = fxEnabled ? "已启用" : "已禁用";
+        fxBtn.classList.toggle("is-off", !fxEnabled);
+        document.getElementById("cursorFxSubWrap").classList.toggle("is-disabled", !fxEnabled);
+
+        const fxClickOn = state.cursorFxClickEnabled !== false;
+        const fxClickBtn = document.getElementById("toggleCursorClickBtn");
+        fxClickBtn.textContent = fxClickOn ? "已启用" : "已禁用";
+        fxClickBtn.classList.toggle("is-off", !fxClickOn);
+
+        const fxTrailOn = state.cursorFxTrailEnabled !== false;
+        const fxTrailBtn = document.getElementById("toggleCursorTrailBtn");
+        fxTrailBtn.textContent = fxTrailOn ? "已启用" : "已禁用";
+        fxTrailBtn.classList.toggle("is-off", !fxTrailOn);
+
+        const fxTrailAlways = Boolean(state.cursorFxTrailAlways);
+        const fxTrailAlwaysBtn = document.getElementById("toggleCursorTrailAlwaysBtn");
+        fxTrailAlwaysBtn.textContent = fxTrailAlways ? "移动常驻" : "按住拖动";
+        fxTrailAlwaysBtn.classList.toggle("is-off", !fxTrailAlways);
+
+        const fxColorMode = state.cursorFxColorMode || "auto";
+        document.querySelectorAll("#cursorColorModeGroup .seg-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.fxColor === fxColorMode);
+        });
+        const fxCustomHex = typeof state.cursorFxCustomColor === "string" && /^#[0-9a-fA-F]{6}$/.test(state.cursorFxCustomColor)
+          ? state.cursorFxCustomColor.toLowerCase()
+          : "#4ca7ff";
+        document.getElementById("cursorCustomColorRow").classList.toggle("visible", fxColorMode === "custom");
+        document.getElementById("cursorCustomColorInput").value = fxCustomHex;
+        document.getElementById("cursorCustomColorHex").textContent = fxCustomHex;
+
+        const fxScalePct = Math.round((state.cursorFxScale ?? 1.0) * 100);
+        document.getElementById("cursorScaleRange").value = String(fxScalePct);
+        document.getElementById("cursorScaleValue").textContent = fxScalePct + "%";
+
+        const fxOpacityPct = Math.round((state.cursorFxOpacity ?? 0.90) * 100);
+        document.getElementById("cursorOpacityRange").value = String(fxOpacityPct);
+        document.getElementById("cursorOpacityValue").textContent = fxOpacityPct + "%";
+
+        syncSidecarCursorFx();
         renderUpdateSection();
+      };
+
+      const syncSidecarCursorFx = () => {
+        if (!window.__shittimCursorFx) return;
+        window.__shittimCursorFx.apply({
+          enabled: state.cursorFxEnabled !== false,
+          clickEnabled: state.cursorFxClickEnabled !== false,
+          trailEnabled: state.cursorFxTrailEnabled !== false,
+          trailAlways: Boolean(state.cursorFxTrailAlways),
+          colorMode: state.cursorFxColorMode || "auto",
+          customColor: state.cursorFxCustomColor || "#4ca7ff",
+          scale: Number.isFinite(Number(state.cursorFxScale)) ? Number(state.cursorFxScale) : 1.0,
+          opacity: Number.isFinite(Number(state.cursorFxOpacity)) ? Number(state.cursorFxOpacity) : 0.90,
+          isNight: resolveIsNight(),
+          lazy: true,
+        });
       };
 
       async function pushConfig(partial) {
@@ -940,6 +1104,49 @@
           void pushConfig({ sidebarAnimation: btn.dataset.sidebarAnim === "full" ? "full" : "lite" });
         });
       });
+
+      document.getElementById("toggleCursorFxBtn").addEventListener("click", () => {
+        void pushConfig({ cursorFxEnabled: state.cursorFxEnabled === false });
+      });
+      document.getElementById("toggleCursorClickBtn").addEventListener("click", () => {
+        void pushConfig({ cursorFxClickEnabled: state.cursorFxClickEnabled === false });
+      });
+      document.getElementById("toggleCursorTrailBtn").addEventListener("click", () => {
+        void pushConfig({ cursorFxTrailEnabled: state.cursorFxTrailEnabled === false });
+      });
+      document.getElementById("toggleCursorTrailAlwaysBtn").addEventListener("click", () => {
+        void pushConfig({ cursorFxTrailAlways: !state.cursorFxTrailAlways });
+      });
+      document.querySelectorAll("#cursorColorModeGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          void pushConfig({ cursorFxColorMode: btn.dataset.fxColor || "auto" });
+        });
+      });
+      const cursorCustomColorInput = document.getElementById("cursorCustomColorInput");
+      cursorCustomColorInput.addEventListener("pointerdown", () => { isDraggingRange = true; });
+      cursorCustomColorInput.addEventListener("change", () => { isDraggingRange = false; });
+      cursorCustomColorInput.addEventListener("input", () => {
+        const hex = String(cursorCustomColorInput.value || "#4ca7ff").toLowerCase();
+        document.getElementById("cursorCustomColorHex").textContent = hex;
+        scheduleSliderPush({ cursorFxCustomColor: hex });
+      });
+      const cursorScaleRange = document.getElementById("cursorScaleRange");
+      cursorScaleRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
+      cursorScaleRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      cursorScaleRange.addEventListener("input", () => {
+        const pct = Number(cursorScaleRange.value);
+        document.getElementById("cursorScaleValue").textContent = pct + "%";
+        scheduleSliderPush({ cursorFxScale: Math.round(pct) / 100 });
+      });
+      const cursorOpacityRange = document.getElementById("cursorOpacityRange");
+      cursorOpacityRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
+      cursorOpacityRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      cursorOpacityRange.addEventListener("input", () => {
+        const pct = Number(cursorOpacityRange.value);
+        document.getElementById("cursorOpacityValue").textContent = pct + "%";
+        scheduleSliderPush({ cursorFxOpacity: Math.round(pct) / 100 });
+      });
+      window.addEventListener("load", () => { syncSidecarCursorFx(); });
       document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           void pushConfig({ backgroundMode: btn.dataset.mode });
