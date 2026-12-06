@@ -49,7 +49,7 @@ const runtimeContext = {
     isDevMode: false,
     devRepoRoot: "",
     loaderVersion: 1,
-    version: "1.7.3",
+    version: "1.8.0",
     hostBridge: null,
 };
 
@@ -997,6 +997,113 @@ function writeCustomAvatarEnabled(enabled) {
 }
 
 /**
+ * 联动插件 antigravity-shittim-quota-widget 的路径解析、状态读取与部分字段写入
+ */
+function getQuotaWidgetConfigPath() {
+    const envDir = process.env.AG_SHITTIM_WIDGET_USER_DATA_DIR;
+    if (envDir && envDir.trim()) {
+        return path.join(envDir.trim(), "config.json");
+    }
+    return path.join(path.dirname(getConfigFilePath()), "shittim-quota-widget", "config.json");
+}
+
+function readQuotaWidgetStatus() {
+    const fallback = {
+        installed: false,
+        pluginEnabled: false,
+        enabled: false,
+        characterMode: "auto",
+        displayMode: "host",
+        downloadUrl: "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest",
+    };
+    try {
+        const cfgDir = getGeminiConfigDir();
+        const pluginRoot = process.env.AG_SHITTIM_WIDGET_PLUGIN_ROOT && process.env.AG_SHITTIM_WIDGET_PLUGIN_ROOT.trim()
+            ? process.env.AG_SHITTIM_WIDGET_PLUGIN_ROOT.trim()
+            : path.join(cfgDir, "plugins", "antigravity-shittim-quota-widget");
+        const installed = fs.existsSync(path.join(pluginRoot, "plugin.json"));
+        if (!installed) {
+            return fallback;
+        }
+        let pluginEnabled = true;
+        const rootCfgPath = path.join(cfgDir, "config.json");
+        if (fs.existsSync(rootCfgPath)) {
+            const rootCfg = JSON.parse(fs.readFileSync(rootCfgPath, "utf-8"));
+            if (rootCfg?.plugins?.["antigravity-shittim-quota-widget"]?.enabled === false) {
+                pluginEnabled = false;
+            }
+        }
+        let enabled = false;
+        let characterMode = "auto";
+        let displayMode = "host";
+        if (pluginEnabled) {
+            const qwCfgPath = getQuotaWidgetConfigPath();
+            if (fs.existsSync(qwCfgPath)) {
+                const parsed = JSON.parse(fs.readFileSync(qwCfgPath, "utf-8"));
+                enabled = parsed.enabled !== false;
+                if (["auto", "arona", "plana"].includes(parsed.characterMode)) {
+                    characterMode = parsed.characterMode;
+                }
+                if (["host", "desktop"].includes(parsed.displayMode)) {
+                    displayMode = parsed.displayMode;
+                }
+            }
+            else {
+                enabled = true;
+            }
+        }
+        return {
+            installed,
+            pluginEnabled,
+            enabled,
+            characterMode,
+            displayMode,
+            downloadUrl: fallback.downloadUrl,
+        };
+    }
+    catch (_) {
+        return fallback;
+    }
+}
+
+function writeQuotaWidgetPartial(partial) {
+    try {
+        const cfgPath = getQuotaWidgetConfigPath();
+        let data = {
+            enabled: true,
+            characterMode: "auto",
+            displayMode: "host",
+        };
+        if (fs.existsSync(cfgPath)) {
+            const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+            if (parsed && typeof parsed === "object") {
+                data = { ...data, ...parsed };
+            }
+        }
+        if (partial && typeof partial === "object") {
+            if (typeof partial.enabled === "boolean") {
+                data.enabled = partial.enabled;
+            }
+            if (["auto", "arona", "plana"].includes(partial.characterMode)) {
+                data.characterMode = partial.characterMode;
+            }
+            if (["host", "desktop"].includes(partial.displayMode)) {
+                data.displayMode = partial.displayMode;
+            }
+        }
+        const dir = path.dirname(cfgPath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        fs.writeFileSync(cfgPath, JSON.stringify(data, null, 2), "utf-8");
+        return true;
+    }
+    catch (_) {
+        return false;
+    }
+}
+
+/**
  * 监听外部（如右侧 Overview -> Plugins Sidecar 面板）对 shittim-config.json 的修改并实时热同步
  */
 function ensureExternalConfigWatcher() {
@@ -1048,6 +1155,21 @@ function ensureExternalConfigWatcher() {
             });
             if (typeof cw.unref === "function") {
                 cw.unref();
+            }
+        }
+        // 只读监听联动插件 shittim-quota-widget/config.json，同步刷新已打开的悬浮面板状态（绝不反写）
+        const qwDir = path.dirname(getQuotaWidgetConfigPath());
+        if (fs.existsSync(qwDir)) {
+            let qwTimer = null;
+            const qww = fs.watch(qwDir, (_ev, filename) => {
+                if (filename && String(filename) !== "config.json") return;
+                if (qwTimer) clearTimeout(qwTimer);
+                qwTimer = setTimeout(() => {
+                    broadcastConfigToAll(loadConfig());
+                }, 60);
+            });
+            if (typeof qww.unref === "function") {
+                qww.unref();
             }
         }
     }
@@ -3387,6 +3509,41 @@ function setupBackgroundController(win) {
                 "  background-image: none !important;",
                 "  box-shadow: none !important;",
                 "}",
+                '[data-shittim-topbar="1"] > :is(div, nav, header):not([role="menu"]):not([role="listbox"]):not([role="dialog"]),',
+                '[data-shittim-topbar="1"] [data-testid="legacy-window-controls-reserve"] {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  box-shadow: none !important;",
+                "}",
+                '[data-testid="custom-window-controls"], [data-window-controls] {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  box-shadow: none !important;",
+                "}",
+                '[data-testid="custom-window-controls"] button, [data-window-controls] button {',
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-radius: 5px !important;",
+                "  color: var(--shittim-text-primary) !important;",
+                "  opacity: 0.84 !important;",
+                "  transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease !important;",
+                "}",
+                '[data-testid="custom-window-controls"] button:hover, [data-window-controls] button:hover {',
+                "  background-color: var(--shittim-surface-active) !important;",
+                "  color: var(--shittim-accent-strong) !important;",
+                "  opacity: 1 !important;",
+                "  box-shadow: inset 0 0 0 1px var(--shittim-hairline) !important;",
+                "}",
+                '[data-testid="custom-window-controls"] [data-testid="window-control-close"]:hover, [data-window-controls] [data-testid="window-control-close"]:hover {',
+                "  background-color: rgba(232, 65, 92, 0.88) !important;",
+                "  color: #FFFFFF !important;",
+                "  box-shadow: 0 0 8px rgba(232, 65, 92, 0.36) !important;",
+                "}",
                 '[data-shittim-topbar-controls="1"], [data-main-content-header]::before, [data-main-content-header]::after, [data-testid="pane-titlebar-toolbar"]::before, [data-testid="pane-titlebar-toolbar"]::after, [data-shittim-topbar-controls="1"]::before, [data-shittim-topbar-controls="1"]::after, :is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"]) :is(div, span):has(> :is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
@@ -3558,9 +3715,50 @@ function setupBackgroundController(win) {
                 '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]):is(:hover, :active, [data-state="open"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "}",
+                '[data-sidebar-modifier-held="true"] :is([data-shittim-sidebar-actions="1"]:has(.agy-shortcut-masked-actions), .agy-shortcut-masked-actions[data-shittim-sidebar-actions="1"]) {',
+                "  opacity: 0 !important;",
+                "  visibility: hidden !important;",
+                "  pointer-events: none !important;",
+                "}",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(.agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]) {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  box-shadow: none !important;",
+                "  padding-left: 0 !important;",
+                "  padding-right: 2px !important;",
+                "  transition: opacity 0.12s ease !important;",
+                "}",
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) .agy-shortcut-keycap {',
+                '  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace !important;',
+                "  height: 18px !important;",
+                "  padding: 0 6px !important;",
+                "  border-radius: 4px !important;",
+                "  background-color: var(--shittim-surface-popup) !important;",
+                "  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, transparent 100%) !important;",
+                "  color: var(--shittim-accent-strong) !important;",
+                "  border: 1px solid var(--shittim-border) !important;",
+                "  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1.5px 0 var(--shittim-hairline), 0 2px 6px rgba(8, 16, 48, 0.16) !important;",
+                "  font-size: 10.5px !important;",
+                "  font-weight: 700 !important;",
+                "  letter-spacing: 0.03em !important;",
+                "  line-height: 1 !important;",
+                "}",
+                newConvBtnSelector + ' :is(.agy-shortcut-keycap, .agy-sidebar-shortcut-hint, [data-testid="new-conversation-shortcut"]) {',
+                "  position: relative !important;",
+                "  z-index: 2 !important;",
+                "  color: var(--shittim-accent-strong) !important;",
+                "  background-color: var(--shittim-surface-popup) !important;",
+                "  border-color: var(--shittim-border) !important;",
+                "}",
                 ':is([data-shittim-sidebar="1"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row) *, :is([data-shittim-sidebar="1"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row) *::before, :is([data-shittim-sidebar="1"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row) *::after {',
                 "  -webkit-mask-image: none !important;",
                 "  mask-image: none !important;",
+                "}",
+                '[data-sidebar-modifier-held="true"] :is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) > div.grow.min-w-0 {',
+                "  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%) !important;",
+                "  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%) !important;",
                 "}",
                 ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class~="bg-sidebar-secondary"], [data-selected="true"], [aria-selected="true"]) {',
                 useDecor
@@ -4313,7 +4511,17 @@ function setupBackgroundController(win) {
                 ? document.body.querySelectorAll("div, aside, section, nav, main, header, footer, article, ul, form")
                 : [];
               allEls.forEach((el) => {
-                if (isSkippedTag(el) || el.tagName === "TEXTAREA" || el.id === "shittim-arona-bg-layer" || el.classList.contains("shittim-composer-doodles") || el.classList.contains("shittim-doodle-item")) return;
+                if (
+                  isSkippedTag(el) ||
+                  el.tagName === "TEXTAREA" ||
+                  el.id === "shittim-arona-bg-layer" ||
+                  el.classList.contains("shittim-composer-doodles") ||
+                  el.classList.contains("shittim-doodle-item") ||
+                  el.closest('[data-testid="custom-window-controls"], [data-window-controls]') ||
+                  el.closest('[data-shittim-topbar="1"]')
+                ) {
+                  return;
+                }
                 const rect = el.getBoundingClientRect();
                 if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -4339,7 +4547,7 @@ function setupBackgroundController(win) {
                   if (isStickyBar) return;
                 }
 
-                // 右上角 Toggle Side Panel 及其外层渐变/实底控件区
+                // 右上角 Toggle Side Panel 及其外层渐变/实底控件区（排除新版自定义窗口控制按钮预留位）
                 if (
                   !inSidebar &&
                   (rgba || hasGradient) &&
@@ -4348,6 +4556,7 @@ function setupBackgroundController(win) {
                   rect.height <= 64 &&
                   rect.right >= vw - 300 &&
                   rect.width <= 420 &&
+                  !el.matches('[data-testid="legacy-window-controls-reserve"]') &&
                   !el.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')
                 ) {
                   el.setAttribute("data-shittim-topbar-controls", "1");
@@ -4363,17 +4572,49 @@ function setupBackgroundController(win) {
                 }
 
                 // 顶部标题栏 / 菜单栏（Antigravity / File / View / Window）
+                // 新版 customWindowControls 会将顶栏拆分为左侧 flex-1 菜单区与右侧 96px legacy-window-controls-reserve，
+                // 因此当命中左侧 flex-1 栏时，向上提升至等高全宽父容器，避免顶部横条在右上角按钮前被截断。
                 if (
+                  !inSidebar &&
                   rect.top <= 10 &&
                   rect.height >= 24 &&
                   rect.height <= 56 &&
-                  rect.width >= vw * 0.55
+                  rect.width >= vw * 0.55 &&
+                  !el.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')
                 ) {
-                  el.setAttribute("data-shittim-topbar", "1");
+                  let topbarTarget = el;
+                  const parentEl = el.parentElement;
+                  if (
+                    parentEl &&
+                    parentEl !== document.body &&
+                    parentEl.id !== "root" &&
+                    !parentEl.classList.contains("agy-shell") &&
+                    !parentEl.matches('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], [role="navigation"][aria-label="Sidebar"]')
+                  ) {
+                    const pRect = parentEl.getBoundingClientRect();
+                    if (
+                      pRect.top <= 10 &&
+                      pRect.height >= 24 &&
+                      pRect.height <= 56 &&
+                      pRect.width >= vw * 0.95 &&
+                      Math.abs(pRect.height - rect.height) <= 4
+                    ) {
+                      topbarTarget = parentEl;
+                    }
+                  }
+                  topbarTarget.setAttribute("data-shittim-topbar", "1");
+                  if (topbarTarget !== el) {
+                    el.removeAttribute("data-shittim-topbar");
+                    el.removeAttribute("data-shittim-topbar-empty-center");
+                    el.removeAttribute("data-shittim-topbar-controls");
+                    topbarTarget.querySelectorAll('[data-shittim-topbar-controls="1"]').forEach((c) => {
+                      c.removeAttribute("data-shittim-topbar-controls");
+                    });
+                  }
                   const centerLeft = vw * 0.5 - 110;
                   const centerRight = vw * 0.5 + 110;
                   let centerBusy = false;
-                  el.querySelectorAll("button, a, input, [role='button'], [role='menuitem'], span, p").forEach((child) => {
+                  topbarTarget.querySelectorAll("button, a, input, [role='button'], [role='menuitem'], span, p").forEach((child) => {
                     if (centerBusy) return;
                     const cr = child.getBoundingClientRect();
                     if (cr.width <= 0 || cr.height <= 0) return;
@@ -4383,7 +4624,7 @@ function setupBackgroundController(win) {
                     }
                   });
                   if (!centerBusy) {
-                    el.setAttribute("data-shittim-topbar-empty-center", "1");
+                    topbarTarget.setAttribute("data-shittim-topbar-empty-center", "1");
                   }
                   return;
                 }
@@ -6895,7 +7136,7 @@ function setupBackgroundController(win) {
 
                   Array.from(wp.children).forEach((sib) => {
                     if (sib === capsule || sib.contains(capsule) || capsule.contains(sib)) return;
-                    if (sib.matches('[data-selected="true"], [aria-selected="true"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
+                    if (sib.matches('[data-selected="true"], [aria-selected="true"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]')) return;
                     const sibRect = sib.getBoundingClientRect();
                     if (sibRect.height <= 48 && overlapsCapsule(sibRect)) {
                       const sibCs = getComputedStyle(sib);
@@ -7044,18 +7285,23 @@ function setupBackgroundController(win) {
  * @param {boolean} initialIsNight
  * @param {boolean} [hostIsDark] 来自宿主主窗口的真实明/暗主题
  */
-function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, customAvatarStatus) {
+function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, customAvatarStatus, quotaWidgetStatus) {
     const safeCfg = JSON.stringify(cfg);
     const safeCustomAvatar = JSON.stringify(
         customAvatarStatus && typeof customAvatarStatus === "object"
             ? customAvatarStatus
             : readCustomAvatarStatus()
     );
+    const safeQuotaWidget = JSON.stringify(
+        quotaWidgetStatus && typeof quotaWidgetStatus === "object"
+            ? quotaWidgetStatus
+            : readQuotaWidgetStatus()
+    );
     const safeUpdateState = JSON.stringify(
         updateState && typeof updateState === "object"
             ? updateState
             : {
-                version: runtimeContext.version || "1.7.3",
+                version: runtimeContext.version || "1.8.0",
                 loaderVersion: runtimeContext.loaderVersion || 1,
                 autoUpdate: true,
                 checkIntervalHours: 12,
@@ -7573,7 +7819,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
             <div class="schale-icon" id="schaleIcon"></div>
             <div class="title">SHITTIM CHEST OS // 控制面板</div>
           </div>
-          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.7.3</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.8.0</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
         </div>
         <button class="close-btn" id="closeBtn" title="关闭 (Esc)">✕</button>
       </div>
@@ -7728,6 +7974,29 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       </div>
 
       <div class="section">
+        <div class="section-label">扩展挂件联动 · 什亭额度挂件</div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">阿罗娜 / 普拉娜 Spine 额度挂件</div>
+            <div class="row-desc" id="quotaWidgetDesc">独立可选扩展插件（不装不影响本主题）：实时查看模型额度、本机用量与双语互动</div>
+          </div>
+          <button class="btn is-off" id="toggleQuotaWidgetBtn">未安装 · 前往下载</button>
+        </div>
+        <div class="fx-sub-wrap" id="quotaWidgetSubWrap" style="display:none;">
+          <div class="seg-group" id="quotaCharModeGroup" style="grid-template-columns:repeat(3,1fr);">
+            <button class="seg-btn" data-qw-char="auto">跟随日夜</button>
+            <button class="seg-btn" data-qw-char="arona">始终阿罗娜</button>
+            <button class="seg-btn" data-qw-char="plana">始终普拉娜</button>
+          </div>
+          <div class="seg-group" id="quotaDisplayModeGroup" style="grid-template-columns:repeat(2,1fr);margin-bottom:4px;">
+            <button class="seg-btn" data-qw-display="host">仅在窗口内显示</button>
+            <button class="seg-btn" data-qw-display="desktop">桌面常驻置顶</button>
+          </div>
+          <div class="row-desc" style="padding:2px 4px 0;">详细设置（尺寸、双语语音、本机自动刷新与手动额度）可在右侧 Overview → Plugins → 什亭额度挂件 或右键挂件菜单调整。</div>
+        </div>
+      </div>
+
+      <div class="section">
         <div class="section-label">版本与自动更新</div>
         <div class="update-banner" id="updatePendingBanner">
           <div class="row-info">
@@ -7738,7 +8007,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.7.3</span></div>
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.0</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
@@ -7769,6 +8038,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
   <script>
     const state = ${safeCfg};
     let customAvatar = ${safeCustomAvatar};
+    let quotaWidget = ${safeQuotaWidget};
     let updateState = ${safeUpdateState};
     let updateStatusHint = "";
     let isCheckingUpdate = false;
@@ -8056,6 +8326,39 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       const fxOpacityPct = Math.round((state.cursorFxOpacity ?? 0.90) * 100);
       document.getElementById("cursorOpacityRange").value = String(fxOpacityPct);
       document.getElementById("cursorOpacityValue").textContent = fxOpacityPct + "%";
+
+      const qwBtn = document.getElementById("toggleQuotaWidgetBtn");
+      const qwDesc = document.getElementById("quotaWidgetDesc");
+      const qwSub = document.getElementById("quotaWidgetSubWrap");
+      if (qwBtn && qwDesc && qwSub) {
+        if (!quotaWidget.installed) {
+          qwBtn.textContent = "未安装 · 前往下载";
+          qwBtn.classList.add("is-off");
+          qwBtn.disabled = false;
+          qwDesc.textContent = "独立可选扩展插件（不装不影响本主题）：实时查看模型额度、本机用量与双语互动";
+          qwSub.style.display = "none";
+        } else if (!quotaWidget.pluginEnabled) {
+          qwBtn.textContent = "插件已禁用";
+          qwBtn.classList.add("is-off");
+          qwBtn.disabled = true;
+          qwDesc.textContent = "请先在 Antigravity 插件页启用「什亭额度挂件」插件";
+          qwSub.style.display = "none";
+        } else {
+          const qOn = Boolean(quotaWidget.enabled);
+          qwBtn.textContent = qOn ? "已启用" : "已禁用";
+          qwBtn.classList.toggle("is-off", !qOn);
+          qwBtn.disabled = false;
+          qwDesc.textContent = "已与独立插件实时双向同步 · 快捷键 Ctrl+Alt+S 随时唤回";
+          qwSub.style.display = "block";
+          qwSub.classList.toggle("is-disabled", !qOn);
+          document.querySelectorAll("#quotaCharModeGroup .seg-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.qwChar === (quotaWidget.characterMode || "auto"));
+          });
+          document.querySelectorAll("#quotaDisplayModeGroup .seg-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.qwDisplay === (quotaWidget.displayMode || "host"));
+          });
+        }
+      }
     };
 
     document.getElementById("closeBtn").addEventListener("click", () => sendCmd("close"));
@@ -8088,6 +8391,33 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       state.showGeminiAvatar = !nextEnabled;
       renderState();
       sendCmd("toggleCustomAvatar", { enabled: nextEnabled });
+    });
+    document.getElementById("toggleQuotaWidgetBtn").addEventListener("click", () => {
+      if (!quotaWidget.installed) {
+        sendCmd("openQuotaWidgetDownload");
+        return;
+      }
+      if (!quotaWidget.pluginEnabled) return;
+      const nextEnabled = !quotaWidget.enabled;
+      quotaWidget.enabled = nextEnabled;
+      renderState();
+      sendCmd("updateQuotaWidget", { enabled: nextEnabled });
+    });
+    document.querySelectorAll("#quotaCharModeGroup .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!quotaWidget.installed || !quotaWidget.pluginEnabled) return;
+        quotaWidget.characterMode = btn.dataset.qwChar || "auto";
+        renderState();
+        sendCmd("updateQuotaWidget", { characterMode: quotaWidget.characterMode });
+      });
+    });
+    document.querySelectorAll("#quotaDisplayModeGroup .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!quotaWidget.installed || !quotaWidget.pluginEnabled) return;
+        quotaWidget.displayMode = btn.dataset.qwDisplay || "host";
+        renderState();
+        sendCmd("updateQuotaWidget", { displayMode: quotaWidget.displayMode });
+      });
     });
     document.getElementById("toggleDoodlesBtn").addEventListener("click", () => {
       state.showComposerDoodles = state.showComposerDoodles === false;
@@ -8187,7 +8517,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
     };
 
     const renderUpdateSection = () => {
-      const ver = updateState && updateState.version ? String(updateState.version) : "1.7.3";
+      const ver = updateState && updateState.version ? String(updateState.version) : "1.8.0";
       const headerVerEl = document.getElementById("headerVersionLabel");
       const currentVerEl = document.getElementById("currentVersionText");
       const devBadgeEl = document.getElementById("devModeBadge");
@@ -8458,6 +8788,23 @@ function setupSettingsPanelController(win) {
                         void electron_1.shell.openExternal(url).catch(() => {});
                     }
                 }
+                else if (payload.cmd === "updateQuotaWidget") {
+                    const status = readQuotaWidgetStatus();
+                    if (status.installed && status.pluginEnabled) {
+                        writeQuotaWidgetPartial({
+                            enabled: typeof payload.enabled === "boolean" ? payload.enabled : undefined,
+                            characterMode: payload.characterMode,
+                            displayMode: payload.displayMode,
+                        });
+                        broadcastConfigToAll(loadConfig());
+                    }
+                }
+                else if (payload.cmd === "openQuotaWidgetDownload") {
+                    const url = "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest";
+                    if (electron_1.shell && typeof electron_1.shell.openExternal === "function") {
+                        void electron_1.shell.openExternal(url).catch(() => {});
+                    }
+                }
                 else if (payload.cmd === "checkUpdate") {
                     if (!bridge || typeof bridge.checkForUpdate !== "function") {
                         syncPanelUpdateState(null, "当前为独立运行模式，未连接更新引擎");
@@ -8512,7 +8859,8 @@ function setupSettingsPanelController(win) {
             resolveEffectiveIsNight(cfg, hostIsDark),
             hostIsDark,
             initialUpdateState,
-            readCustomAvatarStatus()
+            readCustomAvatarStatus(),
+            readQuotaWidgetStatus()
         );
         view.webContents.once("did-finish-load", () => {
             if (win.isDestroyed() || view.webContents.isDestroyed()) {
@@ -8548,8 +8896,9 @@ function setupSettingsPanelController(win) {
         panelSyncEntry = (nextCfg) => {
             if (panelView !== view || view.webContents.isDestroyed()) return;
             const nextCustom = readCustomAvatarStatus();
+            const nextQuotaWidget = readQuotaWidgetStatus();
             void view.webContents
-                .executeJavaScript(`if (typeof customAvatar !== "undefined") { customAvatar = ${JSON.stringify(nextCustom)}; } window.__shittimSyncConfig && window.__shittimSyncConfig(${JSON.stringify(nextCfg)});`)
+                .executeJavaScript(`if (typeof customAvatar !== "undefined") { customAvatar = ${JSON.stringify(nextCustom)}; } if (typeof quotaWidget !== "undefined") { quotaWidget = ${JSON.stringify(nextQuotaWidget)}; } window.__shittimSyncConfig && window.__shittimSyncConfig(${JSON.stringify(nextCfg)});`)
                 .catch(() => {});
         };
         activePanelSyncers.add(panelSyncEntry);

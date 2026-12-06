@@ -19,3 +19,22 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+Scope & Third-Party Assets Notice (许可范围与第三方素材权利声明)
+-------------------------------------------------------------------------------
+
+1. Code & Original Works:
+   The MIT License above applies strictly to the original source code in this
+   repository (including `src/`, `installer/`, `scripts/`, and original
+   programmatically generated graphics such as `assets/schale-mark.png`).
+   Third-party open-source code notices are listed in `THIRD_PARTY_NOTICES.md`.
+
+2. Game & Fan Assets Exclusion:
+   Visual assets under `assets/` derived from or depicting characters,
+   backgrounds, icons, and UI elements of *Blue Archive* (《蔚蓝档案》) are
+   NOT covered by the MIT License. All copyrights and trademarks for those
+   assets belong exclusively to their respective original rights holders
+   (including NEXON Games Co., Ltd., Yostar, Inc., and/or original creators).
+   They are included solely for personal, non-commercial fan customization and
+   must not be used for commercial purposes or redistributed independently.

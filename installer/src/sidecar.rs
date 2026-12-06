@@ -1,6 +1,7 @@
 use crate::paths::{
     custom_avatar_config_path, custom_avatar_plugin_root, detect_asar_path, gemini_config_dir,
-    plugin_root, relaunch_antigravity, shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID,
+    plugin_root, quota_widget_config_path, quota_widget_plugin_root, relaunch_antigravity,
+    shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
 };
 use crate::plugin::{read_state, write_state};
 use crate::updater::{check_and_apply_update, now_millis};
@@ -19,6 +20,103 @@ use std::time::Duration;
 const MAX_BODY_BYTES: usize = 256 * 1024;
 const CUSTOM_AVATAR_RELEASE_URL: &str =
     "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest";
+const QUOTA_WIDGET_RELEASE_URL: &str =
+    "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest";
+
+fn read_quota_widget_status() -> Value {
+    let installed = quota_widget_plugin_root()
+        .map(|p| p.join("plugin.json").exists())
+        .unwrap_or(false);
+    let mut plugin_enabled = installed;
+    if installed {
+        if let Ok(cfg_dir) = gemini_config_dir() {
+            if let Ok(raw) = fs::read_to_string(cfg_dir.join("config.json")) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    if val
+                        .get("plugins")
+                        .and_then(|p| p.get(QUOTA_WIDGET_PLUGIN_ID))
+                        .and_then(|e| e.get("enabled"))
+                        .and_then(|b| b.as_bool())
+                        == Some(false)
+                    {
+                        plugin_enabled = false;
+                    }
+                }
+            }
+        }
+    }
+    let cfg_val = if installed && plugin_enabled {
+        quota_widget_config_path()
+            .ok()
+            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    } else {
+        None
+    };
+    let enabled = if installed && plugin_enabled {
+        cfg_val
+            .as_ref()
+            .and_then(|v| v.get("enabled").and_then(|b| b.as_bool()))
+            .unwrap_or(true)
+    } else {
+        false
+    };
+    let character_mode = cfg_val
+        .as_ref()
+        .and_then(|v| v.get("characterMode").and_then(|s| s.as_str()))
+        .filter(|s| matches!(*s, "auto" | "arona" | "plana"))
+        .unwrap_or("auto");
+    let display_mode = cfg_val
+        .as_ref()
+        .and_then(|v| v.get("displayMode").and_then(|s| s.as_str()))
+        .filter(|s| matches!(*s, "host" | "desktop"))
+        .unwrap_or("host");
+    json!({
+        "installed": installed,
+        "pluginEnabled": plugin_enabled,
+        "enabled": enabled,
+        "characterMode": character_mode,
+        "displayMode": display_mode,
+        "downloadUrl": QUOTA_WIDGET_RELEASE_URL,
+    })
+}
+
+fn write_quota_widget_partial(partial: &Map<String, Value>) -> Result<()> {
+    let cfg_path = quota_widget_config_path()?;
+    let mut val = fs::read_to_string(&cfg_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .unwrap_or_else(|| {
+            json!({
+                "enabled": true,
+                "characterMode": "auto",
+                "displayMode": "host"
+            })
+        });
+    if let Some(obj) = val.as_object_mut() {
+        if let Some(v) = partial.get("enabled").and_then(|b| b.as_bool()) {
+            obj.insert("enabled".to_string(), json!(v));
+        }
+        if let Some(c) = partial.get("characterMode").and_then(|s| s.as_str()) {
+            if matches!(c, "auto" | "arona" | "plana") {
+                obj.insert("characterMode".to_string(), json!(c));
+            }
+        }
+        if let Some(d) = partial.get("displayMode").and_then(|s| s.as_str()) {
+            if matches!(d, "host" | "desktop") {
+                obj.insert("displayMode".to_string(), json!(d));
+            }
+        }
+    }
+    if let Some(parent) = cfg_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let serialized = serde_json::to_string_pretty(&val)?;
+    let tmp = cfg_path.with_extension("json.tmp");
+    fs::write(&tmp, &serialized)?;
+    fs::rename(&tmp, &cfg_path).or_else(|_| fs::write(&cfg_path, &serialized))?;
+    Ok(())
+}
 
 fn read_custom_avatar_status() -> Value {
     let installed = custom_avatar_plugin_root()
@@ -546,6 +644,7 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             }
             let _ = &mut st;
             let custom_avatar = read_custom_avatar_status();
+            let quota_widget = read_quota_widget_status();
             send_json(
                 &mut stream,
                 "200 OK",
@@ -553,6 +652,7 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                     "ok": true,
                     "config": read_shittim_config(),
                     "customAvatar": custom_avatar,
+                    "quotaWidget": quota_widget,
                     "updateState": update_val,
                     "hostIsDark": detect_host_is_dark(),
                 }),
@@ -624,6 +724,37 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                 ),
                 Err(e) => send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() })),
             }
+        }
+        ("POST", "/api/quota-widget") => {
+            let parsed: Value = serde_json::from_slice(body_slice).unwrap_or_else(|_| json!({}));
+            let partial = parsed.as_object().cloned().unwrap_or_default();
+            let status = read_quota_widget_status();
+            let installed = status.get("installed").and_then(|v| v.as_bool()) == Some(true);
+            let plugin_enabled = status.get("pluginEnabled").and_then(|v| v.as_bool()) == Some(true);
+            if !installed || !plugin_enabled {
+                send_json(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({
+                        "ok": false,
+                        "error": if !installed { "未检测到 antigravity-shittim-quota-widget 插件" } else { "antigravity-shittim-quota-widget 插件已在插件页被禁用" },
+                        "quotaWidget": status
+                    }),
+                );
+                return;
+            }
+            if let Err(e) = write_quota_widget_partial(&partial) {
+                send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() }));
+                return;
+            }
+            send_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "ok": true,
+                    "quotaWidget": read_quota_widget_status()
+                }),
+            );
         }
         ("POST", "/api/open-url") => {
             let parsed: Value = serde_json::from_slice(body_slice).unwrap_or_else(|_| json!({}));
@@ -882,6 +1013,85 @@ mod tests {
 
         env::remove_var("AG_GEMINICHAT_USER_DATA_DIR");
         env::remove_var("AG_GEMINICHAT_PLUGIN_ROOT");
+        env::remove_var("AG_SHITTIM_CONFIG_DIR");
+        env::remove_var("AG_SHITTIM_USER_DATA_DIR");
+        env::remove_var("AG_SHITTIM_PLUGIN_ROOT");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn quota_widget_linkage_sync_and_uninstalled_guard() {
+        let _guard = ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = env::temp_dir().join(format!("shittim_qw_linkage_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("plugin");
+        let user_data = base.join("userdata");
+        let gem_cfg = base.join("gemcfg");
+        let qw_plugin = base.join("qw_plugin");
+        let qw_user_data = base.join("qw_userdata");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&user_data).unwrap();
+        fs::create_dir_all(&gem_cfg).unwrap();
+
+        env::set_var("AG_SHITTIM_PLUGIN_ROOT", &root);
+        env::set_var("AG_SHITTIM_USER_DATA_DIR", &user_data);
+        env::set_var("AG_SHITTIM_CONFIG_DIR", &gem_cfg);
+        env::set_var("AG_SHITTIM_WIDGET_PLUGIN_ROOT", &qw_plugin);
+        env::set_var("AG_SHITTIM_WIDGET_USER_DATA_DIR", &qw_user_data);
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let cfg = Arc::new(SidecarConfig {
+            token: Some("tok".to_string()),
+        });
+        thread::spawn(move || {
+            for inc in listener.incoming().take(3) {
+                if let Ok(s) = inc {
+                    let c = Arc::clone(&cfg);
+                    thread::spawn(move || handle_client(s, c));
+                }
+            }
+        });
+
+        // 1. 未安装时 POST /api/quota-widget 返回 400
+        let b1 = r#"{"enabled":true}"#;
+        let r1 = send_raw_http(
+            port,
+            &format!(
+                "POST /api/quota-widget HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\nContent-Length: {}\r\n\r\n{}",
+                b1.len(),
+                b1
+            ),
+        );
+        assert!(r1.starts_with("HTTP/1.1 400"));
+
+        // 2. 安装后写入开关、角色模式与显示模式 -> 200 并持久化
+        fs::create_dir_all(&qw_plugin).unwrap();
+        fs::write(qw_plugin.join("plugin.json"), r#"{"name":"antigravity-shittim-quota-widget"}"#).unwrap();
+        let b2 = r#"{"enabled":false,"characterMode":"plana","displayMode":"desktop"}"#;
+        let r2 = send_raw_http(
+            port,
+            &format!(
+                "POST /api/quota-widget HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\nContent-Length: {}\r\n\r\n{}",
+                b2.len(),
+                b2
+            ),
+        );
+        assert!(r2.starts_with("HTTP/1.1 200"));
+        assert!(r2.contains(r#""enabled":false"#));
+        assert!(r2.contains(r#""characterMode":"plana""#));
+        assert!(r2.contains(r#""displayMode":"desktop""#));
+
+        // 3. GET /api/state 返回最新 quotaWidget 状态
+        let r3 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\n\r\n",
+        );
+        assert!(r3.starts_with("HTTP/1.1 200"));
+        assert!(r3.contains(r#""characterMode":"plana""#));
+
+        env::remove_var("AG_SHITTIM_WIDGET_USER_DATA_DIR");
+        env::remove_var("AG_SHITTIM_WIDGET_PLUGIN_ROOT");
         env::remove_var("AG_SHITTIM_CONFIG_DIR");
         env::remove_var("AG_SHITTIM_USER_DATA_DIR");
         env::remove_var("AG_SHITTIM_PLUGIN_ROOT");

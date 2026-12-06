@@ -82,6 +82,42 @@ pub fn shittim_config_path() -> Result<PathBuf> {
 }
 
 pub const CUSTOM_AVATAR_PLUGIN_ID: &str = "antigravity-geminichat-avatar";
+pub const QUOTA_WIDGET_PLUGIN_ID: &str = "antigravity-shittim-quota-widget";
+
+/// 获取联动插件 antigravity-shittim-quota-widget 的安装根目录
+pub fn quota_widget_plugin_root() -> Result<PathBuf> {
+    if let Ok(v) = env::var("AG_SHITTIM_WIDGET_PLUGIN_ROOT") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+    Ok(gemini_config_dir()?
+        .join("plugins")
+        .join(QUOTA_WIDGET_PLUGIN_ID))
+}
+
+/// 获取联动额度挂件插件的配置文件路径（%APPDATA%/Antigravity/shittim-quota-widget/config.json）
+pub fn quota_widget_config_path() -> Result<PathBuf> {
+    if let Ok(v) = env::var("AG_SHITTIM_WIDGET_USER_DATA_DIR") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed).join("config.json"));
+        }
+    }
+    let shittim_cfg = shittim_config_path()?;
+    if let Some(parent) = shittim_cfg.parent() {
+        return Ok(parent.join("shittim-quota-widget").join("config.json"));
+    }
+    if let Some(cfg_dir) = dirs::config_dir() {
+        return Ok(cfg_dir
+            .join("Antigravity")
+            .join("shittim-quota-widget")
+            .join("config.json"));
+    }
+    let home = dirs::home_dir().context("无法解析用户主目录")?;
+    Ok(home.join(".shittim-quota-widget").join("config.json"))
+}
 
 /// 获取联动插件 antigravity-geminichat-avatar 的安装根目录
 pub fn custom_avatar_plugin_root() -> Result<PathBuf> {

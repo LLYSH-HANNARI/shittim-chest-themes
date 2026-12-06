@@ -424,7 +424,7 @@
           <div class="schale-icon" id="schaleIcon"></div>
           <div class="title">SHITTIM CHEST OS // 控制面板</div>
         </div>
-        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.7.3</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.0</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
       </div>
     </div>
 
@@ -577,6 +577,29 @@
       </div>
 
       <div class="section">
+        <div class="section-label">扩展挂件联动 · 什亭额度挂件</div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">阿罗娜 / 普拉娜 Spine 额度挂件</div>
+            <div class="row-desc" id="quotaWidgetDesc">独立可选扩展插件（不装不影响本主题）：实时查看模型额度、本机用量与双语互动</div>
+          </div>
+          <button class="btn is-off" id="toggleQuotaWidgetBtn">未安装 · 前往下载</button>
+        </div>
+        <div class="fx-sub-wrap" id="quotaWidgetSubWrap" style="display:none;">
+          <div class="seg-group" id="quotaCharModeGroup" style="grid-template-columns:repeat(3,1fr);">
+            <button class="seg-btn" data-qw-char="auto">跟随日夜</button>
+            <button class="seg-btn" data-qw-char="arona">始终阿罗娜</button>
+            <button class="seg-btn" data-qw-char="plana">始终普拉娜</button>
+          </div>
+          <div class="seg-group" id="quotaDisplayModeGroup" style="grid-template-columns:repeat(2,1fr);margin-bottom:4px;">
+            <button class="seg-btn" data-qw-display="host">仅在窗口内显示</button>
+            <button class="seg-btn" data-qw-display="desktop">桌面常驻置顶</button>
+          </div>
+          <div class="row-desc" style="padding:2px 4px 0;">详细设置（尺寸、双语语音、本机自动刷新与手动额度）可在右侧 Overview → Plugins → 什亭额度挂件 或右键挂件菜单调整。</div>
+        </div>
+      </div>
+
+      <div class="section">
         <div class="section-label">版本与自动更新</div>
         <div class="update-banner" id="updatePendingBanner">
           <div class="row-info">
@@ -587,7 +610,7 @@
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.7.3</span></div>
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.0</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
@@ -651,7 +674,7 @@
         cursorFxOpacity: 0.90,
       };
       let updateState = {
-        version: "1.7.3",
+        version: "1.8.0",
         autoUpdate: true,
         checkIntervalHours: 12,
         mirrorPrefix: "",
@@ -665,6 +688,14 @@
         pluginEnabled: false,
         enabled: false,
         downloadUrl: "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest",
+      };
+      let quotaWidget = {
+        installed: false,
+        pluginEnabled: false,
+        enabled: false,
+        characterMode: "auto",
+        displayMode: "host",
+        downloadUrl: "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest",
       };
       let hostIsDark = false;
       let updateStatusHint = "";
@@ -814,7 +845,7 @@
       };
 
       const renderUpdateSection = () => {
-        const ver = updateState && updateState.version ? String(updateState.version) : "1.7.3";
+        const ver = updateState && updateState.version ? String(updateState.version) : "1.8.0";
         document.getElementById("headerVersionLabel").textContent = "v" + ver;
         document.getElementById("currentVersionText").textContent = "v" + ver;
         document.getElementById("devModeBadge").style.display = updateState && updateState.isDevMode ? "inline-block" : "none";
@@ -954,6 +985,40 @@
         document.getElementById("cursorOpacityValue").textContent = fxOpacityPct + "%";
 
         syncSidecarCursorFx();
+
+        const qwBtn = document.getElementById("toggleQuotaWidgetBtn");
+        const qwDesc = document.getElementById("quotaWidgetDesc");
+        const qwSub = document.getElementById("quotaWidgetSubWrap");
+        if (qwBtn && qwDesc && qwSub) {
+          if (!quotaWidget.installed) {
+            qwBtn.textContent = "未安装 · 前往下载";
+            qwBtn.classList.add("is-off");
+            qwBtn.disabled = false;
+            qwDesc.textContent = "独立可选扩展插件（不装不影响本主题）：实时查看模型额度、本机用量与双语互动";
+            qwSub.style.display = "none";
+          } else if (!quotaWidget.pluginEnabled) {
+            qwBtn.textContent = "插件已禁用";
+            qwBtn.classList.add("is-off");
+            qwBtn.disabled = true;
+            qwDesc.textContent = "请先在 Antigravity 插件页启用「什亭额度挂件」插件";
+            qwSub.style.display = "none";
+          } else {
+            const qOn = Boolean(quotaWidget.enabled);
+            qwBtn.textContent = qOn ? "已启用" : "已禁用";
+            qwBtn.classList.toggle("is-off", !qOn);
+            qwBtn.disabled = false;
+            qwDesc.textContent = "已与独立插件实时双向同步 · 快捷键 Ctrl+Alt+S 随时唤回";
+            qwSub.style.display = "block";
+            qwSub.classList.toggle("is-disabled", !qOn);
+            document.querySelectorAll("#quotaCharModeGroup .seg-btn").forEach((b) => {
+              b.classList.toggle("active", b.dataset.qwChar === (quotaWidget.characterMode || "auto"));
+            });
+            document.querySelectorAll("#quotaDisplayModeGroup .seg-btn").forEach((b) => {
+              b.classList.toggle("active", b.dataset.qwDisplay === (quotaWidget.displayMode || "host"));
+            });
+          }
+        }
+
         renderUpdateSection();
       };
 
@@ -1019,6 +1084,7 @@
           const data = await res.json();
           if (data && data.config) state = Object.assign({}, state, data.config);
           if (data && data.customAvatar) customAvatar = Object.assign({}, customAvatar, data.customAvatar);
+          if (data && data.quotaWidget) quotaWidget = Object.assign({}, quotaWidget, data.quotaWidget);
           if (data && data.updateState) updateState = Object.assign({}, updateState, data.updateState);
           if (typeof data.hostIsDark === "boolean") hostIsDark = data.hostIsDark;
           renderState();
@@ -1171,6 +1237,50 @@
         scheduleSliderPush({ uiPanelOpacity: Math.round(pct) / 100 });
       });
 
+      async function pushQuotaWidget(partial) {
+        Object.assign(quotaWidget, partial);
+        renderState();
+        try {
+          const res = await apiFetch("/api/quota-widget", {
+            method: "POST",
+            body: JSON.stringify(partial),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.quotaWidget) {
+              quotaWidget = Object.assign({}, quotaWidget, data.quotaWidget);
+              renderState();
+            }
+          }
+        } catch (_) {}
+      }
+
+      document.getElementById("toggleQuotaWidgetBtn").addEventListener("click", async () => {
+        if (!quotaWidget.installed) {
+          try {
+            await apiFetch("/api/open-url", {
+              method: "POST",
+              body: JSON.stringify({ url: quotaWidget.downloadUrl }),
+            });
+          } catch (_) {}
+          return;
+        }
+        if (!quotaWidget.pluginEnabled) return;
+        await pushQuotaWidget({ enabled: !quotaWidget.enabled });
+      });
+      document.querySelectorAll("#quotaCharModeGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!quotaWidget.installed || !quotaWidget.pluginEnabled) return;
+          void pushQuotaWidget({ characterMode: btn.dataset.qwChar || "auto" });
+        });
+      });
+      document.querySelectorAll("#quotaDisplayModeGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!quotaWidget.installed || !quotaWidget.pluginEnabled) return;
+          void pushQuotaWidget({ displayMode: btn.dataset.qwDisplay || "host" });
+        });
+      });
+
       document.getElementById("checkUpdateBtn").addEventListener("click", async () => {
         if (isCheckingUpdate) return;
         isCheckingUpdate = true;
@@ -1185,7 +1295,7 @@
           } else if (data.result && (data.result.status === "updated" || data.result.status === "updated_staged")) {
             updateStatusHint = "新版本 v" + data.result.version + " 已下载并校验完成，请点击「立即重启生效」";
           } else {
-            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.7.3") + ")";
+            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.8.0") + ")";
           }
         } catch (err) {
           updateStatusHint = "检查失败：" + (err && err.message ? err.message : "网络异常");

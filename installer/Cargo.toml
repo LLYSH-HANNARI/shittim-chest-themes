@@ -1,6 +1,6 @@
 [package]
 name = "ag-shittim-chest"
-version = "1.7.3"
+version = "1.8.0"
 edition = "2021"
 description = "Antigravity 2.0 Shittim Chest installer, ASAR patcher, auto-updater and self-healer"
 
