@@ -6411,12 +6411,29 @@ function setupBackgroundController(win) {
               if (!scopeRoot) return;
 
               const isGreetingText = (txt) => {
-                if (!txt || txt.length > 140) return false;
+                if (!txt || txt.length > 160) return false;
                 return (
-                  /^(?:Hey|Hi|Hello|Good\\s+(?:morning|afternoon|evening))\\s+.+?,\\s*what should we build today\\??$/i.test(txt) ||
-                  /^What should we build today\\??$/i.test(txt) ||
-                  /^(?:嗨|你好|早上好|下午好|晚上好)[，,\\s]+.*今天.*(?:构建|做|写|开发).*$/i.test(txt)
+                  /^(?:Hey|Hi|Hello|Good\\s+(?:morning|afternoon|evening))[\\s,，]+.+?[,.!。！？\\s]+(?:what should we build today|what's next|where should we pick up|what are we working on|how can i help|ready to build)/i.test(txt) ||
+                  /^(?:Good to see you|Welcome back|Nice to see you|Great to see you)[\\s,，]+.+/i.test(txt) ||
+                  /^(?:What should we build today|What's next|Where should we pick up|What are we working on|Ready when you are)\\??$/i.test(txt) ||
+                  /^(?:嗨|你好|早上好|下午好|晚上好|欢迎回来|很高兴见到你)[，,\\s]+.*(?:今天|接下来|继续|开始|构建|做|写|开发).*$/i.test(txt)
                 );
+              };
+
+              const hasConvMessages = Boolean(
+                scopeRoot.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root], [data-testid="interaction-takeover-card"]')
+              );
+              const isValidGreetCandidate = (el) => {
+                if (!el || el.closest('[role="navigation"], [data-testid="conversation-list-sidebar"], [role="dialog"], [role="menu"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], [role="article"], button, [role="button"], a')) {
+                  return false;
+                }
+                if (el.querySelector('button, [role="button"], a, input, textarea, [data-testid="agent-input-box"], svg, img')) {
+                  return false;
+                }
+                const txt = (el.textContent || "").trim();
+                if (!txt || txt.length > 160) return false;
+                const r = el.getBoundingClientRect();
+                return r.width >= 60 && r.height >= 14 && r.height <= 140;
               };
 
               let greetEl = document.querySelector('[data-shittim-home-greeting="1"]');
@@ -6425,27 +6442,65 @@ function setupBackgroundController(win) {
                 (
                   !greetEl.isConnected ||
                   !scopeRoot.contains(greetEl) ||
-                  !isGreetingText((greetEl.textContent || "").trim())
+                  hasConvMessages ||
+                  !(greetEl.textContent || "").trim()
                 )
               ) {
                 greetEl.removeAttribute("data-shittim-home-greeting");
                 greetEl = null;
               }
 
-              if (!greetEl) {
+              if (!greetEl && !hasConvMessages) {
                 const candidates = scopeRoot.querySelectorAll("h1, h2, h3, p, div, span");
                 for (let i = 0; i < candidates.length; i += 1) {
                   const el = candidates[i];
-                  if (el.children.length > 2) continue;
-                  if (el.closest('[role="navigation"], [data-testid="conversation-list-sidebar"], [role="dialog"], [role="menu"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], [role="article"]')) {
-                    continue;
-                  }
+                  if (el.children.length > 6) continue;
+                  if (!isValidGreetCandidate(el)) continue;
                   const txt = (el.textContent || "").trim();
                   if (!isGreetingText(txt)) continue;
-                  const r = el.getBoundingClientRect();
-                  if (r.width < 80 || r.height < 14 || r.height > 140) continue;
                   greetEl = el;
                   break;
+                }
+              }
+
+              // 结构化兜底：若未来 Antigravity 新增未知欢迎语，在空白主页（存在输入框且无消息）下按“居中徽标 + 紧邻下方居中文案”配对识别
+              if (!greetEl && !hasConvMessages) {
+                const inputBox = scopeRoot.querySelector('[data-testid="agent-input-box"]');
+                if (inputBox) {
+                  const inputRect = inputBox.getBoundingClientRect();
+                  const inputCenterX = inputRect.left + inputRect.width / 2;
+                  const marks = scopeRoot.querySelectorAll("svg, img");
+                  for (let i = 0; i < marks.length; i += 1) {
+                    const m = marks[i];
+                    if (m.closest('button, [role="button"], a, [data-testid="agent-input-box"], [role="navigation"], [data-testid="conversation-list-sidebar"]')) continue;
+                    const mr = m.getBoundingClientRect();
+                    if (mr.width < 24 || mr.width > 180 || mr.height < 24 || mr.height > 180) continue;
+                    if (mr.bottom > inputRect.top - 10) continue;
+                    const mCenterX = mr.left + mr.width / 2;
+                    if (Math.abs(mCenterX - inputCenterX) > 100) continue;
+
+                    const textCandidates = scopeRoot.querySelectorAll("h1, h2, h3, p, div, span");
+                    let bestEl = null;
+                    let bestDy = 1e9;
+                    for (let j = 0; j < textCandidates.length; j += 1) {
+                      const el = textCandidates[j];
+                      if (el.children.length > 6) continue;
+                      if (!isValidGreetCandidate(el)) continue;
+                      const r = el.getBoundingClientRect();
+                      const dy = r.top - mr.bottom;
+                      if (dy < -16 || dy > 80 || r.bottom > inputRect.top + 8) continue;
+                      const elCenterX = r.left + r.width / 2;
+                      if (Math.abs(elCenterX - mCenterX) > 100) continue;
+                      if (dy < bestDy) {
+                        bestDy = dy;
+                        bestEl = el;
+                      }
+                    }
+                    if (bestEl) {
+                      greetEl = bestEl;
+                      break;
+                    }
+                  }
                 }
               }
 
