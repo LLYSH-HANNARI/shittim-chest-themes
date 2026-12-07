@@ -49,7 +49,7 @@ const runtimeContext = {
     isDevMode: false,
     devRepoRoot: "",
     loaderVersion: 1,
-    version: "1.8.0",
+    version: "1.8.1",
     hostBridge: null,
 };
 
@@ -2599,12 +2599,6 @@ function setupBackgroundController(win) {
               document.querySelectorAll("[data-shittim-sidebar='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-sidebar");
               });
-              document.querySelectorAll("[data-shittim-sidebar-actions='1']").forEach((el) => {
-                el.removeAttribute("data-shittim-sidebar-actions");
-              });
-              document.querySelectorAll("[data-shittim-sidebar-bg-clear='1']").forEach((el) => {
-                el.removeAttribute("data-shittim-sidebar-bg-clear");
-              });
             };
 
             const ensureStickyClearStyle = (enabled) => {
@@ -2623,7 +2617,7 @@ function setupBackgroundController(win) {
                   "  background-color: transparent !important;",
                   "  box-shadow: none !important;",
                   "}",
-                  "[data-shittim-bg-cleared='1']:not(.agy-home),",
+                  "[data-shittim-bg-cleared='1'],",
                   "[data-shittim-bg-cleared='1']::before,",
                   "[data-shittim-bg-cleared='1']::after {",
                   "  background-image: none !important;",
@@ -2725,34 +2719,6 @@ function setupBackgroundController(win) {
                 }
               };
 
-              const tintWithGlow = (img, dw, dh, fillStyle, shadowColor, shadowBlur) => {
-                if (!img) return "";
-                try {
-                  const pad = 18;
-                  const tmp = document.createElement("canvas");
-                  tmp.width = dw;
-                  tmp.height = dh;
-                  const tCtx = tmp.getContext("2d");
-                  if (!tCtx) return "";
-                  tCtx.drawImage(img, pad, pad, dw - pad * 2, dh - pad * 2);
-                  tCtx.globalCompositeOperation = "source-in";
-                  tCtx.fillStyle = fillStyle;
-                  tCtx.fillRect(0, 0, dw, dh);
-
-                  const outCvs = document.createElement("canvas");
-                  outCvs.width = dw;
-                  outCvs.height = dh;
-                  const oCtx = outCvs.getContext("2d");
-                  if (!oCtx) return "";
-                  oCtx.shadowColor = shadowColor;
-                  oCtx.shadowBlur = shadowBlur;
-                  oCtx.drawImage(tmp, 0, 0);
-                  return outCvs.toDataURL("image/png");
-                } catch (_) {
-                  return "";
-                }
-              };
-
               void Promise.all([
                 loadImg(fcUrl),
                 loadImg(bpUrl),
@@ -2778,8 +2744,6 @@ function setupBackgroundController(win) {
                   clueBrNightUrl: tintMono(cdImg, 402, 325, "rgba(194, 168, 255, 0.52)", "rotate180"),
                   schaleLoginDayUrl: tintMono(slImg, 240, 283, "rgba(18, 138, 250, 0.13)", "none"),
                   schaleLoginNightUrl: tintMono(slImg, 240, 283, "rgba(194, 168, 255, 0.16)", "none"),
-                  schaleHomeDayUrl: tintWithGlow(slImg, 360, 425, "rgba(255, 255, 255, 0.42)", "rgba(18, 138, 250, 0.26)", 14),
-                  schaleHomeNightUrl: tintWithGlow(slImg, 360, 425, "rgba(224, 210, 255, 0.30)", "rgba(194, 168, 255, 0.34)", 14),
                   gscMarkDayUrl: tintMono(gsImg, 240, 218, "rgba(18, 138, 250, 0.12)", "none"),
                   gscMarkNightUrl: tintMono(gsImg, 240, 218, "rgba(194, 168, 255, 0.16)", "none")
                 };
@@ -2828,7 +2792,6 @@ function setupBackgroundController(win) {
               const activeClueBrUrl = useDecor ? (isNight ? (pa.clueBrNightUrl || "") : (pa.clueBrDayUrl || "")) : "";
               const activeWingLeftUrl = useDecor ? (isNight ? (pa.schaleLoginNightUrl || "") : (pa.schaleLoginDayUrl || "")) : "";
               const activeWingRightUrl = useDecor ? (isNight ? (pa.gscMarkNightUrl || "") : (pa.gscMarkDayUrl || "")) : "";
-              const activeSchaleHomeUrl = useDecor ? (isNight ? (pa.schaleHomeNightUrl || "") : (pa.schaleHomeDayUrl || "")) : "";
 
               document.documentElement.setAttribute("data-shittim-persona", persona);
               if (mismatch) {
@@ -3212,7 +3175,6 @@ function setupBackgroundController(win) {
                 "--shittim-clue-br-url: " + cssUrlOrNone(activeClueBrUrl) + ";",
                 "--shittim-wing-left-url: " + cssUrlOrNone(activeWingLeftUrl) + ";",
                 "--shittim-wing-right-url: " + cssUrlOrNone(activeWingRightUrl) + ";",
-                "--shittim-schale-home-url: " + cssUrlOrNone(activeSchaleHomeUrl) + ";",
                 "--shittim-campaign-text: " + (isNight ? "#F2F8FF" : (activeDayBtnBannerUrl ? "#16325C" : "#FFFFFF")) + ";",
                 "--shittim-surface-sidebar: var(--shittim-surface-chrome);",
                 "--shittim-surface-card: var(--shittim-surface-read);",
@@ -3233,11 +3195,16 @@ function setupBackgroundController(win) {
               const newConvBtnSelector =
                 ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):not([aria-label*="in Project" i]):not([aria-label*="in Folder" i]):not([aria-label*="in Workspace" i]):not([title*="in Project" i]):not([data-testid*="in-project" i]):not([data-testid*="project-new" i]):not([data-shittim-project-action="1"]):not([data-shittim-project-folder="1"] *)';
 
-              const topbarMenuBtnSelector =
-                ':is([data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is(button, a, [role="button"], [role="menuitem"]):not([data-shittim-topbar-controls="1"] *):not([aria-label*="Side Panel" i]):not([title*="Side Panel" i]):not([data-tooltip*="Side Panel" i]):not([aria-label*="侧边面板"]):not([data-testid*="side-panel" i]):not([data-testid*="right-panel" i]):not(.shittim-avatar-badge):not([id*="shittim-"]):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not([class*="absolute"] *):not([class*="fixed"] *):not(ul *)';
+              const topbarMenuBtnBaseSelector =
+                ':is([data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is(button, a, [role="button"], [role="menuitem"]):not([data-shittim-topbar-controls="1"] *):not([aria-label*="Side Panel" i]):not([title*="Side Panel" i]):not([data-tooltip*="Side Panel" i]):not([aria-label*="侧边面板"]):not([data-testid*="side-panel" i]):not([data-testid*="right-panel" i]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not(.shittim-avatar-badge):not([id*="shittim-"]):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not([class*="absolute"] *):not([class*="fixed"] *):not(ul *)';
+
+              const topbarMaximizeBtnSelector =
+                ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell) :is(button, [role="button"]):is([aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([class*="bg-popover"] *)';
+
+              const topbarMenuBtnSelector = ":is(" + topbarMenuBtnBaseSelector + ", " + topbarMaximizeBtnSelector + ")";
 
               const topbarRightBtnSelector =
-                ':is([data-shittim-topbar-controls="1"] :is(button, a, [role="button"], [role="menuitem"]):not(.shittim-avatar-badge):not([id*="shittim-"]):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not([class*="absolute"] *):not([class*="fixed"] *):not(ul *), :is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell) :is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i]))';
+                ':is([data-shittim-topbar-controls="1"] :is(button, a, [role="button"], [role="menuitem"]):not([aria-label*="Maximize" i]):not([title*="Maximize" i]):not([data-tooltip*="Maximize" i]):not([aria-label*="Restore" i]):not([title*="Restore" i]):not([data-tooltip*="Restore" i]):not([aria-label*="最大化"]):not([aria-label*="还原"]):not([class*="absolute"] *):not([class*="fixed"] *), html body :is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])):not(.shittim-avatar-badge):not([id*="shittim-"]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not(ul *)';
 
               const topbarBgLayers = [
                 {
@@ -3469,14 +3436,17 @@ function setupBackgroundController(win) {
                 "  box-shadow: none !important;",
                 "  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;",
                 "}",
-                topbarMenuBtnSelector + ':is(:hover, [data-state="open"]) {',
+                topbarMaximizeBtnSelector + "::before {",
+                "  inset: 1px 0px !important;",
+                "}",
+                topbarMenuBtnSelector + ':is(:hover, :active, [data-state="open"]) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  box-shadow: none !important;",
                 "  color: var(--shittim-accent-strong) !important;",
                 "}",
-                topbarMenuBtnSelector + ':is(:hover, [data-state="open"])::before {',
+                topbarMenuBtnSelector + ':is(:hover, :active, [data-state="open"])::before {',
                 "  background-color: var(--shittim-surface-active) !important;",
                 "  border-color: var(--shittim-hairline) !important;",
                 "  box-shadow: inset 0 -2px 0 var(--shittim-accent), var(--shittim-highlight-inset) !important;",
@@ -3485,12 +3455,13 @@ function setupBackgroundController(win) {
                 "  overflow: visible !important;",
                 "}",
                 topbarRightBtnSelector + " {",
-                "  background-color: var(--shittim-surface-chrome) !important;",
+                "  background-color: var(--shittim-surface-popup) !important;",
                 "  background-image: none !important;",
                 "  border: 1px solid var(--shittim-border) !important;",
                 "  border-radius: 5px !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
-                (isLite ? "" : "  backdrop-filter: blur(8px) saturate(140%) !important; -webkit-backdrop-filter: blur(8px) saturate(140%) !important;"),
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
                 "  color: var(--shittim-text-primary) !important;",
                 "  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease !important;",
                 "}",
@@ -3503,10 +3474,13 @@ function setupBackgroundController(win) {
                 topbarRightBtnSelector + ":active {",
                 "  transform: translateY(1px) scale(0.98) !important;",
                 "}",
-                ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [class*="bg-background"], [class*="bg-sidebar"], [class*="bg-card"], [class*="bg-secondary"], [class*="bg-muted"], [style*="linear-gradient"]):not(button):not([role="button"]):not(a):not([role="menu"]):not([role="menu"] *):not([role="listbox"]):not([role="listbox"] *):not([class*="absolute"]):not([class*="absolute"] *):not([class*="fixed"]):not([class*="fixed"] *) {',
+                ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [class*="bg-background"], [class*="bg-sidebar"], [class*="bg-card"], [class*="bg-secondary"], [class*="bg-muted"], [style*="linear-gradient"]):not(button):not([role="button"]):not(a):not([role="menu"]):not([role="menu"] *):not([role="listbox"]):not([role="listbox"] *):not([class*="absolute"]):not([class*="absolute"] *):not([class*="fixed"]):not([class*="fixed"] *),',
+                ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"], [class*="pointer-events-none"]):not(button):not([role="button"]):not(a):not([role="menu"]):not([role="menu"] *):not([role="listbox"]):not([role="listbox"] *):not([role="dialog"]):not([role="dialog"] *):not([data-radix-popper-content-wrapper]):not([data-radix-popper-content-wrapper] *):not([class*="bg-popover"]):not([class*="bg-popover"] *),',
+                '[data-shittim-topbar-controls="1"] :is(div, span):not(button):not([role="button"]):not(a):not([role="menu"]):not([role="menu"] *):not([role="listbox"]):not([role="listbox"] *) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
+                "  border-color: transparent !important;",
                 "  box-shadow: none !important;",
                 "}",
                 '[data-shittim-topbar="1"] > :is(div, nav, header):not([role="menu"]):not([role="listbox"]):not([role="dialog"]),',
@@ -3667,7 +3641,7 @@ function setupBackgroundController(win) {
                 newConvBtnSelector + ":focus-visible::before {",
                 "  box-shadow: var(--shittim-focus-ring) !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-actions="1"] *):not([data-shittim-sidebar-action-btn="1"]):not([data-shittim-sidebar-bg-clear="1"]) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: 1px solid transparent !important;",
@@ -3675,15 +3649,21 @@ function setupBackgroundController(win) {
                 "  color: var(--shittim-text-primary) !important;",
                 "  transition: background-color 0.15s ease, border-color 0.15s ease !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):is(:hover, :active) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-actions="1"] *):not([data-shittim-sidebar-action-btn="1"]):not([data-shittim-sidebar-bg-clear="1"]):is(:hover, :active) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
                 "  border-color: var(--shittim-hairline) !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"]):not([data-shittim-project-folder="1"]):not([data-shittim-section-header="1"]):not([data-shittim-sticky-pinned="1"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"]):not([data-shittim-project-folder="1"]):not([data-shittim-section-header="1"]):not([data-shittim-sticky-pinned="1"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-action-btn="1"]) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
+                "}",
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) :is(div, span):not(button):not([role="button"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-actions="1"] *):not([data-shittim-sidebar-action-btn="1"]):not(.agy-row-shortcut-badge):not(.agy-shortcut-keycap):not([data-testid="sidebar-row-shortcut-badge"]):not([data-selected="true"]):not([aria-selected="true"]):is([class~="bg-sidebar"], [class*="bg-sidebar/"], [class*="bg-background"], [class*="bg-popover"], [class*="bg-card"], [class*="bg-muted"], [class*="bg-secondary"], [class*="bg-accent"], [class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [class*="pointer-events-none"], [style*="linear-gradient"], [style*="background"]) {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  box-shadow: none !important;",
                 "}",
                 '[data-shittim-sidebar-bg-clear="1"], [data-shittim-sidebar-bg-clear="1"]::before, [data-shittim-sidebar-bg-clear="1"]::after {',
                 "  background: transparent !important;",
@@ -3693,6 +3673,7 @@ function setupBackgroundController(win) {
                 "  box-shadow: none !important;",
                 "}",
                 '[data-shittim-sidebar-actions="1"] {',
+                "  isolation: isolate !important;",
                 "  background: var(--shittim-surface-popup) !important;",
                 "  background-color: var(--shittim-surface-popup) !important;",
                 "  background-image: none !important;",
@@ -3700,22 +3681,79 @@ function setupBackgroundController(win) {
                 "  border-radius: var(--shittim-radius-md) !important;",
                 "  box-shadow: 0 0 0 1px var(--shittim-border), var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"]::before, [data-shittim-sidebar-actions="1"]::after {',
+                '[data-shittim-sidebar-actions="1"]:not([data-shittim-sidebar-actions-fit="1"])::before, [data-shittim-sidebar-actions="1"]::after {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]) {',
+                '[data-shittim-sidebar-actions="1"][data-shittim-sidebar-actions-rel="1"] {',
+                "  position: relative !important;",
+                "}",
+                '[data-shittim-sidebar-actions="1"][data-shittim-sidebar-actions-fit="1"] {',
+                "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
-                "  border-radius: var(--shittim-radius-sm) !important;",
                 "  box-shadow: none !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]):is(:hover, :active, [data-state="open"]) {',
+                '[data-shittim-sidebar-actions="1"][data-shittim-sidebar-actions-fit="1"]::before {',
+                '  content: "" !important;',
+                "  position: absolute !important;",
+                "  left: var(--shittim-cap-left, 0px) !important;",
+                "  top: var(--shittim-cap-top, 0px) !important;",
+                "  width: var(--shittim-cap-w, 100%) !important;",
+                "  height: var(--shittim-cap-h, 100%) !important;",
+                "  z-index: -1 !important;",
+                "  pointer-events: none !important;",
+                "  background: var(--shittim-surface-popup) !important;",
+                "  background-color: var(--shittim-surface-popup) !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-radius: var(--shittim-radius-md) !important;",
+                "  box-shadow: 0 0 0 1px var(--shittim-border), var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "}",
+                '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]) {',
+                "  position: relative !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-radius: 5px !important;",
+                "  box-shadow: none !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;",
+                "}",
+                '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]):is(:hover, :active, [data-state="open"], [aria-expanded="true"]) {',
+                "  background-color: var(--shittim-surface-hover) !important;",
+                "  color: var(--shittim-accent-strong) !important;",
+                "  box-shadow: inset 0 0 0 1px var(--shittim-hairline), var(--shittim-highlight-inset) !important;",
+                "}",
+                '[data-shittim-sidebar-actions="1"] [data-shittim-sidebar-action-next="1"]::before {',
+                '  content: "" !important;',
+                "  position: absolute !important;",
+                "  left: 0 !important;",
+                "  top: 50% !important;",
+                "  transform: translateY(-50%) !important;",
+                "  width: 1px !important;",
+                "  height: 14px !important;",
+                "  background-color: var(--shittim-hairline) !important;",
+                "  pointer-events: none !important;",
+                "  transition: opacity 0.14s ease !important;",
+                "}",
+                '[data-shittim-sidebar-actions="1"] [data-shittim-sidebar-action-next="1"]:is(:hover, :active, [data-state="open"], [aria-expanded="true"])::before {',
+                "  opacity: 0.2 !important;",
+                "}",
+                '[data-shittim-sidebar-action-btn="1"] {',
+                "  background: var(--shittim-surface-popup) !important;",
+                "  background-color: var(--shittim-surface-popup) !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-radius: var(--shittim-radius-sm) !important;",
+                "  box-shadow: 0 0 0 1px var(--shittim-border), var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "}",
+                '[data-shittim-sidebar-action-btn="1"]:is(:hover, :active, [data-state="open"], [aria-expanded="true"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "}",
-                '[data-sidebar-modifier-held="true"] :is([data-shittim-sidebar-actions="1"]:has(.agy-shortcut-masked-actions), .agy-shortcut-masked-actions[data-shittim-sidebar-actions="1"]) {',
+                '[data-sidebar-modifier-held="true"] :is([data-shittim-sidebar-actions="1"]:has(.agy-shortcut-masked-actions), .agy-shortcut-masked-actions[data-shittim-sidebar-actions="1"], .agy-shortcut-masked-actions [data-shittim-sidebar-action-btn="1"], .agy-shortcut-masked-actions[data-shittim-sidebar-action-btn="1"]) {',
                 "  opacity: 0 !important;",
                 "  visibility: hidden !important;",
                 "  pointer-events: none !important;",
@@ -4030,17 +4068,6 @@ function setupBackgroundController(win) {
                 "  backdrop-filter: none !important;",
                 "  -webkit-backdrop-filter: none !important;",
                 "}",
-                activeSchaleHomeUrl
-                  ? [
-                      "html body .agy-home {",
-                      "  background-color: transparent !important;",
-                      '  background-image: url("' + activeSchaleHomeUrl + '") !important;',
-                      "  background-position: center 42% !important;",
-                      "  background-size: min(280px, 34vw) auto !important;",
-                      "  background-repeat: no-repeat !important;",
-                      "}"
-                    ].join(" ")
-                  : "",
                 '.agy-sheet[data-sheet-inset] [data-main-content-body]::before, .agy-sheet[data-sheet-inset] [data-main-content-body]::after, [data-split-panes] .agy-sheet[data-sheet-inset] [data-tiling-pane]::before, [data-split-panes] .agy-sheet[data-sheet-inset] [data-tiling-pane]::after, .agy-inset-shell [data-side-panel-body]::before, .agy-inset-shell [data-side-panel-body]::after {',
                 "  display: none !important;",
                 "  content: none !important;",
@@ -4547,17 +4574,17 @@ function setupBackgroundController(win) {
                   if (isStickyBar) return;
                 }
 
-                // 右上角 Toggle Side Panel 及其外层渐变/实底控件区（排除新版自定义窗口控制按钮预留位）
+                // 右上角 Toggle Side Panel 及其外层渐变/实底控件区（排除新版自定义窗口控制按钮预留位与 Maximize Pane）
                 if (
                   !inSidebar &&
-                  (rgba || hasGradient) &&
-                  rect.top <= 64 &&
+                  (rgba || hasGradient || el.querySelector(':is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])')) &&
+                  rect.top <= 96 &&
                   rect.height >= 20 &&
                   rect.height <= 64 &&
-                  rect.right >= vw - 300 &&
-                  rect.width <= 420 &&
-                  !el.matches('[data-testid="legacy-window-controls-reserve"]') &&
-                  !el.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')
+                  rect.right >= vw - 360 &&
+                  rect.width <= 320 &&
+                  !el.matches('[data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls]') &&
+                  !el.closest('[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')
                 ) {
                   el.setAttribute("data-shittim-topbar-controls", "1");
                   if (hasGradient) stickyWrappers.add(el);
@@ -4603,13 +4630,11 @@ function setupBackgroundController(win) {
                     }
                   }
                   topbarTarget.setAttribute("data-shittim-topbar", "1");
+                  topbarTarget.removeAttribute("data-shittim-topbar-controls");
                   if (topbarTarget !== el) {
                     el.removeAttribute("data-shittim-topbar");
                     el.removeAttribute("data-shittim-topbar-empty-center");
                     el.removeAttribute("data-shittim-topbar-controls");
-                    topbarTarget.querySelectorAll('[data-shittim-topbar-controls="1"]').forEach((c) => {
-                      c.removeAttribute("data-shittim-topbar-controls");
-                    });
                   }
                   const centerLeft = vw * 0.5 - 110;
                   const centerRight = vw * 0.5 + 110;
@@ -4736,7 +4761,7 @@ function setupBackgroundController(win) {
                 if (!node || node.nodeType !== 1) return false;
                 if (
                   node.matches(
-                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-shittim-sidebar-actions="1"], [data-shittim-sidebar-bg-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-project-children="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
+                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-shittim-sidebar-actions="1"], [data-shittim-sidebar-action-btn="1"], [data-shittim-sidebar-bg-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-project-children="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
                   )
                 ) {
                   return true;
@@ -4871,6 +4896,9 @@ function setupBackgroundController(win) {
 
               if (!themeEnabled) {
                 syncSidebarFolders(false);
+                if (typeof window.__shittimClearSidebarActions === "function") {
+                  window.__shittimClearSidebarActions();
+                }
                 markFirstPaintReady(isBgEnabled ? targetUrl : "");
                 return;
               }
@@ -4931,6 +4959,9 @@ function setupBackgroundController(win) {
 
               // 必须在 collectUiTargets() 为侧栏打上 data-shittim-sidebar="1" 之后运行
               syncSidebarFolders(themeEnabled);
+              if (typeof window.__shittimSyncSidebarActions === "function") {
+                window.__shittimSyncSidebarActions();
+              }
               if (typeof window.__shittimCheckStartupHydration === "function") {
                 window.__shittimCheckStartupHydration();
               }
@@ -6275,8 +6306,8 @@ function setupBackgroundController(win) {
                 '[data-shittim-home-logo-wrap="1"]::before {',
                 '  content: "" !important;',
                 "  position: absolute !important;",
-                "  left: 50% !important;",
-                "  top: 50% !important;",
+                "  left: var(--shittim-logo-cx, 50%) !important;",
+                "  top: var(--shittim-logo-cy, 50%) !important;",
                 "  transform: translate(-50%, -50%) !important;",
                 "  width: 68px !important;",
                 "  height: 80px !important;",
@@ -6289,22 +6320,15 @@ function setupBackgroundController(win) {
                   ? "  animation: shittim-home-mark-breathe 3.8s ease-in-out infinite !important;"
                   : "  opacity: 0.92 !important; filter: " + glowShadow + " !important;",
                 "}",
-                '[data-shittim-home-greeting="1"][data-shittim-home-greeting-has-logo="1"]::before {',
-                '  content: "" !important;',
-                "  display: block !important;",
-                "  width: 68px !important;",
-                "  height: 80px !important;",
-                "  margin: 0 auto 14px !important;",
-                "  pointer-events: none !important;",
-                "  background-image: " + markBgCss + " !important;",
-                "  background-size: contain !important;",
-                "  background-repeat: no-repeat !important;",
-                "  background-position: center !important;",
-                breatheEnabled
-                  ? "  animation: shittim-home-mark-breathe 3.8s ease-in-out infinite !important;"
-                  : "  opacity: 0.92 !important; filter: " + glowShadow + " !important;",
+                '[data-shittim-home-greeting="1"] {',
+                "  color: transparent !important;",
+                "  font-size: 0 !important;",
+                "  line-height: 0 !important;",
+                "  letter-spacing: 0 !important;",
                 "}",
-                '[data-shittim-home-greeting="1"],',
+                '[data-shittim-home-greeting="1"] > *:not([data-shittim-home-logo="1"]):not(:has([data-shittim-home-logo="1"])) {',
+                "  display: none !important;",
+                "}",
                 '[data-shittim-home-greeting="1"] * {',
                 "  color: transparent !important;",
                 "  font-size: 0 !important;",
@@ -6314,6 +6338,7 @@ function setupBackgroundController(win) {
                 '[data-shittim-home-greeting="1"]::after {',
                 '  content: "' + escapedGreeting + '" !important;',
                 "  display: block !important;",
+                "  margin: 0 auto !important;",
                 "  font-size: clamp(16px, 2vw, 22px) !important;",
                 "  line-height: 1.45 !important;",
                 "  font-weight: 500 !important;",
@@ -6352,22 +6377,58 @@ function setupBackgroundController(win) {
 
               ensureHomeHeroStyle(markUrl, theme.isNight, breatheEnabled, greetingText);
 
-              const scopeRoot = document.querySelector(".agy-home") || document.querySelector('[data-main-content-body]') || document.body;
+              const clearHomeLogoMarks = (keepLogo, keepWrap) => {
+                document.querySelectorAll('[data-shittim-home-logo="1"]').forEach((el) => {
+                  if (el !== keepLogo) {
+                    el.removeAttribute("data-shittim-home-logo");
+                  }
+                });
+                document.querySelectorAll('[data-shittim-home-logo-wrap="1"]').forEach((el) => {
+                  if (el !== keepWrap) {
+                    el.removeAttribute("data-shittim-home-logo-wrap");
+                    el.style.removeProperty("--shittim-logo-cx");
+                    el.style.removeProperty("--shittim-logo-cy");
+                  }
+                });
+              };
+
+              const pickVisibleScopeRoot = () => {
+                const selectors = [".agy-home", '[data-main-content-body]', 'div[data-testid="conversation-view"]'];
+                for (let s = 0; s < selectors.length; s += 1) {
+                  const list = document.querySelectorAll(selectors[s]);
+                  for (let i = 0; i < list.length; i += 1) {
+                    const r = list[i].getBoundingClientRect();
+                    const cs = getComputedStyle(list[i]);
+                    if (cs.display !== "none" && cs.visibility !== "hidden" && r.width > 100 && r.height > 100) {
+                      return list[i];
+                    }
+                  }
+                }
+                return document.body;
+              };
+
+              const scopeRoot = pickVisibleScopeRoot();
               if (!scopeRoot) return;
 
               const isGreetingText = (txt) => {
                 if (!txt || txt.length > 140) return false;
                 return (
-                  /^(?:Hey|Hi|Hello)\\s+.+?,\\s*what should we build today\\??$/i.test(txt) ||
+                  /^(?:Hey|Hi|Hello|Good\\s+(?:morning|afternoon|evening))\\s+.+?,\\s*what should we build today\\??$/i.test(txt) ||
                   /^What should we build today\\??$/i.test(txt) ||
                   /^(?:嗨|你好|早上好|下午好|晚上好)[，,\\s]+.*今天.*(?:构建|做|写|开发).*$/i.test(txt)
                 );
               };
 
               let greetEl = document.querySelector('[data-shittim-home-greeting="1"]');
-              if (greetEl && (!greetEl.isConnected || !isGreetingText((greetEl.textContent || "").trim()))) {
+              if (
+                greetEl &&
+                (
+                  !greetEl.isConnected ||
+                  !scopeRoot.contains(greetEl) ||
+                  !isGreetingText((greetEl.textContent || "").trim())
+                )
+              ) {
                 greetEl.removeAttribute("data-shittim-home-greeting");
-                greetEl.removeAttribute("data-shittim-home-greeting-has-logo");
                 greetEl = null;
               }
 
@@ -6388,43 +6449,71 @@ function setupBackgroundController(win) {
                 }
               }
 
-              if (!greetEl) return;
+              if (!greetEl) {
+                clearHomeLogoMarks(null, null);
+                return;
+              }
               if (greetEl.getAttribute("data-shittim-home-greeting") !== "1") {
                 greetEl.setAttribute("data-shittim-home-greeting", "1");
               }
 
-              // 向上回溯 1~3 层容器，定位紧邻问候语上方的反重力 SVG/IMG 徽标
-              const existingLogo = document.querySelector('[data-shittim-home-logo="1"]');
-              if (existingLogo && existingLogo.isConnected) return;
-
               const greetRect = greetEl.getBoundingClientRect();
               const greetCenterX = greetRect.left + greetRect.width / 2;
-              let container = greetEl.parentElement;
-              let foundLogo = null;
-              for (let depth = 0; container && depth < 3 && container !== document.body; depth += 1, container = container.parentElement) {
-                const marks = container.querySelectorAll("svg, img");
-                for (let j = 0; j < marks.length; j += 1) {
-                  const m = marks[j];
-                  if (m.closest("button, [role='button'], [data-testid='agent-input-box']")) continue;
-                  const mr = m.getBoundingClientRect();
-                  if (mr.width < 24 || mr.width > 180 || mr.height < 24 || mr.height > 180) continue;
-                  if (mr.bottom > greetRect.top + 16 || greetRect.top - mr.bottom > 140) continue;
-                  const mCenterX = mr.left + mr.width / 2;
-                  if (Math.abs(mCenterX - greetCenterX) > 90) continue;
-                  foundLogo = m;
-                  break;
+              const isLogoNearGreeting = (m) => {
+                if (!m || !m.isConnected || !scopeRoot.contains(m)) return false;
+                if (m.closest("button, [role='button'], [data-testid='agent-input-box']")) return false;
+                const mr = m.getBoundingClientRect();
+                if (mr.width < 24 || mr.width > 180 || mr.height < 24 || mr.height > 180) return false;
+                if (mr.bottom > greetRect.top + 24 || greetRect.top - mr.bottom > 140) return false;
+                const mCenterX = mr.left + mr.width / 2;
+                return Math.abs(mCenterX - greetCenterX) <= 110;
+              };
+
+              // 校验已绑定徽标是否仍有效且与当前欢迎语配对，否则回溯 1~4 层容器重新定位原版徽标
+              let foundLogo = document.querySelector('[data-shittim-home-logo="1"]');
+              if (!isLogoNearGreeting(foundLogo)) {
+                foundLogo = null;
+                let container = greetEl.parentElement;
+                for (let depth = 0; container && depth < 4 && container !== document.body; depth += 1, container = container.parentElement) {
+                  const marks = container.querySelectorAll("svg, img");
+                  for (let j = 0; j < marks.length; j += 1) {
+                    if (isLogoNearGreeting(marks[j])) {
+                      foundLogo = marks[j];
+                      break;
+                    }
+                  }
+                  if (foundLogo) break;
                 }
-                if (foundLogo) break;
               }
 
               if (foundLogo) {
-                foundLogo.setAttribute("data-shittim-home-logo", "1");
                 const lp = foundLogo.parentElement;
-                if (lp && lp !== greetEl && lp.children.length === 1) {
-                  lp.setAttribute("data-shittim-home-logo-wrap", "1");
-                } else {
-                  greetEl.setAttribute("data-shittim-home-greeting-has-logo", "1");
+                if (lp && lp !== document.body) {
+                  clearHomeLogoMarks(foundLogo, lp);
+                  if (foundLogo.getAttribute("data-shittim-home-logo") !== "1") {
+                    foundLogo.setAttribute("data-shittim-home-logo", "1");
+                  }
+                  if (lp.getAttribute("data-shittim-home-logo-wrap") !== "1") {
+                    lp.setAttribute("data-shittim-home-logo-wrap", "1");
+                  }
+                  if (lp !== greetEl && !lp.contains(greetEl) && lp.children.length === 1) {
+                    lp.style.removeProperty("--shittim-logo-cx");
+                    lp.style.removeProperty("--shittim-logo-cy");
+                  } else {
+                    const mr = foundLogo.getBoundingClientRect();
+                    const lr = lp.getBoundingClientRect();
+                    const cx = Math.round(mr.left + mr.width / 2 - lr.left) + "px";
+                    const cy = Math.round(mr.top + mr.height / 2 - lr.top) + "px";
+                    if (lp.style.getPropertyValue("--shittim-logo-cx") !== cx) {
+                      lp.style.setProperty("--shittim-logo-cx", cx);
+                    }
+                    if (lp.style.getPropertyValue("--shittim-logo-cy") !== cy) {
+                      lp.style.setProperty("--shittim-logo-cy", cy);
+                    }
+                  }
                 }
+              } else {
+                clearHomeLogoMarks(null, null);
               }
             };
 
@@ -6730,6 +6819,7 @@ function setupBackgroundController(win) {
               let hoverFollowTimer = null;
               let lastSidebarY = null;
               let lastPointerInSidebar = false;
+              let lastSidebarActionSeedBtn = null;
               let popupSanitizeRaf = 0;
               let stalePopupTimer = null;
 
@@ -6744,10 +6834,26 @@ function setupBackgroundController(win) {
                 }
               };
 
-              const clearSidebarActionTags = (keepCapsule, keepClearSet) => {
+              const clearSidebarActionTags = (keepCapsule, keepClearSet, keepBtnSet, keepNextSet) => {
                 document.querySelectorAll("[data-shittim-sidebar-actions='1']").forEach((el) => {
                   if (el !== keepCapsule) {
                     el.removeAttribute("data-shittim-sidebar-actions");
+                    el.removeAttribute("data-shittim-sidebar-actions-fit");
+                    el.removeAttribute("data-shittim-sidebar-actions-rel");
+                    el.style.removeProperty("--shittim-cap-left");
+                    el.style.removeProperty("--shittim-cap-top");
+                    el.style.removeProperty("--shittim-cap-w");
+                    el.style.removeProperty("--shittim-cap-h");
+                  }
+                });
+                document.querySelectorAll("[data-shittim-sidebar-action-btn='1']").forEach((el) => {
+                  if (!keepBtnSet || !keepBtnSet.has(el)) {
+                    el.removeAttribute("data-shittim-sidebar-action-btn");
+                  }
+                });
+                document.querySelectorAll("[data-shittim-sidebar-action-next='1']").forEach((el) => {
+                  if (!keepNextSet || !keepNextSet.has(el)) {
+                    el.removeAttribute("data-shittim-sidebar-action-next");
                   }
                 });
                 document.querySelectorAll("[data-shittim-sidebar-bg-clear='1']").forEach((el) => {
@@ -6812,6 +6918,9 @@ function setupBackgroundController(win) {
                 popupSanitizeRaf = requestAnimationFrame(() => {
                   popupSanitizeRaf = 0;
                   sanitizeFloatingPopups();
+                  if (typeof window.__shittimSyncSidebarActions === "function") {
+                    window.__shittimSyncSidebarActions();
+                  }
                 });
               };
 
@@ -6896,19 +7005,37 @@ function setupBackgroundController(win) {
               window.addEventListener("click", (ev) => {
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 if (t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
-                  requestAnimationFrame(() => syncSidebarFolders(resolveFolderThemeActive()));
-                  setTimeout(() => syncSidebarFolders(resolveFolderThemeActive()), 90);
+                  const clickedBtn = t.closest("button, [role='button']");
+                  if (clickedBtn && !clickedBtn.closest('[data-shittim-section-header="1"], [data-shittim-project-folder="1"]')) {
+                    const br = clickedBtn.getBoundingClientRect();
+                    if (br.width >= 14 && br.width <= 44 && br.height >= 14 && br.height <= 44) {
+                      lastSidebarActionSeedBtn = clickedBtn;
+                      lastSidebarY = (br.top + br.bottom) / 2;
+                    }
+                  }
+                  requestAnimationFrame(() => {
+                    syncSidebarFolders(resolveFolderThemeActive());
+                    syncVisibleSidebarActionCapsule(lastSidebarY);
+                  });
+                  setTimeout(() => {
+                    syncSidebarFolders(resolveFolderThemeActive());
+                    syncVisibleSidebarActionCapsule(lastSidebarY);
+                  }, 90);
                   setTimeout(scheduleAvatarOnly, 120);
                   setTimeout(scheduleAvatarOnly, 340);
-                } else if (t && !t.closest('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) {
+                } else if (t && t.closest('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) {
+                  setTimeout(() => syncVisibleSidebarActionCapsule(lastSidebarY), 90);
+                } else if (t) {
                   cancelSidebarActionTimers();
                   clearSidebarActionTags();
+                  setTimeout(() => syncVisibleSidebarActionCapsule(lastSidebarY), 90);
                   scheduleStalePopupCleanup("conv-click", t);
                 }
                 scheduleDebouncedRescan();
               }, true);
               window.addEventListener("blur", () => {
                 lastPointerInSidebar = false;
+                lastSidebarActionSeedBtn = null;
                 cancelSidebarActionTimers();
                 clearSidebarActionTags();
                 scheduleStalePopupCleanup("window-blur", null);
@@ -6916,7 +7043,7 @@ function setupBackgroundController(win) {
               window.addEventListener("resize", scheduleDebouncedRescan, { passive: true });
               setTimeout(() => syncSidebarFolders(resolveFolderThemeActive()), 650);
 
-              // 启动期轻量挂载监听：React 冷启动异步挂载顶栏与侧栏文件夹期间自动补扫，就绪后即刻断开（待机零开销）
+              // 启动期轻量挂载监听：React 冷启动异步挂载顶栏、侧栏文件夹与主页徽标/欢迎语期间自动补扫，就绪后即刻断开（待机零开销）
               (() => {
                 const startAt = Date.now();
                 const MAX_HYDRATE_MS = 20000;
@@ -6935,7 +7062,20 @@ function setupBackgroundController(win) {
                     sidebarEl.dataset.shittimFolderObserved === "1" &&
                     sidebarEl.querySelector('[data-shittim-project-folder="1"], [data-shittim-section-header="1"]')
                   );
-                  return hasTopbar && hasSidebar && hasFolders;
+                  const hasTopbarControls = Boolean(
+                    !document.querySelector('[aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"]') ||
+                    document.querySelector('[data-shittim-topbar-controls="1"]')
+                  );
+                  const activeConv = pickActiveConversationView();
+                  const hasConvMessages = Boolean(
+                    activeConv &&
+                    activeConv.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root]')
+                  );
+                  const hasHomeHeroReady = Boolean(
+                    (document.querySelector('[data-shittim-home-greeting="1"]') && document.querySelector('[data-shittim-home-logo="1"]')) ||
+                    hasConvMessages
+                  );
+                  return hasTopbar && hasTopbarControls && hasSidebar && hasFolders && hasHomeHeroReady;
                 };
 
                 const stopHydrationWatch = () => {
@@ -6964,13 +7104,18 @@ function setupBackgroundController(win) {
                 const runHydrationCheck = () => {
                   hydrateTimer = null;
                   if (!window.__shittimStartupHydrating) return;
+                  applyShittimHomeHero(window.__shittimBgConfig);
                   if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
                     stopHydrationWatch();
                     return;
                   }
                   const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
+                  const hasTopbarControls = Boolean(
+                    !document.querySelector('[aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"]') ||
+                    document.querySelector('[data-shittim-topbar-controls="1"]')
+                  );
                   const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
-                  if (!hasTopbar || !hasSidebar) {
+                  if (!hasTopbar || !hasTopbarControls || !hasSidebar) {
                     scheduleApply(true);
                   } else {
                     syncSidebarFolders(resolveFolderThemeActive());
@@ -6983,10 +7128,22 @@ function setupBackgroundController(win) {
                   if (Array.isArray(mutations)) {
                     let hasAppDom = false;
                     for (let i = 0; i < mutations.length; i += 1) {
+                      if (mutations[i].type === "characterData") {
+                        hasAppDom = true;
+                        break;
+                      }
                       const added = mutations[i].addedNodes;
                       for (let j = 0; j < added.length; j += 1) {
                         const n = added[j];
-                        if (!n || n.nodeType !== 1) continue;
+                        if (!n) continue;
+                        if (n.nodeType === 3) {
+                          if ((n.nodeValue || "").trim()) {
+                            hasAppDom = true;
+                            break;
+                          }
+                          continue;
+                        }
+                        if (n.nodeType !== 1) continue;
                         if (
                           n.id === "shittim-arona-bg-layer" ||
                           (n.classList && (n.classList.contains("shittim-gemini-header") || n.classList.contains("shittim-composer-doodles")))
@@ -7001,31 +7158,84 @@ function setupBackgroundController(win) {
                     if (!hasAppDom) return;
                   }
                   if (hydrateTimer) return;
-                  hydrateTimer = setTimeout(runHydrationCheck, 120);
+                  hydrateTimer = setTimeout(runHydrationCheck, 100);
                 };
 
                 if (!isChromeAndFoldersReady()) {
                   const targetRoot = document.getElementById("root") || document.body || document.documentElement;
                   if (targetRoot && typeof MutationObserver === "function") {
                     mountObs = new MutationObserver(scheduleHydrationCheck);
-                    mountObs.observe(targetRoot, { childList: true, subtree: true });
+                    mountObs.observe(targetRoot, { childList: true, subtree: true, characterData: true });
                   }
                   maxExpireTimer = setTimeout(stopHydrationWatch, MAX_HYDRATE_MS);
-                  setTimeout(runHydrationCheck, 180);
+                  setTimeout(runHydrationCheck, 150);
                 } else {
                   stopHydrationWatch();
                 }
               })();
 
-              const syncVisibleSidebarActionCapsule = (pointerY) => {
-                if (!lastPointerInSidebar) {
-                  clearSidebarActionTags();
-                  return;
-                }
+              // 主页内容区轻量监听：启动异步重绘或切回主页（含空白 conversation-view 及文本更新）时立即重绑夏莱徽标与欢迎语；
+              // 已有真实消息的对话流、侧栏与浮层直接 O(1) 跳过，确保流式输出与面板动画零卡顿。
+              (() => {
+                const heroRoot = document.getElementById("root") || document.body;
+                if (!heroRoot || typeof MutationObserver !== "function") return;
+                let heroRaf = 0;
+                const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-gemini-header';
+                const homeObs = new MutationObserver((mutations) => {
+                  let needSync = false;
+                  for (let i = 0; i < mutations.length; i += 1) {
+                    const m = mutations[i];
+                    const tEl = m.target && m.target.nodeType === 1 ? m.target : (m.target && m.target.parentElement ? m.target.parentElement : null);
+                    if (tEl && tEl.closest(ignoredZoneSel)) continue;
+                    const convAncestor = tEl ? tEl.closest('[data-testid="conversation-view"]') : null;
+                    if (convAncestor && convAncestor.querySelector('[role="article"], [data-testid="user-input-step"], [data-markdown-root]')) {
+                      continue;
+                    }
+                    if (m.type === "characterData") {
+                      if ((m.target.nodeValue || "").trim()) {
+                        needSync = true;
+                        break;
+                      }
+                      continue;
+                    }
+                    const added = m.addedNodes;
+                    for (let j = 0; j < added.length; j += 1) {
+                      const n = added[j];
+                      if (!n) continue;
+                      if (n.nodeType === 3) {
+                        if ((n.nodeValue || "").trim()) {
+                          needSync = true;
+                          break;
+                        }
+                        continue;
+                      }
+                      if (n.nodeType !== 1) continue;
+                      if (n.id && n.id.startsWith("shittim-")) continue;
+                      if (n.classList && (n.classList.contains("shittim-composer-doodles") || n.classList.contains("shittim-gemini-header"))) continue;
+                      needSync = true;
+                      break;
+                    }
+                    if (!needSync && m.removedNodes && m.removedNodes.length > 0 && (!document.querySelector('[data-shittim-home-greeting="1"]') || !document.querySelector('[data-shittim-home-logo="1"]'))) {
+                      needSync = true;
+                    }
+                    if (needSync) break;
+                  }
+                  if (!needSync || heroRaf) return;
+                  heroRaf = requestAnimationFrame(() => {
+                    heroRaf = 0;
+                    applyShittimHomeHero(window.__shittimBgConfig);
+                  });
+                });
+                homeObs.observe(heroRoot, { childList: true, subtree: true, characterData: true });
+              })();
+
+              const getVisibleSidebarOpenMenu = () => {
                 const openMenu = document.querySelector('[role="menu"]:not([data-state="closed"]):not([hidden])');
-                if (openMenu && isElementVisiblyShown(openMenu)) {
-                  return;
-                }
+                return openMenu && isElementVisiblyShown(openMenu) ? openMenu : null;
+              };
+
+              const syncVisibleSidebarActionCapsule = (pointerY) => {
+                const openMenu = getVisibleSidebarOpenMenu();
                 const sidebar = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
                 if (!sidebar) {
                   clearSidebarActionTags();
@@ -7040,22 +7250,39 @@ function setupBackgroundController(win) {
                 const visibleBtns = [];
                 sidebar.querySelectorAll("button, [role='button']").forEach((btn) => {
                   if (btn.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-shittim-section-header="1"], [data-shittim-project-folder="1"]')) return;
+                  const isOpenTrigger = btn.matches('[data-state="open"], [aria-expanded="true"]');
                   const cs = getComputedStyle(btn);
-                  if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) <= 0.15) return;
+                  if (cs.display === "none" || cs.visibility === "hidden") return;
+                  if (!isOpenTrigger && parseFloat(cs.opacity) <= 0.15) return;
                   const r = btn.getBoundingClientRect();
                   if (r.width < 14 || r.width > 44 || r.height < 14 || r.height > 44) return;
                   if (r.top < sRect.top + 48 || r.bottom > sRect.bottom + 4) return;
                   if (!btn.querySelector("svg") && !btn.getAttribute("aria-label") && !btn.getAttribute("title")) return;
-                  visibleBtns.push({ btn, r });
+                  visibleBtns.push({ btn, r, isOpenTrigger });
                 });
 
-                if (visibleBtns.length < 2) {
+                const openTriggerItem = openMenu
+                  ? (visibleBtns.find((item) => item.isOpenTrigger) ||
+                     (lastSidebarActionSeedBtn && lastSidebarActionSeedBtn.isConnected
+                       ? visibleBtns.find((item) => item.btn === lastSidebarActionSeedBtn)
+                       : null))
+                  : null;
+
+                if (!lastPointerInSidebar && !openTriggerItem) {
+                  if (openMenu && document.querySelector('[data-shittim-sidebar-actions="1"], [data-shittim-sidebar-action-btn="1"]')) {
+                    return;
+                  }
                   clearSidebarActionTags();
                   return;
                 }
 
-                let seed = null;
-                if (typeof pointerY === "number") {
+                if (visibleBtns.length === 0) {
+                  clearSidebarActionTags();
+                  return;
+                }
+
+                let seed = openTriggerItem || null;
+                if (!seed && typeof pointerY === "number") {
                   let bestDist = 30;
                   for (const item of visibleBtns) {
                     const cy = (item.r.top + item.r.bottom) / 2;
@@ -7079,70 +7306,100 @@ function setupBackgroundController(win) {
                   .filter((item) => Math.abs((item.r.top + item.r.bottom) / 2 - seedCy) <= 14)
                   .sort((a, b) => a.r.left - b.r.left);
 
-                if (group.length < 2 || group.length > 5) {
+                const minBtns = openTriggerItem ? 1 : 2;
+                if (group.length < minBtns || group.length > 5) {
                   clearSidebarActionTags();
                   return;
                 }
 
-                if (group[group.length - 1].r.right - group[0].r.left > 155) {
+                const groupLeft = group[0].r.left;
+                const groupRight = group[group.length - 1].r.right;
+                const groupTop = Math.min.apply(null, group.map((g) => g.r.top));
+                const groupBottom = Math.max.apply(null, group.map((g) => g.r.bottom));
+                const groupWidth = groupRight - groupLeft;
+                if (groupWidth > 155) {
                   clearSidebarActionTags();
                   return;
                 }
 
-                const ancs = [];
-                for (let p = group[0].btn.parentElement; p && p !== sidebar && p !== document.body; p = p.parentElement) {
-                  ancs.push(p);
-                }
                 let capsule = null;
-                for (const anc of ancs) {
-                  if (group.every((g) => anc.contains(g.btn))) {
-                    capsule = anc;
-                    break;
+                if (group.length === 1) {
+                  const p1 = group[0].btn.parentElement;
+                  if (p1 && p1 !== sidebar && p1 !== document.body && !p1.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [role="button"], li, a')) {
+                    capsule = p1;
+                  }
+                } else {
+                  const ancs = [];
+                  for (let p = group[0].btn.parentElement; p && p !== sidebar && p !== document.body; p = p.parentElement) {
+                    ancs.push(p);
+                  }
+                  for (const anc of ancs) {
+                    if (group.every((g) => anc.contains(g.btn))) {
+                      capsule = anc;
+                      break;
+                    }
                   }
                 }
-                if (!capsule) {
-                  clearSidebarActionTags();
-                  return;
-                }
 
-                const capRect = capsule.getBoundingClientRect();
-                if (
-                  capRect.width > 175 ||
-                  capRect.height > 46 ||
-                  capsule.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [role="button"], li, a')
-                ) {
-                  clearSidebarActionTags();
-                  return;
-                }
+                const isRowRootNode = (el) =>
+                  !el || el.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [role="button"], li, a');
+
+                const capRect = capsule ? capsule.getBoundingClientRect() : null;
+                const isValidCapsule = Boolean(
+                  capsule &&
+                  capRect &&
+                  !isRowRootNode(capsule) &&
+                  capRect.height <= 56 &&
+                  capRect.width <= 260
+                );
+                const isTightCapsule = Boolean(
+                  isValidCapsule &&
+                  group.length >= 2 &&
+                  capRect.width <= groupWidth + 14 &&
+                  capRect.height <= 38 &&
+                  capRect.left >= groupLeft - 8 &&
+                  capRect.right <= groupRight + 8
+                );
+                const isFitCapsule = Boolean(isValidCapsule && !isTightCapsule);
 
                 const toClearSet = new Set();
-                const overlapsCapsule = (r) =>
-                  !(r.right < capRect.left - 4 || r.left > capRect.right + 4 || r.bottom < capRect.top - 4 || r.top > capRect.bottom + 4);
+                const refLeft = isTightCapsule ? capRect.left : groupLeft;
+                const refRight = isTightCapsule ? capRect.right : groupRight;
+                const refTop = isTightCapsule ? capRect.top : groupTop;
+                const refBottom = isTightCapsule ? capRect.bottom : groupBottom;
+                const overlapsActions = (r) =>
+                  !(r.right < refLeft - 12 || r.left > refRight + 8 || r.bottom < refTop - 6 || r.top > refBottom + 6);
 
-                capsule.querySelectorAll("div, span").forEach((ch) => {
-                  if (ch.closest("button, [role='button']") || ch.querySelector("button, [role='button']")) return;
-                  const cs = getComputedStyle(ch);
-                  if (parseRgba(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== "none")) {
-                    toClearSet.add(ch);
+                if (capsule && !isRowRootNode(capsule)) {
+                  if (!isValidCapsule) {
+                    toClearSet.add(capsule);
                   }
-                });
+                  capsule.querySelectorAll("div, span").forEach((ch) => {
+                    if (ch.closest("button, [role='button']") || ch.querySelector("button, [role='button']")) return;
+                    const cs = getComputedStyle(ch);
+                    if (parseRgba(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== "none")) {
+                      toClearSet.add(ch);
+                    }
+                  });
+                }
 
-                let wp = capsule.parentElement;
-                for (let d = 0; wp && d < 4 && wp !== sidebar && wp !== document.body; d += 1, wp = wp.parentElement) {
+                let wp = (capsule && !isRowRootNode(capsule)) ? capsule.parentElement : group[0].btn.parentElement;
+                for (let d = 0; wp && d < 5 && wp !== sidebar && wp !== document.body; d += 1, wp = wp.parentElement) {
                   const wpRect = wp.getBoundingClientRect();
                   const isRowRoot =
                     wp.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-selected="true"], [aria-selected="true"]') ||
                     wpRect.width > sRect.width * 0.85;
 
                   Array.from(wp.children).forEach((sib) => {
-                    if (sib === capsule || sib.contains(capsule) || capsule.contains(sib)) return;
+                    if (capsule && (sib === capsule || sib.contains(capsule) || capsule.contains(sib))) return;
+                    if (group.some((g) => sib === g.btn || sib.contains(g.btn))) return;
                     if (sib.matches('[data-selected="true"], [aria-selected="true"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]')) return;
                     const sibRect = sib.getBoundingClientRect();
-                    if (sibRect.height <= 48 && overlapsCapsule(sibRect)) {
+                    if (sibRect.height <= 48 && overlapsActions(sibRect)) {
                       const sibCs = getComputedStyle(sib);
                       const isOverlay =
                         sibCs.pointerEvents === "none" ||
-                        sibRect.width <= 220 ||
+                        sibRect.width <= sRect.width * 0.9 ||
                         (sibCs.backgroundImage && sibCs.backgroundImage.includes("gradient"));
                       if (isOverlay && (parseRgba(sibCs.backgroundColor) || (sibCs.backgroundImage && sibCs.backgroundImage !== "none"))) {
                         toClearSet.add(sib);
@@ -7151,7 +7408,7 @@ function setupBackgroundController(win) {
                   });
 
                   if (isRowRoot) break;
-                  if (wpRect.width <= 220 && wpRect.height <= 48) {
+                  if (wpRect.width <= sRect.width * 0.85 && wpRect.height <= 48) {
                     const wpCs = getComputedStyle(wp);
                     if (parseRgba(wpCs.backgroundColor) || (wpCs.backgroundImage && wpCs.backgroundImage !== "none")) {
                       toClearSet.add(wp);
@@ -7159,9 +7416,64 @@ function setupBackgroundController(win) {
                   }
                 }
 
-                clearSidebarActionTags(capsule, toClearSet);
-                if (capsule.getAttribute("data-shittim-sidebar-actions") !== "1") {
-                  capsule.setAttribute("data-shittim-sidebar-actions", "1");
+                const keepCapsule = (isTightCapsule || isFitCapsule) ? capsule : null;
+                const keepBtnSet = keepCapsule ? null : new Set(group.map((g) => g.btn));
+                const keepNextSet = keepCapsule && group.length >= 2 ? new Set(group.slice(1).map((g) => g.btn)) : null;
+                clearSidebarActionTags(keepCapsule, toClearSet, keepBtnSet, keepNextSet);
+
+                if (keepCapsule) {
+                  if (keepCapsule.getAttribute("data-shittim-sidebar-actions") !== "1") {
+                    keepCapsule.setAttribute("data-shittim-sidebar-actions", "1");
+                  }
+                  if (isFitCapsule) {
+                    if (keepCapsule.getAttribute("data-shittim-sidebar-actions-fit") !== "1") {
+                      keepCapsule.setAttribute("data-shittim-sidebar-actions-fit", "1");
+                    }
+                    if (getComputedStyle(keepCapsule).position === "static") {
+                      if (keepCapsule.getAttribute("data-shittim-sidebar-actions-rel") !== "1") {
+                        keepCapsule.setAttribute("data-shittim-sidebar-actions-rel", "1");
+                      }
+                    } else if (keepCapsule.hasAttribute("data-shittim-sidebar-actions-rel")) {
+                      keepCapsule.removeAttribute("data-shittim-sidebar-actions-rel");
+                    }
+                    const cLeft = Math.round(groupLeft - capRect.left - 2) + "px";
+                    const cTop = Math.round(groupTop - capRect.top - 1) + "px";
+                    const cW = Math.round(groupWidth + 4) + "px";
+                    const cH = Math.round((groupBottom - groupTop) + 2) + "px";
+                    if (keepCapsule.style.getPropertyValue("--shittim-cap-left") !== cLeft) {
+                      keepCapsule.style.setProperty("--shittim-cap-left", cLeft);
+                    }
+                    if (keepCapsule.style.getPropertyValue("--shittim-cap-top") !== cTop) {
+                      keepCapsule.style.setProperty("--shittim-cap-top", cTop);
+                    }
+                    if (keepCapsule.style.getPropertyValue("--shittim-cap-w") !== cW) {
+                      keepCapsule.style.setProperty("--shittim-cap-w", cW);
+                    }
+                    if (keepCapsule.style.getPropertyValue("--shittim-cap-h") !== cH) {
+                      keepCapsule.style.setProperty("--shittim-cap-h", cH);
+                    }
+                  } else {
+                    keepCapsule.removeAttribute("data-shittim-sidebar-actions-fit");
+                    keepCapsule.removeAttribute("data-shittim-sidebar-actions-rel");
+                    keepCapsule.style.removeProperty("--shittim-cap-left");
+                    keepCapsule.style.removeProperty("--shittim-cap-top");
+                    keepCapsule.style.removeProperty("--shittim-cap-w");
+                    keepCapsule.style.removeProperty("--shittim-cap-h");
+                  }
+                }
+                if (keepBtnSet) {
+                  keepBtnSet.forEach((btn) => {
+                    if (btn.getAttribute("data-shittim-sidebar-action-btn") !== "1") {
+                      btn.setAttribute("data-shittim-sidebar-action-btn", "1");
+                    }
+                  });
+                }
+                if (keepNextSet) {
+                  keepNextSet.forEach((btn) => {
+                    if (btn.getAttribute("data-shittim-sidebar-action-next") !== "1") {
+                      btn.setAttribute("data-shittim-sidebar-action-next", "1");
+                    }
+                  });
                 }
                 toClearSet.forEach((node) => {
                   if (node.getAttribute("data-shittim-sidebar-bg-clear") !== "1") {
@@ -7169,6 +7481,8 @@ function setupBackgroundController(win) {
                   }
                 });
               };
+              window.__shittimSyncSidebarActions = () => syncVisibleSidebarActionCapsule(lastSidebarY);
+              window.__shittimClearSidebarActions = () => clearSidebarActionTags();
 
               const scheduleSidebarActionSync = (clientY) => {
                 lastSidebarY = clientY;
@@ -7199,7 +7513,11 @@ function setupBackgroundController(win) {
                   const wasInSidebar = lastPointerInSidebar;
                   lastPointerInSidebar = false;
                   cancelSidebarActionTimers();
-                  clearSidebarActionTags();
+                  if (!getVisibleSidebarOpenMenu()) {
+                    clearSidebarActionTags();
+                  } else {
+                    syncVisibleSidebarActionCapsule(lastSidebarY);
+                  }
                   if (wasInSidebar) {
                     scheduleStalePopupCleanup("outside-move", targetEl);
                   }
@@ -7209,7 +7527,9 @@ function setupBackgroundController(win) {
               document.addEventListener("mouseleave", () => {
                 lastPointerInSidebar = false;
                 cancelSidebarActionTimers();
-                clearSidebarActionTags();
+                if (!getVisibleSidebarOpenMenu()) {
+                  clearSidebarActionTags();
+                }
               });
             }
 
@@ -7301,7 +7621,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         updateState && typeof updateState === "object"
             ? updateState
             : {
-                version: runtimeContext.version || "1.8.0",
+                version: runtimeContext.version || "1.8.1",
                 loaderVersion: runtimeContext.loaderVersion || 1,
                 autoUpdate: true,
                 checkIntervalHours: 12,
@@ -7819,7 +8139,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
             <div class="schale-icon" id="schaleIcon"></div>
             <div class="title">SHITTIM CHEST OS // 控制面板</div>
           </div>
-          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.8.0</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+          <div class="subtitle">快捷键：<span id="shortcutLabel"></span> · <span id="headerVersionLabel">v1.8.1</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
         </div>
         <button class="close-btn" id="closeBtn" title="关闭 (Esc)">✕</button>
       </div>
@@ -8007,7 +8327,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.0</span></div>
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.1</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
@@ -8517,7 +8837,7 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
     };
 
     const renderUpdateSection = () => {
-      const ver = updateState && updateState.version ? String(updateState.version) : "1.8.0";
+      const ver = updateState && updateState.version ? String(updateState.version) : "1.8.1";
       const headerVerEl = document.getElementById("headerVersionLabel");
       const currentVerEl = document.getElementById("currentVersionText");
       const devBadgeEl = document.getElementById("devModeBadge");

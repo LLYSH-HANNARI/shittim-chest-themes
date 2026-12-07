@@ -74,7 +74,7 @@ function getStatePath() {
  */
 function readStateSafe() {
     const fallback = {
-        version: "1.8.0",
+        version: "1.8.1",
         loaderVersion: LOADER_VERSION,
         autoUpdate: true,
         checkIntervalHours: 12,
@@ -97,7 +97,7 @@ function readStateSafe() {
             ? parsed.devRepoRoot.trim()
             : null;
         return {
-            version: typeof parsed.version === "string" && parsed.version ? parsed.version : "1.8.0",
+            version: typeof parsed.version === "string" && parsed.version ? parsed.version : "1.8.1",
             loaderVersion: Number(parsed.loaderVersion || LOADER_VERSION),
             autoUpdate: parsed.autoUpdate !== false,
             checkIntervalHours: Number(parsed.checkIntervalHours || 12),

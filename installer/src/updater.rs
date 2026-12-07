@@ -139,7 +139,7 @@ fn build_http_agent() -> ureq::Agent {
     let mut builder = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(12))
         .timeout_read(Duration::from_secs(45))
-        .user_agent("ag-shittim-chest/1.8.0");
+        .user_agent("ag-shittim-chest/1.8.1");
 
     let env_proxy = env::var("HTTPS_PROXY")
         .or_else(|_| env::var("https_proxy"))

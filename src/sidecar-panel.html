@@ -424,7 +424,7 @@
           <div class="schale-icon" id="schaleIcon"></div>
           <div class="title">SHITTIM CHEST OS // 控制面板</div>
         </div>
-        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.0</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.1</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
       </div>
     </div>
 
@@ -610,7 +610,7 @@
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.0</span></div>
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.1</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
@@ -674,7 +674,7 @@
         cursorFxOpacity: 0.90,
       };
       let updateState = {
-        version: "1.8.0",
+        version: "1.8.1",
         autoUpdate: true,
         checkIntervalHours: 12,
         mirrorPrefix: "",
@@ -845,7 +845,7 @@
       };
 
       const renderUpdateSection = () => {
-        const ver = updateState && updateState.version ? String(updateState.version) : "1.8.0";
+        const ver = updateState && updateState.version ? String(updateState.version) : "1.8.1";
         document.getElementById("headerVersionLabel").textContent = "v" + ver;
         document.getElementById("currentVersionText").textContent = "v" + ver;
         document.getElementById("devModeBadge").style.display = updateState && updateState.isDevMode ? "inline-block" : "none";
@@ -1295,7 +1295,7 @@
           } else if (data.result && (data.result.status === "updated" || data.result.status === "updated_staged")) {
             updateStatusHint = "新版本 v" + data.result.version + " 已下载并校验完成，请点击「立即重启生效」";
           } else {
-            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.8.0") + ")";
+            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.8.1") + ")";
           }
         } catch (err) {
           updateStatusHint = "检查失败：" + (err && err.message ? err.message : "网络异常");
