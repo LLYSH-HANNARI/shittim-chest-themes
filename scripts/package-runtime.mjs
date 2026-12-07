@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 
-/** 运行时实际引用的 15 个图片素材（不打包冗余原图以最小化增量更新体积） */
+/** 运行时实际引用的 26 个图片素材（不打包冗余原图以最小化增量更新体积） */
 const RUNTIME_ASSETS = [
   "BG_AronaRoom.jpg",
   "BG_AronaRoom_Night.jpg",
@@ -25,6 +25,17 @@ const RUNTIME_ASSETS = [
   "联邦学生会.png",
   "WorldRaid_Icon_Siddim_01.png",
   "WorldRaid_Icon_Siddim_02.png",
+  "Event_CgCollection_836_Deco_Small_01.png",
+  "Event_CgCollection_836_Deco_Small_02.png",
+  "Event_CgCollection_836_Deco_Small_03.png",
+  "Event_CgCollection_836_Deco_Small_04.png",
+  "crayon-deco-cat-smile.png",
+  "crayon-deco-cat-wink.png",
+  "crayon-deco-cat-love.png",
+  "crayon-deco-cat-sleep.png",
+  "crayon-deco-cat-happy.png",
+  "crayon-deco-chick-notes.png",
+  "crayon-deco-cherry-cone.png",
 ];
 
 /** 预计算标准 IEEE 802.3 CRC32 查找表 */

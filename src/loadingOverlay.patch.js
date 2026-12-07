@@ -1268,6 +1268,17 @@ function getDecorDataUrls() {
             clueDeco: resolveImageDataUrl("Img_ClueSearch_BgComplete_Deco_857.png", "image/png"),
             schaleLogin: resolveImageDataUrl("Login_Image_SCHALE.png", "image/png"),
             gscMark: resolveImageDataUrl("联邦学生会.png", "image/png"),
+            crayonSmall01: resolveImageDataUrl("Event_CgCollection_836_Deco_Small_01.png", "image/png"),
+            crayonSmall02: resolveImageDataUrl("Event_CgCollection_836_Deco_Small_02.png", "image/png"),
+            crayonSmall03: resolveImageDataUrl("Event_CgCollection_836_Deco_Small_03.png", "image/png"),
+            crayonSmall04: resolveImageDataUrl("Event_CgCollection_836_Deco_Small_04.png", "image/png"),
+            crayonCatSmile: resolveImageDataUrl("crayon-deco-cat-smile.png", "image/png"),
+            crayonCatWink: resolveImageDataUrl("crayon-deco-cat-wink.png", "image/png"),
+            crayonCatLove: resolveImageDataUrl("crayon-deco-cat-love.png", "image/png"),
+            crayonCatSleep: resolveImageDataUrl("crayon-deco-cat-sleep.png", "image/png"),
+            crayonCatHappy: resolveImageDataUrl("crayon-deco-cat-happy.png", "image/png"),
+            crayonChickNotes: resolveImageDataUrl("crayon-deco-chick-notes.png", "image/png"),
+            crayonCherryCone: resolveImageDataUrl("crayon-deco-cherry-cone.png", "image/png"),
         };
     }
     return cachedDecorDataUrls;
@@ -1983,7 +1994,7 @@ function waitForMainAppRootRendered(win, options = {}) {
             const el = candidates[i];
             if (!el) continue;
             if (el.id && el.id.startsWith("shittim-")) continue;
-            if (el.closest('[id^="shittim-"], .shittim-composer-doodles, .shittim-gemini-header, .shittim-avatar-badge')) continue;
+            if (el.closest('[id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header, .shittim-avatar-badge')) continue;
             if (!isElementVisible(el)) continue;
 
             // 排除侧边栏与对话流内后台运行中的局部小转圈
@@ -2468,6 +2479,19 @@ function setupBackgroundController(win) {
             clueDecoUrl: decorUrls.clueDeco,
             schaleLoginUrl: decorUrls.schaleLogin,
             gscMarkUrl: decorUrls.gscMark,
+            crayonDecorUrls: {
+                small01: decorUrls.crayonSmall01,
+                small02: decorUrls.crayonSmall02,
+                small03: decorUrls.crayonSmall03,
+                small04: decorUrls.crayonSmall04,
+                catSmile: decorUrls.crayonCatSmile,
+                catWink: decorUrls.crayonCatWink,
+                catLove: decorUrls.crayonCatLove,
+                catSleep: decorUrls.crayonCatSleep,
+                catHappy: decorUrls.crayonCatHappy,
+                chickNotes: decorUrls.crayonChickNotes,
+                cherryCone: decorUrls.crayonCherryCone,
+            },
             aronaUrl: avatarUrls.day,
             planaUrl: avatarUrls.night,
         });
@@ -4678,6 +4702,9 @@ function setupBackgroundController(win) {
                   el.id === "shittim-arona-bg-layer" ||
                   el.classList.contains("shittim-composer-doodles") ||
                   el.classList.contains("shittim-doodle-item") ||
+                  el.classList.contains("shittim-menu-crayon-layer") ||
+                  el.classList.contains("shittim-crayon-sticker") ||
+                  el.classList.contains("shittim-panel-crayon-peek") ||
                   el.closest('[data-testid="custom-window-controls"], [data-window-controls]') ||
                   el.closest('[data-shittim-topbar="1"]')
                 ) {
@@ -4893,7 +4920,7 @@ function setupBackgroundController(win) {
                 if (!node || node.nodeType !== 1) return false;
                 if (
                   node.matches(
-                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-sidebar-actions="1"], [data-shittim-sidebar-action-btn="1"], [data-shittim-sidebar-bg-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-project-children="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
+                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-sidebar-actions="1"], [data-shittim-sidebar-action-btn="1"], [data-shittim-sidebar-bg-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-project-children="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
                   )
                 ) {
                   return true;
@@ -5144,6 +5171,7 @@ function setupBackgroundController(win) {
                 sidebarAnimation
               );
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
+              syncMenuCrayonDoodles(themeEnabled && showComposerDoodles, cur.crayonDecorUrls || null);
               applyShittimHomeHero(cur);
               applyGeminiAvatars(cur);
               if (window.__shittimCursorFx && cur.cursorFx) {
@@ -5240,6 +5268,7 @@ function setupBackgroundController(win) {
 
               // 必须在 collectUiTargets() 为侧栏打上 data-shittim-sidebar="1" 之后运行
               syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
+              ensureTopbarMenuObserver();
               syncSidebarFolders(themeEnabled);
               if (typeof window.__shittimSyncSidebarActions === "function") {
                 window.__shittimSyncSidebarActions();
@@ -5424,6 +5453,623 @@ function setupBackgroundController(win) {
                   }
                   card.appendChild(wrap);
                 });
+              });
+            };
+
+            const ensureMenuCrayonStyle = (enabled) => {
+              let styleEl = document.getElementById("shittim-menu-crayon-style");
+              if (!enabled) {
+                if (styleEl) styleEl.remove();
+                return;
+              }
+              if (!styleEl && document.head) {
+                styleEl = document.createElement("style");
+                styleEl.id = "shittim-menu-crayon-style";
+                styleEl.textContent = [
+                  "@keyframes shittimCrayonIn {",
+                  "  from { opacity: 0; transform: translateY(3px) scale(0.96); }",
+                  "  to { opacity: 1; transform: translateY(0) scale(1); }",
+                  "}",
+                  '[data-shittim-crayon-host="1"] {',
+                  "  isolation: isolate !important;",
+                  "}",
+                  '[data-shittim-crayon-host="1"][data-shittim-crayon-mode="pseudo"]::after {',
+                  '  content: "" !important;',
+                  "  position: absolute !important;",
+                  "  inset: 0 !important;",
+                  "  margin: 0 !important;",
+                  "  padding: 0 !important;",
+                  "  border: 0 !important;",
+                  "  width: auto !important;",
+                  "  height: auto !important;",
+                  "  min-height: 0 !important;",
+                  "  pointer-events: none !important;",
+                  "  user-select: none !important;",
+                  "  border-radius: inherit !important;",
+                  "  z-index: -1 !important;",
+                  "  background-image: var(--shittim-crayon-bg, none) !important;",
+                  "  background-size: var(--shittim-crayon-size, auto) !important;",
+                  "  background-position: var(--shittim-crayon-pos, right 8px bottom 5px) !important;",
+                  "  background-repeat: no-repeat !important;",
+                  "  opacity: 0.54 !important;",
+                  "  transition: opacity 0.22s ease, filter 0.22s ease !important;",
+                  "}",
+                  '[data-shittim-crayon-host="1"][data-shittim-crayon-mode="pseudo"]:hover::after {',
+                  "  opacity: 0.66 !important;",
+                  "}",
+                  ':root:not([data-shittim-persona="plana"]) [data-shittim-crayon-host="1"][data-shittim-crayon-mode="pseudo"]::after {',
+                  "  filter: saturate(1.38) contrast(1.12) !important;",
+                  "}",
+                  ':root[data-shittim-persona="plana"] [data-shittim-crayon-host="1"][data-shittim-crayon-mode="pseudo"]::after {',
+                  "  opacity: 0.50 !important;",
+                  "  filter: brightness(1.16) saturate(1.24) contrast(1.06) drop-shadow(0 0 4px rgba(194, 168, 255, 0.36)) !important;",
+                  "}",
+                  ':root[data-shittim-persona="plana"] [data-shittim-crayon-host="1"][data-shittim-crayon-mode="pseudo"]:hover::after {',
+                  "  opacity: 0.62 !important;",
+                  "}",
+                  '[data-shittim-crayon-host="1"][data-shittim-crayon-mode="pseudo"]:is(:empty, [data-state="closed"], [data-closed], [hidden], [aria-hidden="true"], [data-shittim-popup-empty="1"], [data-shittim-popup-stale="1"])::after {',
+                  "  display: none !important;",
+                  "  background-image: none !important;",
+                  "}",
+                  ".shittim-menu-crayon-layer {",
+                  "  position: absolute !important;",
+                  "  inset: 0 !important;",
+                  "  margin: 0 !important;",
+                  "  padding: 0 !important;",
+                  "  border: 0 !important;",
+                  "  min-height: 0 !important;",
+                  "  height: auto !important;",
+                  "  flex: none !important;",
+                  "  pointer-events: none !important;",
+                  "  user-select: none !important;",
+                  "  overflow: hidden !important;",
+                  "  border-radius: inherit !important;",
+                  "  z-index: -1 !important;",
+                  "  opacity: 0.54;",
+                  "  transition: opacity 0.22s ease, filter 0.22s ease;",
+                  "}",
+                  ".shittim-menu-crayon-layer.shittim-crayon-large {",
+                  "  opacity: 0.60;",
+                  "}",
+                  ".shittim-menu-crayon-layer.shittim-crayon-panel {",
+                  "  opacity: 0.56;",
+                  "}",
+                  '[data-shittim-crayon-host="1"]:hover > .shittim-menu-crayon-layer {',
+                  "  opacity: 0.66;",
+                  "}",
+                  ':root:not([data-shittim-persona="plana"]) .shittim-menu-crayon-layer {',
+                  "  filter: saturate(1.38) contrast(1.12);",
+                  "}",
+                  ':root[data-shittim-persona="plana"] .shittim-menu-crayon-layer {',
+                  "  opacity: 0.50;",
+                  "  filter: brightness(1.16) saturate(1.24) contrast(1.06) drop-shadow(0 0 4px rgba(194, 168, 255, 0.36));",
+                  "}",
+                  ':root[data-shittim-persona="plana"] .shittim-menu-crayon-layer.shittim-crayon-large {',
+                  "  opacity: 0.56;",
+                  "}",
+                  ':root[data-shittim-persona="plana"] [data-shittim-crayon-host="1"]:hover > .shittim-menu-crayon-layer {',
+                  "  opacity: 0.62;",
+                  "}",
+                  ".shittim-crayon-sticker {",
+                  "  position: absolute;",
+                  "  pointer-events: none;",
+                  "  user-select: none;",
+                  "  background-repeat: no-repeat;",
+                  "  background-size: contain;",
+                  "  background-position: center;",
+                  "  animation: shittimCrayonIn 0.18s ease-out both;",
+                  "}",
+                  ".shittim-panel-crayon-peek {",
+                  "  position: absolute;",
+                  "  pointer-events: none;",
+                  "  user-select: none;",
+                  "  z-index: 4;",
+                  "  overflow: visible;",
+                  "  background-repeat: no-repeat;",
+                  "  background-size: contain;",
+                  "  background-position: center;",
+                  "  opacity: 0.84;",
+                  "  transition: opacity 0.22s ease, filter 0.22s ease;",
+                  "  animation: shittimCrayonIn 0.22s ease-out both;",
+                  "}",
+                  ':root:not([data-shittim-persona="plana"]) .shittim-panel-crayon-peek {',
+                  "  filter: saturate(1.36) contrast(1.12) drop-shadow(0 1px 2px rgba(18, 92, 170, 0.18));",
+                  "}",
+                  ':root[data-shittim-persona="plana"] .shittim-panel-crayon-peek {',
+                  "  opacity: 0.86;",
+                  "  filter: brightness(1.18) saturate(1.26) contrast(1.06) drop-shadow(0 0 5px rgba(194, 168, 255, 0.44)) drop-shadow(0 1px 3px rgba(12, 6, 34, 0.55));",
+                  "}"
+                ].join(" ");
+                document.head.appendChild(styleEl);
+              }
+            };
+
+            const clearCrayonHostDecor = (el) => {
+              if (!el || el.nodeType !== 1) return;
+              el.querySelectorAll(":scope > .shittim-menu-crayon-layer, :scope > .shittim-panel-crayon-peek").forEach((c) => c.remove());
+              el.removeAttribute("data-shittim-crayon-host");
+              el.removeAttribute("data-shittim-crayon-preset");
+              el.removeAttribute("data-shittim-crayon-mode");
+              el.style.removeProperty("--shittim-crayon-bg");
+              el.style.removeProperty("--shittim-crayon-size");
+              el.style.removeProperty("--shittim-crayon-pos");
+              if (el.getAttribute("data-shittim-crayon-rel") === "1") {
+                el.style.removeProperty("position");
+                el.removeAttribute("data-shittim-crayon-rel");
+              }
+            };
+
+            const clearAllMenuCrayonDoodles = () => {
+              ensureMenuCrayonStyle(false);
+              document.querySelectorAll(".shittim-menu-crayon-layer, .shittim-panel-crayon-peek").forEach((el) => el.remove());
+              document.querySelectorAll('[data-shittim-crayon-host="1"]').forEach((el) => {
+                el.removeAttribute("data-shittim-crayon-host");
+                el.removeAttribute("data-shittim-crayon-preset");
+                el.removeAttribute("data-shittim-crayon-mode");
+                el.style.removeProperty("--shittim-crayon-bg");
+                el.style.removeProperty("--shittim-crayon-size");
+                el.style.removeProperty("--shittim-crayon-pos");
+              });
+              document.querySelectorAll('[data-shittim-crayon-rel="1"]').forEach((el) => {
+                el.style.removeProperty("position");
+                el.removeAttribute("data-shittim-crayon-rel");
+              });
+            };
+
+            const hashCrayonString = (str) => {
+              let h = 5381;
+              for (let i = 0; i < str.length; i += 1) {
+                h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+              }
+              return h;
+            };
+
+            const CRAYON_MENU_PRESETS = {
+              model: {
+                main: { key: "catWink", w: 72, h: 38, pos: "right:10px;top:8px;", bgPos: "right 10px top 8px" },
+                top: null
+              },
+              antigravity: {
+                main: { key: "catSmile", w: 68, h: 32, pos: "right:8px;bottom:5px;transform:rotate(-4deg);", bgPos: "right 8px bottom 5px" },
+                top: { key: "small01", w: 28, h: 28, pos: "right:8px;top:6px;transform:rotate(6deg);", bgPos: "right 8px top 6px" }
+              },
+              workspace: {
+                main: { key: "small02", w: 88, h: 58, pos: "right:6px;bottom:4px;transform:rotate(-2deg);", bgPos: "right 6px bottom 4px" },
+                top: { key: "small03", w: 28, h: 28, pos: "right:8px;top:6px;transform:rotate(8deg);", bgPos: "right 8px top 6px" }
+              },
+              view: {
+                main: { key: "catSleep", w: 72, h: 46, pos: "right:8px;bottom:5px;transform:rotate(-3deg);", bgPos: "right 8px bottom 5px" },
+                top: { key: "small04", w: 34, h: 54, pos: "right:8px;top:6px;transform:rotate(4deg);", bgPos: "right 8px top 6px" }
+              },
+              plugins: {
+                main: { key: "chickNotes", w: 84, h: 36, pos: "right:8px;bottom:5px;transform:rotate(-2deg);", bgPos: "right 8px bottom 5px" },
+                top: { key: "small01", w: 28, h: 28, pos: "right:8px;top:6px;transform:rotate(-6deg);", bgPos: "right 8px top 6px" }
+              },
+              sidepanel: {
+                main: { key: "catWink", w: 74, h: 40, pos: "right:8px;bottom:5px;transform:rotate(-3deg);", bgPos: "right 8px bottom 5px" },
+                top: { key: "cherryCone", w: 34, h: 26, pos: "right:8px;top:6px;transform:rotate(5deg);", bgPos: "right 8px top 6px" }
+              },
+              general: [
+                {
+                  main: { key: "catLove", w: 70, h: 42, pos: "right:8px;bottom:5px;transform:rotate(-3deg);", bgPos: "right 8px bottom 5px" },
+                  top: { key: "small01", w: 26, h: 26, pos: "right:8px;top:6px;transform:rotate(6deg);", bgPos: "right 8px top 6px" }
+                },
+                {
+                  main: { key: "catHappy", w: 70, h: 40, pos: "right:8px;bottom:5px;transform:rotate(-4deg);", bgPos: "right 8px bottom 5px" },
+                  top: { key: "small03", w: 26, h: 26, pos: "right:8px;top:6px;transform:rotate(-5deg);", bgPos: "right 8px top 6px" }
+                },
+                {
+                  main: { key: "cherryCone", w: 68, h: 46, pos: "right:8px;bottom:5px;transform:rotate(3deg);", bgPos: "right 8px bottom 5px" },
+                  top: { key: "small01", w: 26, h: 26, pos: "right:8px;top:6px;transform:rotate(-6deg);", bgPos: "right 8px top 6px" }
+                },
+                {
+                  main: { key: "small02", w: 84, h: 54, pos: "right:6px;bottom:4px;transform:rotate(-2deg);", bgPos: "right 6px bottom 4px" },
+                  top: { key: "small03", w: 26, h: 26, pos: "right:8px;top:6px;transform:rotate(6deg);", bgPos: "right 8px top 6px" }
+                },
+                {
+                  main: { key: "small04", w: 42, h: 68, pos: "right:8px;bottom:5px;transform:rotate(4deg);", bgPos: "right 8px bottom 5px" },
+                  top: { key: "small01", w: 26, h: 26, pos: "right:8px;top:6px;transform:rotate(-5deg);", bgPos: "right 8px top 6px" }
+                },
+                {
+                  main: { key: "catWink", w: 72, h: 38, pos: "right:8px;bottom:5px;transform:rotate(-3deg);", bgPos: "right 8px bottom 5px" },
+                  top: { key: "small03", w: 26, h: 26, pos: "right:8px;top:6px;transform:rotate(5deg);", bgPos: "right 8px top 6px" }
+                }
+              ]
+            };
+
+            const classifyMenuCrayonPreset = (el, rect) => {
+              const items = Array.from(el.querySelectorAll('[role="menuitem"], [role="option"], button, a')).slice(0, 10);
+              const sampleText = (items.map((n) => (n.textContent || "").trim()).filter(Boolean).join(" | ") || (el.innerText || "").slice(0, 260)).toLowerCase();
+              const vw = window.innerWidth || 1280;
+
+              let category = "general";
+              let preset = null;
+              if (
+                /(gemini|claude|gpt|sonnet|opus|haiku|flash|reasoning|effort|google ai ultra|upgrade to.{0,24}ultra|升级.{0,12}ultra|ultra.{0,8}套餐|选择模型|model)/.test(sampleText)
+              ) {
+                category = "model";
+                preset = CRAYON_MENU_PRESETS.model;
+              } else if (/(about antigravity|check for updates|preferences|sign out|quit antigravity|设置|偏好|检查更新|退出)/.test(sampleText)) {
+                category = "antigravity";
+                preset = CRAYON_MENU_PRESETS.antigravity;
+              } else if (/(workspace|open folder|new window|close folder|add folder|recent|工作区|打开文件夹|新建窗口)/.test(sampleText)) {
+                category = "workspace";
+                preset = CRAYON_MENU_PRESETS.workspace;
+              } else if (/(appearance|zoom in|zoom out|fullscreen|toggle.*sidebar|layout|theme|外观|缩放|全屏|侧边栏)/.test(sampleText)) {
+                category = "view";
+                preset = CRAYON_MENU_PRESETS.view;
+              } else if (/(plugin|extension|marketplace|mcp server|install.*plugin|插件|扩展|市场)/.test(sampleText)) {
+                category = "plugins";
+                preset = CRAYON_MENU_PRESETS.plugins;
+              } else if (
+                /(side panel|overview|terminal|artifacts|changes|files|browser|inspect|侧边面板|概览|终端)/.test(sampleText) ||
+                (rect.right > vw * 0.65 && rect.top < 96 && rect.height < 360)
+              ) {
+                category = "sidepanel";
+                preset = CRAYON_MENU_PRESETS.sidepanel;
+              } else {
+                const seedText = items.slice(0, 2).map((n) => (n.textContent || "").trim()).join("|") || sampleText.slice(0, 60);
+                const pool = CRAYON_MENU_PRESETS.general;
+                const idx = hashCrayonString(seedText || "shittim") % pool.length;
+                category = "general-" + idx;
+                preset = pool[idx];
+              }
+
+              const compact = rect.height < 130 || rect.width < 180;
+              const scale = compact ? (category === "model" ? 0.82 : 0.78) : 1;
+              const stickers = [
+                {
+                  key: preset.main.key,
+                  w: Math.round(preset.main.w * scale),
+                  h: Math.round(preset.main.h * scale),
+                  pos: preset.main.pos,
+                  bgPos: preset.main.bgPos || "right 8px bottom 5px"
+                }
+              ];
+              if (!compact && rect.height >= 180 && rect.width >= 190 && preset.top) {
+                stickers.push({
+                  key: preset.top.key,
+                  w: preset.top.w,
+                  h: preset.top.h,
+                  pos: preset.top.pos,
+                  bgPos: preset.top.bgPos || "right 8px top 6px"
+                });
+              }
+              return { id: category + (compact ? ":c" : ":n"), stickers };
+            };
+
+            const mountMenuCrayonPseudo = (hostEl, presetId, stickers, crayonUrls) => {
+              if (!hostEl || !hostEl.isConnected || !crayonUrls) return;
+              if (
+                hostEl.getAttribute("data-shittim-crayon-host") === "1" &&
+                hostEl.getAttribute("data-shittim-crayon-mode") === "pseudo" &&
+                hostEl.getAttribute("data-shittim-crayon-preset") === presetId
+              ) {
+                return;
+              }
+
+              hostEl.querySelectorAll(":scope > .shittim-menu-crayon-layer, :scope > .shittim-panel-crayon-peek").forEach((n) => n.remove());
+
+              const bgImages = [];
+              const bgSizes = [];
+              const bgPositions = [];
+              for (let i = 0; i < stickers.length; i += 1) {
+                const s = stickers[i];
+                const url = crayonUrls[s.key];
+                if (!url) continue;
+                bgImages.push('url("' + url + '")');
+                bgSizes.push(s.w + "px " + s.h + "px");
+                bgPositions.push(s.bgPos || "right 8px bottom 5px");
+              }
+
+              if (bgImages.length === 0) {
+                clearCrayonHostDecor(hostEl);
+                return;
+              }
+
+              const cs = getComputedStyle(hostEl);
+              if (cs.position === "static") {
+                hostEl.style.setProperty("position", "relative", "important");
+                hostEl.setAttribute("data-shittim-crayon-rel", "1");
+              }
+
+              hostEl.style.setProperty("--shittim-crayon-bg", bgImages.join(", "));
+              hostEl.style.setProperty("--shittim-crayon-size", bgSizes.join(", "));
+              hostEl.style.setProperty("--shittim-crayon-pos", bgPositions.join(", "));
+              hostEl.setAttribute("data-shittim-crayon-host", "1");
+              hostEl.setAttribute("data-shittim-crayon-mode", "pseudo");
+              hostEl.setAttribute("data-shittim-crayon-preset", presetId);
+            };
+
+            const mountCrayonStickers = (hostEl, presetId, stickers, crayonUrls, layerVariantClass, peekSpec) => {
+              if (!hostEl || !hostEl.isConnected || !crayonUrls) return;
+              const existingLayer = hostEl.querySelector(":scope > .shittim-menu-crayon-layer");
+              if (
+                hostEl.getAttribute("data-shittim-crayon-host") === "1" &&
+                hostEl.getAttribute("data-shittim-crayon-preset") === presetId &&
+                existingLayer
+              ) {
+                return;
+              }
+
+              const cs = getComputedStyle(hostEl);
+              if (cs.position === "static") {
+                hostEl.style.setProperty("position", "relative", "important");
+                hostEl.setAttribute("data-shittim-crayon-rel", "1");
+              }
+
+              if (existingLayer) existingLayer.remove();
+              hostEl.querySelectorAll(":scope > .shittim-panel-crayon-peek").forEach((n) => n.remove());
+
+              const layer = document.createElement("div");
+              layer.className = "shittim-menu-crayon-layer" + (layerVariantClass ? " " + layerVariantClass : "");
+              layer.setAttribute("aria-hidden", "true");
+
+              let mountedCount = 0;
+              for (let i = 0; i < stickers.length; i += 1) {
+                const s = stickers[i];
+                const url = crayonUrls[s.key];
+                if (!url) continue;
+                const item = document.createElement("div");
+                item.className = "shittim-crayon-sticker";
+                item.style.cssText = s.pos + "width:" + s.w + "px;height:" + s.h + 'px;background-image:url("' + url + '");';
+                layer.appendChild(item);
+                mountedCount += 1;
+              }
+
+              if (mountedCount === 0) {
+                clearCrayonHostDecor(hostEl);
+                return;
+              }
+
+              hostEl.setAttribute("data-shittim-crayon-host", "1");
+              hostEl.setAttribute("data-shittim-crayon-preset", presetId);
+              hostEl.appendChild(layer);
+
+              if (peekSpec && crayonUrls[peekSpec.key]) {
+                const peekEl = document.createElement("div");
+                peekEl.className = "shittim-panel-crayon-peek";
+                peekEl.setAttribute("aria-hidden", "true");
+                peekEl.style.cssText = peekSpec.pos + "width:" + peekSpec.w + "px;height:" + peekSpec.h + 'px;background-image:url("' + crayonUrls[peekSpec.key] + '");';
+                hostEl.appendChild(peekEl);
+              }
+            };
+
+            const isPopupClosedOrEmpty = (node) => {
+              if (!node || node.nodeType !== 1 || !node.isConnected) return true;
+              if (node.id && node.id.startsWith("shittim-")) return true;
+              if (node.closest('[id^="shittim-"]')) return true;
+              const ds = node.getAttribute("data-state");
+              if (
+                ds === "closed" ||
+                node.hasAttribute("data-closed") ||
+                node.hasAttribute("hidden") ||
+                node.getAttribute("aria-hidden") === "true" ||
+                node.getAttribute("data-shittim-popup-empty") === "1" ||
+                node.getAttribute("data-shittim-popup-stale") === "1"
+              ) {
+                return true;
+              }
+              const cs = getComputedStyle(node);
+              return cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) <= 0.02;
+            };
+
+            const syncMenuCrayonDoodles = (enabled, crayonUrls) => {
+              if (!enabled || !crayonUrls) {
+                clearAllMenuCrayonDoodles();
+                return;
+              }
+              ensureMenuCrayonStyle(true);
+
+              const decoratedThisPass = new Set();
+
+              // 1. 居中弹窗 [role="dialog"] / [role="alertdialog"]（动静结合：内嵌角标 + 安全顶部探头）
+              document.querySelectorAll('[role="dialog"], [role="alertdialog"]').forEach((dlg) => {
+                if (isPopupClosedOrEmpty(dlg)) {
+                  clearCrayonHostDecor(dlg);
+                  return;
+                }
+                const rect = dlg.getBoundingClientRect();
+                if (rect.width < 260 || rect.height < 150) {
+                  clearCrayonHostDecor(dlg);
+                  return;
+                }
+                if (dlg.parentElement && dlg.parentElement.closest('[data-shittim-crayon-host="1"]')) return;
+                const cs = getComputedStyle(dlg);
+                const canPeekTop = cs.overflow !== "hidden" && cs.overflowY !== "hidden" && rect.top >= 34;
+                const stickers = [
+                  { key: "catHappy", w: 86, h: 48, pos: "left:10px;bottom:8px;transform:rotate(-3deg);" },
+                  { key: "cherryCone", w: 44, h: 34, pos: "right:12px;top:10px;transform:rotate(5deg);" }
+                ];
+                let peekSpec = null;
+                if (canPeekTop) {
+                  peekSpec = { key: "catSmile", w: 64, h: 30, pos: "top:-20px;right:28px;transform:rotate(-3deg);" };
+                } else {
+                  stickers.push({ key: "small01", w: 30, h: 30, pos: "left:10px;top:10px;transform:rotate(-6deg);" });
+                }
+                decoratedThisPass.add(dlg);
+                mountCrayonStickers(dlg, canPeekTop ? "dialog:peek" : "dialog:in", stickers, crayonUrls, "shittim-crayon-large", peekSpec);
+              });
+
+              // 2. 下拉二级菜单与选择浮层（覆盖顶栏菜单、Side Panel 菜单、右键/模型选择菜单等，排除 Tooltip 与纯预览）
+              const menuNodes = Array.from(
+                document.querySelectorAll(
+                  '[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper] > *, [data-shittim-topbar="1"] :is([class*="absolute"][class*="rounded"], [class*="fixed"][class*="rounded"], [class*="shadow-"][class*="rounded"])'
+                )
+              );
+              menuNodes.forEach((node) => {
+                if (!node || node.nodeType !== 1 || !node.isConnected) return;
+                if (node.matches('button, [role="button"], a, svg, input, textarea, [role="tooltip"], [role="dialog"], [role="alertdialog"]')) return;
+                if (isPopupClosedOrEmpty(node)) {
+                  clearCrayonHostDecor(node);
+                  return;
+                }
+                if (node.closest('[role="dialog"], [role="alertdialog"], [data-shittim-crayon-host="1"]')) {
+                  if (node.closest('[data-shittim-crayon-host="1"]') !== node) return;
+                }
+                // 若外层容器内部直接包着语义 [role="menu"] / [role="listbox"]，优先装饰内层菜单本身
+                if (!node.matches('[role="menu"], [role="listbox"]') && node.querySelector('[role="menu"], [role="listbox"]')) {
+                  return;
+                }
+                const hasInteractiveControls = Boolean(
+                  node.querySelector('[role="menuitem"], [role="option"], [role="menuitemcheckbox"], [role="menuitemradio"], button, a, input')
+                );
+                if (!hasInteractiveControls) return;
+                const rect = node.getBoundingClientRect();
+                if (rect.width < 116 || rect.height < 56) {
+                  clearCrayonHostDecor(node);
+                  return;
+                }
+                const spec = classifyMenuCrayonPreset(node, rect);
+                decoratedThisPass.add(node);
+                mountMenuCrayonPseudo(node, "menu:" + spec.id, spec.stickers, crayonUrls);
+              });
+
+              // 3. Settings 设置界面侧栏与主内容区（含安全卡片压边探头）
+              const settingsSidebar = document.querySelector('[data-testid="settings-sidebar"]');
+              if (settingsSidebar && !isPopupClosedOrEmpty(settingsSidebar)) {
+                const sRect = settingsSidebar.getBoundingClientRect();
+                if (sRect.width >= 140 && sRect.height >= 200) {
+                  decoratedThisPass.add(settingsSidebar);
+                  mountCrayonStickers(
+                    settingsSidebar,
+                    "settings:sidebar",
+                    [
+                      { key: "catSleep", w: 86, h: 56, pos: "left:12px;bottom:14px;transform:rotate(-2deg);" },
+                      { key: "small03", w: 28, h: 28, pos: "right:12px;top:14px;transform:rotate(8deg);" }
+                    ],
+                    crayonUrls,
+                    "shittim-crayon-panel",
+                    null
+                  );
+                }
+
+                // 查找 Settings 主内容区：优先同级相邻非空主面板，否则回退至 [data-main-content-body]
+                let settingsMain = null;
+                if (settingsSidebar.parentElement) {
+                  const sibs = Array.from(settingsSidebar.parentElement.children);
+                  for (let i = 0; i < sibs.length; i += 1) {
+                    const sib = sibs[i];
+                    if (sib === settingsSidebar || isPopupClosedOrEmpty(sib)) continue;
+                    const sr = sib.getBoundingClientRect();
+                    if (sr.width >= 320 && sr.height >= 260) {
+                      settingsMain = sib;
+                      break;
+                    }
+                  }
+                }
+                if (!settingsMain) {
+                  const mainCand = document.querySelector('[data-main-content-body]');
+                  if (mainCand && !isPopupClosedOrEmpty(mainCand)) {
+                    const mr = mainCand.getBoundingClientRect();
+                    if (mr.width >= 320 && mr.height >= 260) settingsMain = mainCand;
+                  }
+                }
+                if (settingsMain && !settingsMain.closest('[data-shittim-crayon-host="1"]')) {
+                  decoratedThisPass.add(settingsMain);
+                  mountCrayonStickers(
+                    settingsMain,
+                    "settings:main",
+                    [
+                      { key: "catLove", w: 124, h: 74, pos: "right:20px;bottom:14px;transform:rotate(-3deg);" },
+                      { key: "chickNotes", w: 112, h: 48, pos: "left:22px;bottom:16px;transform:rotate(2deg);" },
+                      { key: "small04", w: 56, h: 92, pos: "right:20px;top:18px;transform:rotate(5deg);" }
+                    ],
+                    crayonUrls,
+                    "shittim-crayon-large",
+                    null
+                  );
+
+                  // 为首个安全设置分区/卡片加 1 枚压边探头主角贴纸
+                  const cardCandidates = settingsMain.querySelectorAll('section, [class*="rounded-xl"], [class*="rounded-lg"], [class~="bg-card"]');
+                  for (let i = 0; i < cardCandidates.length; i += 1) {
+                    const card = cardCandidates[i];
+                    if (isPopupClosedOrEmpty(card) || card.closest('[data-shittim-crayon-host="1"]') !== settingsMain && card.closest('[data-shittim-crayon-host="1"]')) {
+                      continue;
+                    }
+                    const cr = card.getBoundingClientRect();
+                    const cCs = getComputedStyle(card);
+                    if (cr.width >= 300 && cr.height >= 90 && cr.top >= 48 && cCs.overflow !== "hidden" && cCs.overflowY !== "hidden") {
+                      decoratedThisPass.add(card);
+                      mountCrayonStickers(
+                        card,
+                        "settings:card-peek",
+                        [{ key: "small01", w: 28, h: 28, pos: "right:12px;bottom:8px;transform:rotate(-5deg);" }],
+                        crayonUrls,
+                        "shittim-crayon-panel",
+                        { key: "catWink", w: 64, h: 35, pos: "top:-21px;right:24px;transform:rotate(-3deg);" }
+                      );
+                      break;
+                    }
+                  }
+                }
+              }
+
+              // 4. 右侧 Side Panel / Overview 主体（避开右上 activeClueTrUrl 与右下联邦学生会水印）
+              document.querySelectorAll('.animate-overview-panel, .agy-inset-shell [data-side-panel-body]').forEach((panel) => {
+                if (isPopupClosedOrEmpty(panel)) {
+                  clearCrayonHostDecor(panel);
+                  return;
+                }
+                if (panel.closest('[data-shittim-crayon-host="1"]') && panel.closest('[data-shittim-crayon-host="1"]') !== panel) return;
+                const pr = panel.getBoundingClientRect();
+                if (pr.width < 220 || pr.height < 240) return;
+                decoratedThisPass.add(panel);
+                mountCrayonStickers(
+                  panel,
+                  "sidepanel:body",
+                  [
+                    { key: "small02", w: 94, h: 62, pos: "left:12px;bottom:10px;transform:rotate(-2deg);" },
+                    { key: "small03", w: 30, h: 30, pos: "left:12px;top:12px;transform:rotate(-6deg);" }
+                  ],
+                  crayonUrls,
+                  "shittim-crayon-panel",
+                  null
+                );
+              });
+
+              // 5. 清理已消失或不再符合条件的旧宿主
+              document.querySelectorAll('[data-shittim-crayon-host="1"]').forEach((host) => {
+                if (!decoratedThisPass.has(host)) {
+                  clearCrayonHostDecor(host);
+                }
+              });
+            };
+
+            let menuCrayonRaf = 0;
+            const scheduleMenuCrayonSync = () => {
+              if (menuCrayonRaf) return;
+              menuCrayonRaf = requestAnimationFrame(() => {
+                menuCrayonRaf = 0;
+                const cur = window.__shittimBgConfig;
+                if (!cur) return;
+                const uiAlphaNow = typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88;
+                const active = cur.mode !== "off" || uiAlphaNow < 0.999;
+                syncMenuCrayonDoodles(active && cur.showComposerDoodles !== false, cur.crayonDecorUrls || null);
+              });
+            };
+            window.__shittimSyncMenuCrayonDoodles = scheduleMenuCrayonSync;
+
+            const ensureTopbarMenuObserver = () => {
+              const tb = document.querySelector('[data-shittim-topbar="1"]');
+              if (!tb || tb.dataset.shittimMenuObserved === "1" || typeof MutationObserver !== "function") return;
+              tb.dataset.shittimMenuObserved = "1";
+              const tbObs = new MutationObserver((mutations) => {
+                for (let i = 0; i < mutations.length; i += 1) {
+                  const m = mutations[i];
+                  const t = m.target && m.target.nodeType === 1 ? m.target : null;
+                  if (t && (t.closest(".shittim-menu-crayon-layer, .shittim-panel-crayon-peek") || (t.id && t.id.startsWith("shittim-")))) {
+                    continue;
+                  }
+                  scheduleMenuCrayonSync();
+                  break;
+                }
+              });
+              tbObs.observe(tb, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ["data-state", "aria-expanded", "hidden"]
               });
             };
 
@@ -7221,6 +7867,7 @@ function setupBackgroundController(win) {
                     if (node.hasAttribute("data-shittim-popup-empty")) {
                       node.removeAttribute("data-shittim-popup-empty");
                     }
+                    clearCrayonHostDecor(node);
                     continue;
                   }
                   const srNodes = node.querySelectorAll('span[role="tooltip"]');
@@ -7243,6 +7890,7 @@ function setupBackgroundController(win) {
                     if (node.getAttribute("data-shittim-popup-empty") !== "1") {
                       node.setAttribute("data-shittim-popup-empty", "1");
                     }
+                    clearCrayonHostDecor(node);
                   } else if (node.hasAttribute("data-shittim-popup-empty")) {
                     node.removeAttribute("data-shittim-popup-empty");
                   }
@@ -7256,6 +7904,9 @@ function setupBackgroundController(win) {
                   sanitizeFloatingPopups();
                   if (typeof window.__shittimSyncSidebarActions === "function") {
                     window.__shittimSyncSidebarActions();
+                  }
+                  if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
+                    window.__shittimSyncMenuCrayonDoodles();
                   }
                 });
               };
@@ -7371,13 +8022,29 @@ function setupBackgroundController(win) {
                   if (typeof window.__shittimSyncTopbarControls === "function") {
                     window.__shittimSyncTopbarControls();
                   }
+                  if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
+                    window.__shittimSyncMenuCrayonDoodles();
+                  }
                 });
                 setTimeout(() => {
                   if (typeof window.__shittimSyncTopbarControls === "function") {
                     window.__shittimSyncTopbarControls();
                   }
+                  if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
+                    window.__shittimSyncMenuCrayonDoodles();
+                  }
                 }, 80);
                 scheduleDebouncedRescan();
+              }, true);
+              window.addEventListener("keydown", (ev) => {
+                if (!ev) return;
+                if (ev.key === "Escape" || ev.key === "Enter" || ev.ctrlKey || ev.metaKey || ev.altKey) {
+                  setTimeout(() => {
+                    if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
+                      window.__shittimSyncMenuCrayonDoodles();
+                    }
+                  }, 60);
+                }
               }, true);
               window.addEventListener("blur", () => {
                 lastPointerInSidebar = false;
@@ -7492,7 +8159,7 @@ function setupBackgroundController(win) {
                         if (n.nodeType !== 1) continue;
                         if (
                           n.id === "shittim-arona-bg-layer" ||
-                          (n.classList && (n.classList.contains("shittim-gemini-header") || n.classList.contains("shittim-composer-doodles")))
+                          (n.classList && (n.classList.contains("shittim-gemini-header") || n.classList.contains("shittim-composer-doodles") || n.classList.contains("shittim-menu-crayon-layer") || n.classList.contains("shittim-panel-crayon-peek")))
                         ) {
                           continue;
                         }
@@ -7526,7 +8193,7 @@ function setupBackgroundController(win) {
                 const heroRoot = document.getElementById("root") || document.body;
                 if (!heroRoot || typeof MutationObserver !== "function") return;
                 let heroRaf = 0;
-                const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-gemini-header';
+                const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header';
                 const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], .animate-overview-panel, [data-side-panel-body], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
                 let chromeRaf = 0;
                 const scheduleChromeSync = () => {
@@ -7535,6 +8202,9 @@ function setupBackgroundController(win) {
                     chromeRaf = 0;
                     if (typeof window.__shittimSyncTopbarControls === "function") {
                       window.__shittimSyncTopbarControls();
+                    }
+                    if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
+                      window.__shittimSyncMenuCrayonDoodles();
                     }
                   });
                 };
@@ -7580,7 +8250,7 @@ function setupBackgroundController(win) {
                       }
                       if (n.nodeType !== 1) continue;
                       if (n.id && n.id.startsWith("shittim-")) continue;
-                      if (n.classList && (n.classList.contains("shittim-composer-doodles") || n.classList.contains("shittim-gemini-header"))) continue;
+                      if (n.classList && (n.classList.contains("shittim-composer-doodles") || n.classList.contains("shittim-menu-crayon-layer") || n.classList.contains("shittim-panel-crayon-peek") || n.classList.contains("shittim-gemini-header"))) continue;
                       needSync = true;
                       break;
                     }
@@ -8580,8 +9250,8 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">输入框手绘涂鸦</div>
-            <div class="row-desc">在底部输入框四周环绕显示 15 枚阿罗娜/普拉娜手绘涂鸦</div>
+            <div class="row-title">界面与输入框手绘涂鸦</div>
+            <div class="row-desc">在底部输入框四周及二级菜单、设置与弹窗界面点缀手绘蜡笔涂鸦</div>
           </div>
           <button class="btn" id="toggleDoodlesBtn"></button>
         </div>
