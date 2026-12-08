@@ -138,6 +138,16 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] :is(dialog, [role="dialog"], [r
   --dsw-alias-menu-group-header-fill: #241d50;
 }
 
+/* The panel itself also gets an own opaque fill, so a translucent gradient or
+ * color-mix inside the component cannot leak the wallpaper through the modal. */
+body[data-dsh-shittim-chest] :is(dialog, [role="dialog"], [role="alertdialog"]) {
+  background-color: #f7fbff;
+}
+
+body[data-dsh-shittim-chest][data-ds-dark-theme] :is(dialog, [role="dialog"], [role="alertdialog"]) {
+  background-color: #14102e;
+}
+
 /* The user's own surfaces stay opaque regardless of the panel-opacity slider:
  * the message bubble and the ask-user question frame must never show the
  * wallpaper through their text. */
