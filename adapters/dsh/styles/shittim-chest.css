@@ -110,6 +110,38 @@ html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"] {
   background: transparent;
 }
 
+/* Antigravity-style Windows caption band: deep blue/purple titlebar art plus a
+ * centered OS title. The native menu labels and window buttons stay native. */
+html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"]::before {
+  background:
+    radial-gradient(58% 160% at 20% -20%, rgb(88 140 255 / 0.32), transparent 70%),
+    radial-gradient(52% 150% at 62% 130%, rgb(130 82 220 / 0.3), transparent 72%),
+    linear-gradient(90deg, #080d22 0%, #1a2966 26%, #3a2a7a 54%, #1b214e 78%, #070b1c 100%);
+  border-bottom: 1px solid rgb(150 180 255 / 0.22);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"]::after {
+  content: "◆  SHITTIM CHEST OS · PLANA  ◆";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: var(--dsh-windows-titlebar-height, 36px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  color: rgb(230 236 255 / 0.82);
+  font-family: var(--ds-font-family-code);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 2.6px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+
 /* Sidebar wallpaper: two seeded shard tiles and a Schale watermark, painted as
  * background layers so the existing rows stay above them. The two tile images
  * are regenerated per palette by tools/generate-sidebar-art.py. */

@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.2.6'
+    const VERSION = '0.2.7'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -1111,9 +1111,9 @@ window.__ModuleLoader__.load({
         style = document.createElement('style')
         style.setAttribute('data-dsh-shittim-menu', '')
         style.textContent = [
-          '[role="menubar"] { gap: 4px; }',
-          'button { border-radius: 8px; }',
-          'button:hover, button[aria-expanded="true"] { box-shadow: inset 0 -2px 0 var(--dsw-alias-brand-primary); }',
+          '[role="menubar"] { gap: 2px; padding-left: 4px; }',
+          'button { border-radius: 6px; color: rgb(230 236 255 / 0.9); font-size: 12px; letter-spacing: 0.2px; }',
+          'button:hover, button[aria-expanded="true"] { background: rgb(255 255 255 / 0.08); box-shadow: inset 0 -1px 0 rgb(150 190 255 / 0.7); }',
         ].join('\n')
         previousPosition = button.style.position
         button.style.position = 'relative'
