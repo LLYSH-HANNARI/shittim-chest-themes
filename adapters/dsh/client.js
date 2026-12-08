@@ -33,6 +33,7 @@ window.__ModuleLoader__.load({
       glassLevel: 'standard',
       showThemeDecorations: true,
       showComposerDoodles: true,
+      sidebarAnimation: 'full',
       cursorFxEnabled: true,
       cursorFxClickEnabled: true,
       cursorFxTrailEnabled: true,
@@ -45,6 +46,7 @@ window.__ModuleLoader__.load({
 
     const BACKGROUND_MODES = ['auto', 'day', 'night', 'off']
     const GLASS_LEVELS = ['standard', 'lite']
+    const SIDEBAR_ANIMATIONS = ['lite', 'full']
     const CURSOR_COLOR_MODES = ['auto', 'arona', 'plana', 'custom']
     const BOOLEAN_KEYS = [
       'showThemeDecorations',
@@ -61,6 +63,7 @@ window.__ModuleLoader__.load({
       'data-shittim-glass',
       'data-shittim-decor-off',
       'data-shittim-doodles-off',
+      'data-shittim-sidebar-anim',
     ]
     const BODY_PROPERTIES = [
       '--shittim-chrome-alpha',
@@ -94,6 +97,10 @@ window.__ModuleLoader__.load({
         'decor.hint': 'Small hand-drawn artwork rendered through DSH slots.',
         'decor.theme': 'Theme decorations',
         'decor.composer': 'Composer decorations',
+        'sidebar.anim': 'Sidebar animation',
+        'sidebar.animHint': 'Lite keeps the shards still; Full drifts them slowly.',
+        'sidebar.lite': 'Lite',
+        'sidebar.full': 'Full animation',
         'cursor.title': 'Cursor effects',
         'cursor.hint': 'Click bursts and pointer trails. The runtime loads after the page settles.',
         'cursor.enabled': 'Enable cursor effects',
@@ -139,6 +146,10 @@ window.__ModuleLoader__.load({
         'decor.hint': '通过 DSH 槽位渲染的小型手绘装饰。',
         'decor.theme': '主题装饰',
         'decor.composer': '输入框装饰',
+        'sidebar.anim': '侧边栏动画',
+        'sidebar.animHint': '精简模式保持小三角静止；完整动画会缓慢漂移。',
+        'sidebar.lite': '精简',
+        'sidebar.full': '完整动画',
         'cursor.title': '光标特效',
         'cursor.hint': '点击波纹与指针拖尾；运行时会在页面稳定后加载。',
         'cursor.enabled': '启用光标特效',
@@ -200,6 +211,7 @@ window.__ModuleLoader__.load({
         backgroundOpacity: clampNumber(source.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
         uiPanelOpacity: clampNumber(source.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.6, 1, 2),
         glassLevel: readEnum(source.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
+        sidebarAnimation: readEnum(source.sidebarAnimation, SIDEBAR_ANIMATIONS, DEFAULTS.sidebarAnimation),
       }
       for (const key of BOOLEAN_KEYS) settings[key] = readBoolean(source[key], DEFAULTS[key])
       settings.cursorFxColorMode = readEnum(source.cursorFxColorMode, CURSOR_COLOR_MODES, DEFAULTS.cursorFxColorMode)
@@ -599,7 +611,11 @@ window.__ModuleLoader__.load({
           )),
           row(t('decor.composer'), null, switchControl(
             t('decor.composer'), settings.showComposerDoodles, set('showComposerDoodles'),
-          ))),
+          )),
+          row(t('sidebar.anim'), t('sidebar.animHint'), segmentedControl(t('sidebar.anim'), [
+            { value: 'lite', label: t('sidebar.lite') },
+            { value: 'full', label: t('sidebar.full') },
+          ], settings.sidebarAnimation, set('sidebarAnimation')))),
         card(t('cursor.title'), fxStatus ? `${t('cursor.hint')} ${fxStatus}` : t('cursor.hint'),
           row(t('cursor.enabled'), null, switchControl(
             t('cursor.enabled'), settings.cursorFxEnabled, set('cursorFxEnabled'),
@@ -671,6 +687,7 @@ window.__ModuleLoader__.load({
       body.setAttribute(ROOT_ATTR, '')
       body.setAttribute('data-shittim-bg', settings.backgroundMode)
       body.setAttribute('data-shittim-glass', settings.glassLevel)
+      body.setAttribute('data-shittim-sidebar-anim', settings.sidebarAnimation)
       body.toggleAttribute('data-shittim-decor-off', !settings.showThemeDecorations)
       body.toggleAttribute('data-shittim-doodles-off', !settings.showComposerDoodles)
       body.style.setProperty('--shittim-chrome-alpha', String(settings.uiPanelOpacity))
@@ -1088,9 +1105,13 @@ window.__ModuleLoader__.load({
       const reducedMotion = typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true
       const hasStoredFx = isObject(stored.values) && Object.hasOwn(stored.values, 'cursorFxEnabled')
+      const hasStoredSidebarAnim = isObject(stored.values) && Object.hasOwn(stored.values, 'sidebarAnimation')
       let defaults = normalizeSettings({ ...DEFAULTS, ...(isObject(hostDefaults) ? hostDefaults : {}) })
       if (reducedMotion && !hasStoredFx) {
         defaults = { ...defaults, cursorFxEnabled: false, cursorFxTrailAlways: false }
+      }
+      if (reducedMotion && !hasStoredSidebarAnim) {
+        defaults = { ...defaults, sidebarAnimation: 'lite' }
       }
       activeRuntime = createStore({ style: 'loading', fx: 'idle', storage: stored.error ? 'error' : 'ok' })
       activeSettings = createSettingsStore(defaults, stored.values, stored.error)

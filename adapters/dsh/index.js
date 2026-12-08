@@ -45,6 +45,7 @@ const BOOLEAN_KEYS = [
 ]
 const BACKGROUND_MODES = new Set(['auto', 'day', 'night', 'off'])
 const GLASS_LEVELS = new Set(['standard', 'lite'])
+const SIDEBAR_ANIMATIONS = new Set(['lite', 'full'])
 const CURSOR_COLOR_MODES = new Set(['auto', 'arona', 'plana', 'custom'])
 
 function buildAssets(manifest) {
@@ -117,6 +118,7 @@ export function normalizeConfig(raw) {
     backgroundOpacity: clampNumber(incoming.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
     uiPanelOpacity: clampNumber(incoming.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.6, 1, 2),
     glassLevel: readEnum(incoming.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
+    sidebarAnimation: readEnum(incoming.sidebarAnimation, SIDEBAR_ANIMATIONS, DEFAULTS.sidebarAnimation),
   }
   for (const key of BOOLEAN_KEYS) config[key] = readBoolean(incoming[key], DEFAULTS[key])
   config.cursorFxColorMode = readEnum(incoming.cursorFxColorMode, CURSOR_COLOR_MODES, DEFAULTS.cursorFxColorMode)

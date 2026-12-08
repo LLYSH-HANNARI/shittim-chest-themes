@@ -268,6 +268,7 @@ test('applies the body state immediately and links the stylesheet', async () => 
   assert.equal(body.getAttribute('data-dsh-shittim-chest'), '')
   assert.equal(body.getAttribute('data-shittim-bg'), 'auto')
   assert.equal(body.getAttribute('data-shittim-glass'), 'standard')
+  assert.equal(body.getAttribute('data-shittim-sidebar-anim'), 'full')
   assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.88')
   assert.equal(body.style.getPropertyValue('background-size'), 'cover')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
@@ -314,6 +315,7 @@ test('cleans up attributes, styles, slots, and listeners on dispose', async () =
   }
   assert.equal(body.getAttribute('data-dsh-shittim-chest'), null)
   assert.equal(body.getAttribute('data-shittim-bg'), null)
+  assert.equal(body.getAttribute('data-shittim-sidebar-anim'), null)
   assert.equal(body.style.getPropertyValue('background-image'), '')
   assert.equal(head.children.some((node) => node.getAttribute('data-dsh-shittim-chest-css') === ''), false)
   assert.ok(disposed.includes('settings.section'))

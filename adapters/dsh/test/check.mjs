@@ -84,7 +84,7 @@ check(!/app\.asar|loadingOverlay|loader-shim|sidecar/i.test(patch), 'patch menti
 
 const EXPECTED_KEYS = [
   'backgroundMode', 'backgroundOpacity', 'uiPanelOpacity', 'glassLevel',
-  'showThemeDecorations', 'showComposerDoodles',
+  'showThemeDecorations', 'showComposerDoodles', 'sidebarAnimation',
   'cursorFxEnabled', 'cursorFxClickEnabled', 'cursorFxTrailEnabled', 'cursorFxTrailAlways',
   'cursorFxColorMode', 'cursorFxCustomColor', 'cursorFxScale', 'cursorFxOpacity',
 ]
@@ -93,6 +93,7 @@ check(JSON.stringify(Object.keys(defaults).sort()) === JSON.stringify([...EXPECT
 check(['auto', 'day', 'night', 'off'].includes(defaults.backgroundMode), 'default background mode is valid')
 check(defaults.backgroundOpacity >= 0.05 && defaults.backgroundOpacity <= 1, 'default background opacity is in range')
 check(['standard', 'lite'].includes(defaults.glassLevel), 'default glass level is valid')
+check(['lite', 'full'].includes(defaults.sidebarAnimation), 'default sidebar animation is valid')
 
 /* -------------------------------------------------------------------------- */
 /* Locale                                                                     */

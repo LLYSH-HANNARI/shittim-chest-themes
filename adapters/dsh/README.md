@@ -14,14 +14,14 @@
 - **Auto** follows the DSH light/dark preference; **Day/Night** also switches the DSH theme preference (`system`/`light`/`dark`).
 - Preferences live in this browser (`localStorage`); profile defaults come from the plugin `config` in `cordis.patch.yml`.
 - It does not patch `app.asar`, does not read credentials, and must not run beside another full-page skin.
-- Under `prefers-reduced-motion: reduce`, cursor effects default off and the sidebar shard drift stops.
+- Under `prefers-reduced-motion: reduce`, cursor effects and the sidebar shard drift default off until the user turns them on.
 
 ## 特性
 
 - **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
 - **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
 - **侧栏装饰**：Schale 标记与名称、两层漂浮小三角纹理、右下角半透明 Schale 水印；三角纹理在减少动态效果时停止漂移。
-- **不透明弹层**：设置/确认等对话框与 Web 菜单使用不透明表面，避免透出背景文字；遮罩仍保持半透明。
+- **不透明弹层**：设置/确认等对话框、向用户提问面板、用户消息气泡与 Web 菜单使用不透明表面，**不受面板不透明度滑块影响**，避免透出背景文字；遮罩仍保持半透明。
 - **品牌位**：空白会话 Hero 的阿罗娜头像通过官方 Slot 注册，不接管官方聊天渲染器。
 - **手绘装饰**：输入框下方的蜡笔小猫装饰，可单独关闭。
 - **Windows 标题栏菜单**：为“应用/编辑”顶层菜单按钮加主题强调，并在“应用”按钮右下角加 `crayon-deco-cat-wink.png` 小猫；原生下拉菜单由 Electron/系统绘制，Web 插件无法样式化（见下方限制）。
@@ -60,6 +60,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
   - **白天 / 夜晚**：同时把 DSH 主题切换为浅色/深色，背景插画随之一致；如果当前选的是第三方主题，会被替换为内置浅色/深色主题。
   - **关闭**：只隐藏教室背景，不改变 DSH 主题。
 - **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（蜡笔小猫）。
+- **侧边栏动画**：精简（小三角静止）/ 完整动画（小三角缓慢漂移）。完整动画默认开启；系统启用「减少动态效果」时默认精简，仍可手动切到完整动画。
 - **光标特效**：总开关、点击波纹、指针拖尾、常驻拖尾、颜色模式（自动/阿罗娜/普拉娜/自定义）、自定义颜色、尺寸、不透明度。
 
 设置保存在**当前浏览器**的 `localStorage`（键名 `dsh.shittim-chest.settings.v1`），不会写回 profile 文件；换浏览器或清除站点数据会回到默认值。设置页底部的「恢复默认」只清除本页覆盖值。系统启用「减少动态效果」时，光标特效默认关闭（仍可手动开启）。
@@ -78,6 +79,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
     glassLevel: standard          # standard | lite
     showThemeDecorations: true
     showComposerDoodles: true
+    sidebarAnimation: full        # lite | full（lite = 小三角静止）
     cursorFxEnabled: true
     cursorFxClickEnabled: true
     cursorFxTrailEnabled: true

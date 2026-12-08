@@ -87,7 +87,7 @@ def render_layer(layer: int, night: bool) -> Image.Image:
         if is_stroke:
             color = strokes[index % len(strokes)]
             width = 1.1 if layer == 0 else 1.0
-            alpha = (0.20 if night else 0.18) if layer == 0 else (0.16 + rand() * 0.06)
+            alpha = (0.42 if night else 0.38) if layer == 0 else (0.40 + rand() * 0.10)
             for dx in xs:
                 for dy in ys:
                     points = [(x * scale, y * scale) for x, y in tri_points(cx + dx, cy + dy, size, direction)]
@@ -95,7 +95,7 @@ def render_layer(layer: int, night: bool) -> Image.Image:
                               width=max(1, round(width * scale)), joint="curve")
         else:
             color = fills[index % len(fills)]
-            alpha = (0.08 + rand() * 0.06) if layer == 0 else (0.11 + rand() * 0.07)
+            alpha = (0.22 + rand() * 0.14) if layer == 0 else (0.28 + rand() * 0.12)
             for dx in xs:
                 for dy in ys:
                     points = [(x * scale, y * scale) for x, y in tri_points(cx + dx, cy + dy, size, direction)]
@@ -107,7 +107,7 @@ def render_layer(layer: int, night: bool) -> Image.Image:
             sy = rand() * tile
             radius = 0.9 + rand() * 0.8
             color = fills[index % len(fills)]
-            alpha = 0.18 + rand() * 0.12
+            alpha = 0.40 + rand() * 0.15
             for dx in wrap_offsets(sx, 3, tile):
                 for dy in wrap_offsets(sy, 3, tile):
                     draw.ellipse(
