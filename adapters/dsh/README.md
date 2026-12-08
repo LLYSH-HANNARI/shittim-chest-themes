@@ -9,7 +9,7 @@
 ## English summary
 
 - A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, floating sidebar shards and a bottom-right Schale watermark, an Arona hero mark, hand-drawn composer decorations, and optional cursor effects.
-- Dialogs and web menus use opaque surfaces so the wallpaper never shows through their text.
+- Dialogs, the bottom composer (model picker + send), and web menus use opaque surfaces so the wallpaper never shows through their text.
 - Open **Settings → Shittim Chest** to adjust backdrop mode and opacity, panel opacity, glass, decorations, and cursor effects.
 - **Auto** follows the DSH light/dark preference; **Day/Night** also switches the DSH theme preference (`system`/`light`/`dark`).
 - Preferences live in this browser (`localStorage`); profile defaults come from the plugin `config` in `cordis.patch.yml`.
@@ -21,7 +21,7 @@
 - **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
 - **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
 - **侧栏装饰**：Schale 标记与名称、两层漂浮小三角纹理、右下角半透明 Schale 水印；三角纹理在减少动态效果时停止漂移。
-- **不透明弹层**：设置/确认等对话框、向用户提问面板、用户消息气泡与 Web 菜单使用不透明表面，**不受面板不透明度滑块影响**，避免透出背景文字；遮罩仍保持半透明。
+- **不透明弹层**：设置/确认等对话框、向用户提问面板、底部输入对话框（模型选择 + 发送）与 Web 菜单使用不透明表面，**不受面板不透明度滑块影响**，避免透出背景文字；遮罩仍保持半透明，用户消息气泡保持原有半透明设计。
 - **品牌位**：空白会话 Hero 的阿罗娜头像通过官方 Slot 注册，不接管官方聊天渲染器。
 - **手绘装饰**：输入框下方的蜡笔小猫装饰，可单独关闭。
 - **Windows 标题栏菜单**：为“应用/编辑”顶层菜单按钮加主题强调，并在“应用”按钮右下角加 `crayon-deco-cat-wink.png` 小猫；原生下拉菜单由 Electron/系统绘制，Web 插件无法样式化（见下方限制）。

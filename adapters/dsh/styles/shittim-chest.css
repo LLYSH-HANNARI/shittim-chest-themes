@@ -36,7 +36,7 @@ body[data-dsh-shittim-chest] {
   --shittim-hover-solid: #e8f2fd;
   --shittim-code: rgb(244 249 255 / 0.92);
   --shittim-inline-code: rgb(255 225 240 / 0.75);
-  --shittim-bubble: #dff2ff;
+  --shittim-bubble: rgb(223 242 255 / 0.92);
   --shittim-bubble-highlight: #c9e8ff;
   --shittim-card: rgb(250 253 255 / 0.9);
   --shittim-card-hover: rgb(240 248 255 / 0.95);
@@ -70,7 +70,7 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-hover-solid: #2c2560;
   --shittim-code: rgb(12 9 30 / 0.84);
   --shittim-inline-code: rgb(194 168 255 / 0.22);
-  --shittim-bubble: #36266c;
+  --shittim-bubble: rgb(54 38 108 / 0.82);
   --shittim-bubble-highlight: #6a50c8;
   --shittim-card: rgb(29 22 64 / 0.9);
   --shittim-card-hover: rgb(36 28 78 / 0.94);
@@ -102,7 +102,7 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"] {
   background-repeat: repeat, repeat, no-repeat;
   background-size: 240px 240px, 180px 180px, 52px auto;
   background-position: 0 0, 0 0, right 8px bottom 64px;
-  animation: dsh-sc-sidebar-drift 48s linear infinite;
+  animation: dsh-sc-sidebar-drift 36s linear infinite;
 }
 
 @keyframes dsh-sc-sidebar-drift {
@@ -151,17 +151,6 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] :is(dialog, [role="dialog"], [r
 /* The user's own surfaces stay opaque regardless of the panel-opacity slider:
  * the message bubble and the ask-user question frame must never show the
  * wallpaper through their text. */
-body[data-dsh-shittim-chest] [data-message-bubble] {
-  background-color: #dff2ff;
-  background-image: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-body[data-dsh-shittim-chest][data-ds-dark-theme] [data-message-bubble] {
-  background-color: #36266c;
-}
-
 body[data-dsh-shittim-chest] [data-question-key] {
   background-color: #f7fbff;
   background-image: none;
@@ -171,6 +160,19 @@ body[data-dsh-shittim-chest] [data-question-key] {
 
 body[data-dsh-shittim-chest][data-ds-dark-theme] [data-question-key] {
   background-color: #1c1640;
+}
+
+/* The bottom composer (model picker + send) stays opaque regardless of the
+ * panel-opacity slider; the user message bubble keeps its designed translucency. */
+body[data-dsh-shittim-chest] [data-composer-card] {
+  background-color: #f7fbff;
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body[data-dsh-shittim-chest][data-ds-dark-theme] [data-composer-card] {
+  background-color: #14102e;
 }
 
 /* ---------------------------------------------------------------------------
