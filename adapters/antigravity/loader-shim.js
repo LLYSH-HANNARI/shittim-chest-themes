@@ -413,13 +413,13 @@ function resolveActiveRuntime() {
     const candidates = [];
 
     if (state.devRepoRoot) {
-        const devJs = path.join(state.devRepoRoot, "src", "loadingOverlay.patch.js");
+        const devJs = path.join(state.devRepoRoot, "adapters", "antigravity", "loadingOverlay.patch.js");
         if (fs.existsSync(devJs)) {
             candidates.push({
                 entryPath: devJs,
-                runtimeDir: path.join(state.devRepoRoot, "src"),
-                htmlPath: path.join(state.devRepoRoot, "src", "shittim-chest.html"),
-                assetsDir: path.join(state.devRepoRoot, "assets"),
+                runtimeDir: path.join(state.devRepoRoot, "adapters", "antigravity"),
+                htmlPath: path.join(state.devRepoRoot, "core", "startup", "shittim-chest.html"),
+                assetsDir: path.join(state.devRepoRoot, "core", "assets"),
                 isDevMode: true,
                 devRepoRoot: state.devRepoRoot,
             });

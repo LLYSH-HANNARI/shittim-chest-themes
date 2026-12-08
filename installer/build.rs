@@ -2,7 +2,7 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
-    println!("cargo:rerun-if-changed=../src/loader-shim.js");
+    println!("cargo:rerun-if-changed=../adapters/antigravity/loader-shim.js");
     println!("cargo:rerun-if-changed=embedded/shittim-runtime.zip");
 
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR missing"));

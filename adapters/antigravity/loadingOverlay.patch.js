@@ -19,7 +19,12 @@ try {
     shittimCore = require("./shittim-core");
 }
 catch (_) {
-    shittimCore = null;
+    try {
+        shittimCore = require("../../core/theme/shittim-core");
+    }
+    catch (_) {
+        shittimCore = null;
+    }
 }
 
 const safeInlineJson = (shittimCore && shittimCore.safeInlineJson) || ((val) => JSON.stringify(val)
@@ -48,7 +53,7 @@ const extractConsoleMessageText = (shittimCore && shittimCore.extractConsoleMess
 /**
  * 推导默认运行时目录与素材目录：
  * - 生产插件布局（runtime/loadingOverlay.js）：同级存在 shittim-chest.html 与 assets/
- * - 仓库开发布局（src/loadingOverlay.patch.js）：同级存在 shittim-chest.html，上级存在 assets/
+ * - 仓库开发布局（adapters/antigravity/loadingOverlay.patch.js）：core/startup/shittim-chest.html 与 core/assets/
  */
 function resolveDefaultRuntimePaths() {
     const prodHtml = path.join(__dirname, "shittim-chest.html");
@@ -62,8 +67,8 @@ function resolveDefaultRuntimePaths() {
     }
     return {
         runtimeDir: __dirname,
-        htmlPath: prodHtml,
-        assetsDir: path.resolve(__dirname, "..", "assets"),
+        htmlPath: path.resolve(__dirname, "..", "..", "core", "startup", "shittim-chest.html"),
+        assetsDir: path.resolve(__dirname, "..", "..", "core", "assets"),
     };
 }
 
@@ -1410,6 +1415,8 @@ function getCursorFxRuntimeScript() {
     const candidates = [
         path.join(runtimeContext.runtimeDir || defaultPaths.runtimeDir, "cursor-fx.runtime.js"),
         path.join(__dirname, "cursor-fx.runtime.js"),
+        runtimeContext.devRepoRoot ? path.join(runtimeContext.devRepoRoot, "core", "fx", "cursor-fx.runtime.js") : "",
+        path.resolve(__dirname, "..", "..", "core", "fx", "cursor-fx.runtime.js"),
     ];
     for (let i = 0; i < candidates.length; i += 1) {
         const p = candidates[i];

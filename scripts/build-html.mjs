@@ -6,9 +6,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 
-const haloB64 = fs.readFileSync(path.join(PROJECT_ROOT, "assets/arona-halo.png")).toString("base64");
-const heartB64 = fs.readFileSync(path.join(PROJECT_ROOT, "assets/arona-heart.png")).toString("base64");
-const schaleB64 = fs.readFileSync(path.join(PROJECT_ROOT, "assets/schale-mark.png")).toString("base64");
+const haloB64 = fs.readFileSync(path.join(PROJECT_ROOT, "core/assets/arona-halo.png")).toString("base64");
+const heartB64 = fs.readFileSync(path.join(PROJECT_ROOT, "core/assets/arona-heart.png")).toString("base64");
+const schaleB64 = fs.readFileSync(path.join(PROJECT_ROOT, "core/assets/schale-mark.png")).toString("base64");
 
 const html = `<!DOCTYPE html>
 <html lang="en">
@@ -704,6 +704,6 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 
-const targetHtmlPath = path.join(PROJECT_ROOT, "src", "shittim-chest.html");
+const targetHtmlPath = path.join(PROJECT_ROOT, "core", "startup", "shittim-chest.html");
 fs.writeFileSync(targetHtmlPath, html, "utf-8");
-console.log("Successfully generated adaptive 1:1 replica src/shittim-chest.html, size:", Buffer.byteLength(html), "bytes");
+console.log("Successfully generated adaptive 1:1 replica core/startup/shittim-chest.html, size:", Buffer.byteLength(html), "bytes");

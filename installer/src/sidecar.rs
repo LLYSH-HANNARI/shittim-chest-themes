@@ -433,7 +433,12 @@ fn resolve_sidecar_html(root: &Path) -> Result<Vec<u8>> {
     let mut candidates = Vec::new();
     if let Some(dev_repo) = state.dev_repo_root.as_deref() {
         if !dev_repo.trim().is_empty() {
-            candidates.push(PathBuf::from(dev_repo).join("src").join("sidecar-panel.html"));
+            candidates.push(
+                PathBuf::from(dev_repo)
+                    .join("adapters")
+                    .join("antigravity")
+                    .join("sidecar-panel.html"),
+            );
         }
     }
     candidates.push(root.join("runtime").join("sidecar-panel.html"));
@@ -486,7 +491,12 @@ fn resolve_cursor_fx_runtime_js(root: &Path) -> Option<CachedAsset> {
     let mut candidates = Vec::new();
     if let Some(dev_repo) = state.dev_repo_root.as_deref() {
         if !dev_repo.trim().is_empty() {
-            candidates.push(PathBuf::from(dev_repo).join("src").join("cursor-fx.runtime.js"));
+            candidates.push(
+                PathBuf::from(dev_repo)
+                    .join("core")
+                    .join("fx")
+                    .join("cursor-fx.runtime.js"),
+            );
         }
     }
     candidates.push(root.join("runtime").join("cursor-fx.runtime.js"));
@@ -585,7 +595,7 @@ fn resolve_asset_bytes(root: &Path, encoded_name: &str) -> Result<Option<CachedA
     let mut dirs = Vec::new();
     if let Some(dev_repo) = state.dev_repo_root.as_deref() {
         if !dev_repo.trim().is_empty() {
-            dirs.push(PathBuf::from(dev_repo).join("assets"));
+            dirs.push(PathBuf::from(dev_repo).join("core").join("assets"));
         }
     }
     dirs.push(root.join("runtime").join("assets"));

@@ -26,7 +26,7 @@
 
 ### 方式二：开发者本地热加载模式（适合改源码调试）
 
-如果你克隆了本仓库并希望修改 `src/` 或 `assets/` 后免打包直接预览效果，请在仓库根目录双击运行 [`scripts/install.bat`](scripts/install.bat)（会调用 `ag-shittim-chest.exe install --dev` 绑定当前仓库路径）。
+如果你克隆了本仓库并希望修改 `core/` 或 `adapters/` 后免打包直接预览效果，请在仓库根目录双击运行 [`scripts/install.bat`](scripts/install.bat)（会调用 `ag-shittim-chest.exe install --dev` 绑定当前仓库路径）。
 
 ---
 
@@ -54,8 +54,8 @@
    - 本项目不包含任何付费功能、广告、商业合作或打赏/赞助渠道。
 
 2. **代码与素材权利边界**
-   - 本仓库中的原创代码（`src/`、`installer/`、`scripts/`）及代码绘制图形（`assets/schale-mark.png`）采用 **MIT License** 开源；第三方开源组件许可详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
-   - `assets/` 目录中涉及《蔚蓝档案》的角色立绘、背景、图标等美术资源，其著作权与商标权均归原权利人所有，**不适用 MIT 开源协议**，仅限用于个人学习与本地非商业视觉美化，禁止用于任何商业用途或单独提取再分发。
+   - 本仓库中的原创代码（`core/`、`adapters/`、`installer/`、`scripts/`）及代码绘制图形（`core/assets/schale-mark.png`）采用 **MIT License** 开源；第三方开源组件许可详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+   - `core/assets/` 目录中涉及《蔚蓝档案》的角色立绘、背景、图标等美术资源，其著作权与商标权均归原权利人所有，**不适用 MIT 开源协议**，仅限用于个人学习与本地非商业视觉美化，禁止用于任何商业用途或单独提取再分发。
 
 3. **客户端修改边界**
    - 本工具仅用于用户对本人设备上合法安装的 Antigravity 客户端进行本地外观个性化定制，**不绕过**任何付费墙、账号身份验证、API 配额或安全限制。

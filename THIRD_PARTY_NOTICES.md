@@ -8,7 +8,7 @@ This project includes adapted code from third-party open-source projects.
 
 - **Repository**: https://github.com/CialloKing/ba-click-fx
 - **Version adapted**: v1.3.15
-- **Usage**: `src/cursor-fx.runtime.js` is a trimmed WebGL2 + Canvas 2D subset adapted from `ba-click-fx` (WebGPU/HDR, Worker, Software Bloom, Demo, and Test modules removed).
+- **Usage**: `core/fx/cursor-fx.runtime.js` is a trimmed WebGL2 + Canvas 2D subset adapted from `ba-click-fx` (WebGPU/HDR, Worker, Software Bloom, Demo, and Test modules removed).
 - **License**: MIT License
 
 ```text

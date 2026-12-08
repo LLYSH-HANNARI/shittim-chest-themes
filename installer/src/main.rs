@@ -48,7 +48,7 @@ enum Commands {
     Install {
         #[arg(long)]
         asar: Option<PathBuf>,
-        /// 开发者模式：绑定本地仓库目录实现 src/ 与 assets/ 热加载
+        /// 开发者模式：绑定本地仓库目录实现 core/ 与 adapters/ 热加载
         #[arg(long)]
         dev: Option<PathBuf>,
         /// 安装完成后不自动重启 Antigravity

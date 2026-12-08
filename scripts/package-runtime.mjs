@@ -147,12 +147,12 @@ function readVersionMeta() {
 
 function packageRuntime(outDir) {
   const meta = readVersionMeta();
-  const loadingJsPath = path.join(PROJECT_ROOT, "src", "loadingOverlay.patch.js");
-  const coreJsPath = path.join(PROJECT_ROOT, "src", "shittim-core.js");
-  const rendererThemeJsPath = path.join(PROJECT_ROOT, "src", "renderer-theme.js");
-  const cursorFxJsPath = path.join(PROJECT_ROOT, "src", "cursor-fx.runtime.js");
-  const htmlPath = path.join(PROJECT_ROOT, "src", "shittim-chest.html");
-  const sidecarHtmlPath = path.join(PROJECT_ROOT, "src", "sidecar-panel.html");
+  const loadingJsPath = path.join(PROJECT_ROOT, "adapters", "antigravity", "loadingOverlay.patch.js");
+  const coreJsPath = path.join(PROJECT_ROOT, "core", "theme", "shittim-core.js");
+  const rendererThemeJsPath = path.join(PROJECT_ROOT, "adapters", "antigravity", "renderer-theme.js");
+  const cursorFxJsPath = path.join(PROJECT_ROOT, "core", "fx", "cursor-fx.runtime.js");
+  const htmlPath = path.join(PROJECT_ROOT, "core", "startup", "shittim-chest.html");
+  const sidecarHtmlPath = path.join(PROJECT_ROOT, "adapters", "antigravity", "sidecar-panel.html");
 
   if (!fs.existsSync(loadingJsPath)) {
     throw new Error(`找不到运行时主脚本: ${loadingJsPath}`);
@@ -197,7 +197,7 @@ function packageRuntime(outDir) {
   ];
 
   for (const fileName of RUNTIME_ASSETS) {
-    const assetPath = path.join(PROJECT_ROOT, "assets", fileName);
+    const assetPath = path.join(PROJECT_ROOT, "core", "assets", fileName);
     if (!fs.existsSync(assetPath)) {
       throw new Error(`缺少运行时必须素材: ${assetPath}`);
     }

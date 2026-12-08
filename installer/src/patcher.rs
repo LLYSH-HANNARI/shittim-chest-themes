@@ -15,7 +15,7 @@ const ORIG_B64_END_MARKER: &str = "/* __AG_SHITTIM_ORIG_OVERLAY_B64_END__ */";
 const ORIG_B64_PLACEHOLDER: &str = "__SHITTIM_ORIG_OVERLAY_B64_PLACEHOLDER__";
 
 /// 编译期直接内嵌标准引导垫片源码
-const LOADER_SHIM_TEMPLATE: &str = include_str!("../../src/loader-shim.js");
+const LOADER_SHIM_TEMPLATE: &str = include_str!("../../adapters/antigravity/loader-shim.js");
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
