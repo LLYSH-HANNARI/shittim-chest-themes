@@ -10,6 +10,7 @@
 
 - A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, an Arona hero mark, hand-drawn composer decorations, and optional cursor effects.
 - Open **Settings → Shittim Chest** to adjust backdrop mode and opacity, panel opacity, glass, decorations, and cursor effects.
+- **Auto** follows the DSH light/dark preference; **Day/Night** also switches the DSH theme preference (`system`/`light`/`dark`).
 - Preferences live in this browser (`localStorage`); profile defaults come from the plugin `config` in `cordis.patch.yml`.
 - It does not patch `app.asar`, does not read credentials, and must not run beside another full-page skin.
 - Under `prefers-reduced-motion: reduce`, cursor effects default off until the user turns them on.
@@ -51,6 +52,9 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 **Settings → 什亭之匣**（英文界面显示为 **Shittim Chest**，位于 General/Models/Plugins 之后）：
 
 - **背景与面板**：背景模式（自动/白天/夜晚/关闭）、背景不透明度、面板不透明度（0.6–1，避免面板过度透明影响可读性）、磨砂（标准/轻量，控制菜单与浮层模糊）。
+  - **自动**：跟随 DSH 当前的浅色/深色主题（等价于把 DSH 主题偏好设为「跟随系统」）。
+  - **白天 / 夜晚**：同时把 DSH 主题切换为浅色/深色，背景插画随之一致；如果当前选的是第三方主题，会被替换为内置浅色/深色主题。
+  - **关闭**：只隐藏教室背景，不改变 DSH 主题。
 - **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（蜡笔小猫）。
 - **光标特效**：总开关、点击波纹、指针拖尾、常驻拖尾、颜色模式（自动/阿罗娜/普拉娜/自定义）、自定义颜色、尺寸、不透明度。
 

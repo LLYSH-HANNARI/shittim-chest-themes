@@ -86,6 +86,14 @@ body[data-dsh-shittim-chest] #root {
   background: transparent;
 }
 
+/* Windows desktop paints the whole app frame with the sidebar fill behind the
+ * transparent centre; clear that ground so the wallpaper is not veiled by a
+ * second 84%-opaque layer. The sidebar column and caption row keep their own
+ * fills. */
+html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"] {
+  background: transparent;
+}
+
 /* ---------------------------------------------------------------------------
  * Alias-token mapping (light defaults + dark overrides).
  * ------------------------------------------------------------------------- */

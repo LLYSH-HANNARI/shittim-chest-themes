@@ -171,15 +171,22 @@ function createContext(options = {}) {
   return { window, document, head, body, locale, sandbox }
 }
 
-function createPluginContext(locale) {
+function createPluginContext(locale, theme) {
   const registered = []
   const injected = []
   const effects = []
   const disposed = []
+  const handlers = new Map()
 
   const ctx = {
     get(name) {
-      return name === 'locale' ? locale : undefined
+      if (name === 'locale') return locale
+      if (name === 'theme') return theme
+      return undefined
+    },
+    on(event, handler) {
+      handlers.set(event, handler)
+      return () => handlers.delete(event)
     },
     effect(callback, label) {
       effects.push({ label, cleanup: callback() })
@@ -202,7 +209,11 @@ function createPluginContext(locale) {
       },
     },
   }
-  return { ctx, registered, injected, effects, disposed }
+  const emit = (event, payload) => {
+    const handler = handlers.get(event)
+    if (typeof handler === 'function') handler(payload)
+  }
+  return { ctx, registered, injected, effects, disposed, emit }
 }
 
 async function loadAndApply(options = {}) {
@@ -223,7 +234,7 @@ async function loadAndApply(options = {}) {
     }
     throw new Error(`unexpected module request: ${name}`)
   })
-  const harness = createPluginContext(environment.locale)
+  const harness = createPluginContext(environment.locale, options.theme)
   plugin.apply(harness.ctx)
   await new Promise((resolve) => setTimeout(resolve, 20))
   return { ...environment, ...harness, plugin }
@@ -274,6 +285,26 @@ test('uses host defaults and stored browser overrides', async () => {
   assert.equal(body.getAttribute('data-shittim-bg'), 'night')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-night\.jpg\?v=/)
   assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.14\)/)
+})
+
+test('links the backdrop mode to the DSH theme', async () => {
+  const theme = {
+    preference: 'light',
+    getTheme() {
+      return {
+        preference: this.preference,
+        active: { colorScheme: this.preference === 'dark' ? 'dark' : 'light' },
+      }
+    },
+    setTheme() {},
+  }
+  const { body, emit } = await loadAndApply({ theme })
+  assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
+  theme.preference = 'dark'
+  body.setAttribute('data-ds-dark-theme', '')
+  emit('theme/change', theme.getTheme())
+  assert.equal(body.getAttribute('data-shittim-bg'), 'night')
+  assert.match(body.style.getPropertyValue('background-image'), /bg-room-night\.jpg\?v=/)
 })
 
 test('cleans up attributes, styles, slots, and listeners on dispose', async () => {

@@ -78,9 +78,9 @@ window.__ModuleLoader__.load({
         'section.label': 'Shittim Chest',
         'section.hint': 'Backdrop, decorations, and cursor effects for this browser.',
         'appearance.title': 'Backdrop & panels',
-        'appearance.hint': 'The page palette follows the active light or dark theme; these controls tune the artwork and surface materials.',
+        'appearance.hint': 'The page palette follows the active DSH theme; Day/Night also switches it. These controls tune the artwork and surface materials.',
         'background.mode': 'Backdrop',
-        'background.modeHint': 'Auto follows the General light/dark theme.',
+        'background.modeHint': 'Auto follows the DSH light/dark preference; Day/Night also switches the DSH theme.',
         'background.auto': 'Auto',
         'background.day': 'Day',
         'background.night': 'Night',
@@ -123,9 +123,9 @@ window.__ModuleLoader__.load({
         'section.label': '什亭之匣',
         'section.hint': '为当前浏览器提供背景、装饰与光标特效。',
         'appearance.title': '背景与面板',
-        'appearance.hint': '页面配色跟随当前明暗主题；这里调整背景插画与表面材质。',
+        'appearance.hint': '页面配色跟随当前 DSH 主题；白天/黑夜会同时切换主题。这里调整背景插画与表面材质。',
         'background.mode': '背景模式',
-        'background.modeHint': '「自动」跟随通用设置中的浅色/深色主题。',
+        'background.modeHint': '「自动」跟随 DSH 的浅色/深色偏好；选择白天/黑夜会同时切换 DSH 主题。',
         'background.auto': '自动',
         'background.day': '白天',
         'background.night': '夜晚',
@@ -168,6 +168,7 @@ window.__ModuleLoader__.load({
     let activeSettings = null
     let activeRuntime = null
     let localeService = null
+    let themeService = null
 
     /* ------------------------------------------------------------------ */
     /* Small utilities                                                     */
@@ -336,6 +337,48 @@ window.__ModuleLoader__.load({
       const url = new URL('shittim-chest/assets/' + name, document.baseURI)
       url.searchParams.set('v', VERSION)
       return url.href
+    }
+
+    /** Map a DSH theme snapshot to the backdrop mode that mirrors it. */
+    function themeModeFromSnapshot() {
+      const service = themeService
+      if (service === null || typeof service.getTheme !== 'function') return null
+      let snapshot = null
+      try {
+        snapshot = service.getTheme()
+      } catch {
+        return null
+      }
+      if (snapshot === null || typeof snapshot !== 'object') return null
+      if (snapshot.preference === 'system') return 'auto'
+      if (snapshot.preference === 'light') return 'day'
+      if (snapshot.preference === 'dark') return 'night'
+      const scheme = snapshot.active !== null && typeof snapshot.active === 'object' ? snapshot.active.colorScheme : ''
+      if (scheme === 'dark') return 'night'
+      if (scheme === 'light') return 'day'
+      return null
+    }
+
+    /** Keep the setting in step when the user changes the DSH theme elsewhere. */
+    function syncBackgroundModeFromTheme() {
+      if (activeSettings === null) return
+      const current = activeSettings.getSnapshot().backgroundMode
+      if (current === 'off') return
+      const next = themeModeFromSnapshot()
+      if (next !== null && next !== current) activeSettings.set('backgroundMode', next)
+    }
+
+    /** Switch the whole DSH palette when the user picks Day or Night here. */
+    function requestThemeForBackground(mode) {
+      const service = themeService
+      if (service === null || typeof service.setTheme !== 'function') return
+      const id = mode === 'auto' ? 'system' : mode === 'day' ? 'light' : mode === 'night' ? 'dark' : null
+      if (id === null) return
+      try {
+        service.setTheme(id)
+      } catch (error) {
+        console.warn('[ShittimChest] DSH theme switch failed:', error)
+      }
     }
 
     function useSettings() {
@@ -534,7 +577,10 @@ window.__ModuleLoader__.load({
             { value: 'day', label: t('background.day') },
             { value: 'night', label: t('background.night') },
             { value: 'off', label: t('background.off') },
-          ], settings.backgroundMode, set('backgroundMode'))),
+          ], settings.backgroundMode, (value) => {
+            set('backgroundMode')(value)
+            requestThemeForBackground(value)
+          })),
           row(t('background.opacity'), null, ...rangeControl(
             t('background.opacity'), settings.backgroundOpacity, 0.05, 1, 0.05,
             (value) => `${Math.round(value * 100)}%`, set('backgroundOpacity'),
@@ -993,6 +1039,17 @@ window.__ModuleLoader__.load({
           localeService = null
         }
       }, 'dsh-skin-shittim-chest: locale dictionaries')
+
+      ctx.effect(() => {
+        const service = typeof ctx.get === 'function' ? ctx.get('theme') : undefined
+        themeService = service === undefined ? null : service
+        if (themeService === null || typeof ctx.on !== 'function') return undefined
+        const off = ctx.on('theme/change', () => syncBackgroundModeFromTheme())
+        return () => {
+          themeService = null
+          if (typeof off === 'function') off()
+        }
+      }, 'dsh-skin-shittim-chest: DSH theme linkage')
 
       ctx.effect(() => {
         const sync = () => applyBodyState(activeSettings.getSnapshot())
