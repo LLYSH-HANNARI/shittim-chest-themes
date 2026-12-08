@@ -1,5 +1,5 @@
 /*
- * Shittim Chest �?DeepSeek Harness skin.
+ * Shittim Chest — DeepSeek Harness skin.
  *
  * Every rule is scoped to `body[data-dsh-shittim-chest]`, so disabling the
  * plugin restores the stock palette without touching host styles. Only alias
@@ -207,6 +207,25 @@ body[data-dsh-shittim-chest] button[class*="newSession"] > * {
   position: relative;
   z-index: 1;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+/* Blank-home greeting. The hero headline is the first plain span inside the
+ * title group; keep its text node for the DOM and paint the skin copy over it. */
+body[data-dsh-shittim-chest] [class*="titleGroup"] > span:first-child {
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+}
+
+body[data-dsh-shittim-chest] [class*="titleGroup"] > span:first-child::after {
+  content: "老师，欢迎回来！";
+  display: inline-block;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 body[data-dsh-shittim-chest] [data-row-key^="session:"] {
