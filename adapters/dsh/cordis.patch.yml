@@ -1,0 +1,6 @@
+# Shittim Chest skin bundle patch: inserts the Web client skin entry.
+# Install with the DSH Plugins page (Add plugin -> local directory) or
+# `dsh plugin --profile desktop add <this-directory>`.
+- insert:
+    - id: ui-skin-shittim-chest
+      name: 'dsh-skin-shittim-chest'

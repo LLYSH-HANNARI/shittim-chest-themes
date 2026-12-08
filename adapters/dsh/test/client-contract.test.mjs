@@ -1,0 +1,290 @@
+/**
+ * Client half contract test: runs the browser bundle in a small stub context
+ * and asserts slot registration, body state, stored/host defaults, and full
+ * cleanup. It does not render React components or claim visual verification.
+ *
+ *   node --test adapters/dsh/test/
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const SOURCE = readFileSync(path.join(PACKAGE_ROOT, 'client.js'), 'utf8')
+const CSS_TEXT = 'body[data-dsh-shittim-chest]{color:red}'
+
+function createElement(tagName) {
+  const element = {
+    tagName: String(tagName).toUpperCase(),
+    attributes: {},
+    children: [],
+    parentNode: null,
+    textContent: '',
+    isConnected: false,
+    style: {
+      values: new Map(),
+      setProperty(name, value) {
+        this.values.set(name, String(value))
+      },
+      getPropertyValue(name) {
+        return this.values.get(name) ?? ''
+      },
+      removeProperty(name) {
+        this.values.delete(name)
+      },
+      get zIndex() {
+        return this.values.get('z-index') ?? ''
+      },
+      set zIndex(value) {
+        this.values.set('z-index', String(value))
+      },
+    },
+    setAttribute(name, value) {
+      this.attributes[name] = String(value)
+    },
+    getAttribute(name) {
+      return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null
+    },
+    hasAttribute(name) {
+      return this.getAttribute(name) !== null
+    },
+    removeAttribute(name) {
+      delete this.attributes[name]
+    },
+    toggleAttribute(name, force) {
+      const next = force === undefined ? !this.hasAttribute(name) : Boolean(force)
+      if (next) this.setAttribute(name, '')
+      else this.removeAttribute(name)
+      return next
+    },
+    appendChild(child) {
+      child.parentNode = this
+      this.children.push(child)
+      if (this.isConnected) child.isConnected = true
+      return child
+    },
+    remove() {
+      if (this.parentNode !== null) {
+        const index = this.parentNode.children.indexOf(this)
+        if (index >= 0) this.parentNode.children.splice(index, 1)
+      }
+      this.parentNode = null
+      this.isConnected = false
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll() {
+      return []
+    },
+  }
+  return element
+}
+
+function createContext(options = {}) {
+  const head = createElement('head')
+  const body = createElement('body')
+  head.isConnected = true
+  body.isConnected = true
+  body.parentNode = head
+
+  const listeners = new Set()
+  const storage = new Map()
+  if (options.stored !== undefined) storage.set('dsh.shittim-chest.settings.v1', JSON.stringify(options.stored))
+
+  const document = {
+    baseURI: 'http://127.0.0.1:50606/',
+    head,
+    body,
+    documentElement: createElement('html'),
+    title: 'DSH',
+    createElement,
+    querySelector() {
+      return null
+    },
+    querySelectorAll() {
+      return []
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+
+  const window = {
+    __ModuleLoader__: {
+      load(definition) {
+        window.__definition = definition
+      },
+    },
+    localStorage: {
+      getItem(key) {
+        return storage.has(key) ? storage.get(key) : null
+      },
+      setItem(key, value) {
+        storage.set(key, String(value))
+      },
+      removeItem(key) {
+        storage.delete(key)
+      },
+    },
+    requestIdleCallback() {
+      return 1
+    },
+    cancelIdleCallback() {},
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  if (options.hostDefaults !== undefined) window.__SHITTIM_CHEST_HOST__ = options.hostDefaults
+
+  const locale = options.locale ?? {
+    getLocale() {
+      return { active: 'en', revision: 1, locales: [] }
+    },
+    subscribe() {
+      return () => {}
+    },
+    register() {
+      return () => {}
+    },
+  }
+
+  const sandbox = {
+    window,
+    document,
+    navigator: { language: options.language ?? 'en-US' },
+    localStorage: window.localStorage,
+    URL,
+    AbortController,
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    fetch: async () => ({ ok: true, text: async () => CSS_TEXT }),
+    console,
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    queueMicrotask,
+  }
+  vm.createContext(sandbox)
+  vm.runInContext(SOURCE, sandbox, { filename: 'client.js' })
+  return { window, document, head, body, locale, sandbox }
+}
+
+function createPluginContext(locale) {
+  const registered = []
+  const injected = []
+  const effects = []
+  const disposed = []
+
+  const ctx = {
+    get(name) {
+      return name === 'locale' ? locale : undefined
+    },
+    effect(callback, label) {
+      effects.push({ label, cleanup: callback() })
+      return () => {}
+    },
+    slots: {
+      inject(name, callback) {
+        injected.push(name)
+        const dispose = callback()
+        return () => {
+          if (typeof dispose === 'function') dispose()
+          disposed.push(name)
+        }
+      },
+      register(options, component) {
+        registered.push({ options, component })
+        return () => {
+          disposed.push(options.name)
+        }
+      },
+    },
+  }
+  return { ctx, registered, injected, effects, disposed }
+}
+
+async function loadAndApply(options = {}) {
+  const environment = createContext(options)
+  const definition = environment.window.__definition
+  assert.equal(definition.id, 'dsh-skin-shittim-chest')
+  const plugin = definition.factory((name) => {
+    if (name === 'react') {
+      return {
+        createElement(type, props, ...children) {
+          return { type, props: props ?? {}, children }
+        },
+        useState(initial) {
+          return [typeof initial === 'function' ? initial() : initial, () => {}]
+        },
+        useEffect() {},
+      }
+    }
+    throw new Error(`unexpected module request: ${name}`)
+  })
+  const harness = createPluginContext(environment.locale)
+  plugin.apply(harness.ctx)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  return { ...environment, ...harness, plugin }
+}
+
+test('registers every slot with the expected id and order', async () => {
+  const { registered, injected } = await loadAndApply()
+  assert.deepEqual(
+    injected.sort(),
+    [
+      'conversation.composer.dock',
+      'conversation.hero.brand.mark',
+      'settings.section',
+      'settings.section.icon',
+      'sidebar.brand.mark',
+      'sidebar.brand.name',
+    ].sort(),
+  )
+  const byName = new Map(registered.map((entry) => [entry.options.name, entry.options]))
+  assert.equal(byName.get('settings.section').id, 'shittim-chest')
+  assert.equal(byName.get('settings.section').order, 60)
+  assert.equal(byName.get('settings.section').label(), 'Shittim Chest')
+  assert.equal(byName.get('settings.section.icon').id, 'shittim-chest')
+  assert.equal(byName.get('conversation.composer.dock').id, 'shittim-composer-doodles')
+  assert.equal(byName.get('conversation.composer.dock').order, 40)
+  for (const entry of registered) assert.equal(typeof entry.component, 'function')
+})
+
+test('applies the stylesheet and the body state after the fetch resolves', async () => {
+  const { body, head } = await loadAndApply()
+  assert.equal(body.getAttribute('data-dsh-shittim-chest'), '')
+  assert.equal(body.getAttribute('data-shittim-bg'), 'auto')
+  assert.equal(body.getAttribute('data-shittim-glass'), 'standard')
+  assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.88')
+  assert.equal(body.style.getPropertyValue('--shittim-bg-opacity'), '0.6')
+  assert.match(body.style.getPropertyValue('--shittim-art-day'), /^url\("http:\/\/127\.0\.0\.1:50606\/shittim-chest\/assets\/bg-room-day\.jpg\?v=/)
+  const style = head.children.find((node) => node.getAttribute('data-dsh-shittim-chest-css') === '')
+  assert.ok(style !== undefined, 'stylesheet element was appended')
+  assert.equal(style.textContent, CSS_TEXT)
+})
+
+test('uses host defaults and stored browser overrides', async () => {
+  const { body } = await loadAndApply({
+    hostDefaults: { version: 1, defaults: { backgroundMode: 'night', cursorFxEnabled: false } },
+    stored: { version: 1, values: { backgroundOpacity: 0.3 } },
+  })
+  assert.equal(body.getAttribute('data-shittim-bg'), 'night')
+  assert.equal(body.style.getPropertyValue('--shittim-bg-opacity'), '0.3')
+})
+
+test('cleans up attributes, styles, slots, and listeners on dispose', async () => {
+  const { body, head, effects, disposed } = await loadAndApply()
+  for (const effect of [...effects].reverse()) {
+    if (typeof effect.cleanup === 'function') effect.cleanup()
+  }
+  assert.equal(body.getAttribute('data-dsh-shittim-chest'), null)
+  assert.equal(body.getAttribute('data-shittim-bg'), null)
+  assert.equal(body.style.getPropertyValue('--shittim-bg-opacity'), '')
+  assert.equal(head.children.some((node) => node.getAttribute('data-dsh-shittim-chest-css') === ''), false)
+  assert.ok(disposed.includes('settings.section'))
+  assert.ok(disposed.includes('sidebar.brand.mark'))
+})

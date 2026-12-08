@@ -1,0 +1,980 @@
+/*
+ * Shittim Chest — DeepSeek Harness Web client half.
+ *
+ * Presentation only: a scoped stylesheet fetched from this package's Host
+ * route, official Slot occupants for branding/decorations/settings, and the
+ * shared Cursor FX runtime loaded on demand. Every DOM/CSS/listener effect is
+ * owned by this plugin's Cordis context so disabling the plugin restores the
+ * stock Web client.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-skin-shittim-chest',
+  factory(require) {
+    'use strict'
+
+    const React = require('react')
+    if (React === null || typeof React !== 'object' || typeof React.createElement !== 'function') {
+      throw new Error('dsh-skin-shittim-chest requires the shared React module')
+    }
+    const h = React.createElement
+    const VERSION = '0.1.0'
+    const NS = 'shittim-chest'
+    const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
+    const ROOT_ATTR = 'data-dsh-shittim-chest'
+    const CSS_ATTR = 'data-dsh-shittim-chest-css'
+    const FX_SCRIPT_ATTR = 'data-dsh-shittim-chest-fx'
+    const FX_Z_INDEX = '300'
+
+    /** Built-in defaults; keep in sync with `config.defaults.json`. */
+    const DEFAULTS = Object.freeze({
+      backgroundMode: 'auto',
+      backgroundOpacity: 0.6,
+      uiPanelOpacity: 0.88,
+      glassLevel: 'standard',
+      showThemeDecorations: true,
+      showComposerDoodles: true,
+      cursorFxEnabled: true,
+      cursorFxClickEnabled: true,
+      cursorFxTrailEnabled: true,
+      cursorFxTrailAlways: false,
+      cursorFxColorMode: 'auto',
+      cursorFxCustomColor: '#4ca7ff',
+      cursorFxScale: 1,
+      cursorFxOpacity: 0.9,
+    })
+
+    const BACKGROUND_MODES = ['auto', 'day', 'night', 'off']
+    const GLASS_LEVELS = ['standard', 'lite']
+    const CURSOR_COLOR_MODES = ['auto', 'arona', 'plana', 'custom']
+    const BOOLEAN_KEYS = [
+      'showThemeDecorations',
+      'showComposerDoodles',
+      'cursorFxEnabled',
+      'cursorFxClickEnabled',
+      'cursorFxTrailEnabled',
+      'cursorFxTrailAlways',
+    ]
+    const SETTING_KEYS = Object.freeze(Object.keys(DEFAULTS))
+    const BODY_ATTRIBUTES = [
+      ROOT_ATTR,
+      'data-shittim-bg',
+      'data-shittim-glass',
+      'data-shittim-decor-off',
+      'data-shittim-doodles-off',
+    ]
+    const BODY_PROPERTIES = [
+      '--shittim-chrome-alpha',
+      '--shittim-bg-opacity',
+      '--shittim-art-day',
+      '--shittim-art-night',
+      '--shittim-brand-art',
+    ]
+
+    const DICT = {
+      en: {
+        'brand.name': 'Shittim Chest',
+        'section.label': 'Shittim Chest',
+        'section.hint': 'Backdrop, decorations, and cursor effects for this browser.',
+        'appearance.title': 'Appearance',
+        'appearance.hint': 'The page palette follows the active light or dark theme; this only chooses the backdrop artwork.',
+        'background.mode': 'Backdrop',
+        'background.auto': 'Auto',
+        'background.day': 'Day',
+        'background.night': 'Night',
+        'background.off': 'Off',
+        'background.opacity': 'Backdrop opacity',
+        'ui.opacity': 'Panel opacity',
+        'glass.level': 'Glass',
+        'glass.standard': 'Standard',
+        'glass.lite': 'Lite',
+        'decor.title': 'Decorations',
+        'decor.hint': 'Small hand-drawn artwork rendered through DSH slots.',
+        'decor.theme': 'Theme decorations',
+        'decor.composer': 'Composer decorations',
+        'cursor.title': 'Cursor effects',
+        'cursor.hint': 'Click bursts and pointer trails. The runtime loads after the page settles.',
+        'cursor.enabled': 'Enable cursor effects',
+        'cursor.click': 'Click burst',
+        'cursor.trail': 'Pointer trail',
+        'cursor.trailAlways': 'Keep the trail visible',
+        'cursor.colorMode': 'Color',
+        'cursor.auto': 'Auto',
+        'cursor.arona': 'Arona',
+        'cursor.plana': 'Plana',
+        'cursor.custom': 'Custom',
+        'cursor.color': 'Custom color',
+        'cursor.scale': 'Effect size',
+        'cursor.opacity': 'Effect opacity',
+        'status.fx.loading': 'Loading the effect runtime…',
+        'status.fx.ready': 'Effect runtime ready.',
+        'status.fx.disabled': 'Effect runtime disabled.',
+        'status.fx.error': 'The effect runtime could not load.',
+        'warning.styleFailed': 'The skin stylesheet did not load. The settings below still work, but the visual theme is not applied.',
+        'warning.storage': 'This browser refused local storage, so changes apply only until the page is reloaded.',
+        'reset': 'Reset to defaults',
+        'footnote': 'Defaults come from the plugin configuration. Changes on this page are stored in this browser only.',
+      },
+      zh: {
+        'brand.name': '什亭之匣',
+        'section.label': '什亭之匣',
+        'section.hint': '为当前浏览器提供背景、装饰与光标特效。',
+        'appearance.title': '外观',
+        'appearance.hint': '页面配色跟随当前明暗主题；这里只选择背景插画。',
+        'background.mode': '背景模式',
+        'background.auto': '自动',
+        'background.day': '白天',
+        'background.night': '夜晚',
+        'background.off': '关闭',
+        'background.opacity': '背景不透明度',
+        'ui.opacity': '面板不透明度',
+        'glass.level': '磨砂',
+        'glass.standard': '标准',
+        'glass.lite': '轻量',
+        'decor.title': '装饰',
+        'decor.hint': '通过 DSH 槽位渲染的小型手绘装饰。',
+        'decor.theme': '主题装饰',
+        'decor.composer': '输入框装饰',
+        'cursor.title': '光标特效',
+        'cursor.hint': '点击波纹与指针拖尾；运行时会在页面稳定后加载。',
+        'cursor.enabled': '启用光标特效',
+        'cursor.click': '点击波纹',
+        'cursor.trail': '指针拖尾',
+        'cursor.trailAlways': '常驻拖尾',
+        'cursor.colorMode': '颜色',
+        'cursor.auto': '自动',
+        'cursor.arona': '阿罗娜',
+        'cursor.plana': '普拉娜',
+        'cursor.custom': '自定义',
+        'cursor.color': '自定义颜色',
+        'cursor.scale': '特效尺寸',
+        'cursor.opacity': '特效不透明度',
+        'status.fx.loading': '正在加载特效运行时…',
+        'status.fx.ready': '特效运行时已就绪。',
+        'status.fx.disabled': '特效运行时已关闭。',
+        'status.fx.error': '特效运行时加载失败。',
+        'warning.styleFailed': '皮肤样式加载失败。下方设置仍可使用，但视觉主题没有应用。',
+        'warning.storage': '当前浏览器拒绝了本地存储，设置只在本次页面会话内生效。',
+        'reset': '恢复默认',
+        'footnote': '默认值来自插件配置；本页改动只保存在当前浏览器。',
+      },
+    }
+
+    let activeSettings = null
+    let activeRuntime = null
+    let localeService = null
+
+    /* ------------------------------------------------------------------ */
+    /* Small utilities                                                     */
+    /* ------------------------------------------------------------------ */
+
+    function isObject(value) {
+      return value !== null && typeof value === 'object' && !Array.isArray(value)
+    }
+
+    function clampNumber(value, fallback, min, max, digits) {
+      const number = Number(value)
+      if (!Number.isFinite(number)) return fallback
+      const factor = 10 ** digits
+      return Math.round(Math.min(max, Math.max(min, number)) * factor) / factor
+    }
+
+    function readBoolean(value, fallback) {
+      return typeof value === 'boolean' ? value : fallback
+    }
+
+    function readEnum(value, allowed, fallback) {
+      return typeof value === 'string' && allowed.includes(value) ? value : fallback
+    }
+
+    function normalizeSettings(raw) {
+      const source = isObject(raw) ? raw : {}
+      const settings = {
+        backgroundMode: readEnum(source.backgroundMode, BACKGROUND_MODES, DEFAULTS.backgroundMode),
+        backgroundOpacity: clampNumber(source.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
+        uiPanelOpacity: clampNumber(source.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.3, 1, 2),
+        glassLevel: readEnum(source.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
+      }
+      for (const key of BOOLEAN_KEYS) settings[key] = readBoolean(source[key], DEFAULTS[key])
+      settings.cursorFxColorMode = readEnum(source.cursorFxColorMode, CURSOR_COLOR_MODES, DEFAULTS.cursorFxColorMode)
+      settings.cursorFxCustomColor = typeof source.cursorFxCustomColor === 'string'
+        && /^#[0-9a-fA-F]{6}$/.test(source.cursorFxCustomColor.trim())
+        ? source.cursorFxCustomColor.trim().toLowerCase()
+        : DEFAULTS.cursorFxCustomColor
+      settings.cursorFxScale = clampNumber(source.cursorFxScale, DEFAULTS.cursorFxScale, 0.5, 1.8, 2)
+      settings.cursorFxOpacity = clampNumber(source.cursorFxOpacity, DEFAULTS.cursorFxOpacity, 0.2, 1, 2)
+      return settings
+    }
+
+    function createStore(initial) {
+      let state = initial
+      const listeners = new Set()
+      return {
+        getSnapshot() {
+          return state
+        },
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+        set(next) {
+          if (next === state) return
+          state = next
+          for (const listener of [...listeners]) listener()
+        },
+        update(patch) {
+          const next = { ...state, ...patch }
+          if (next === state) return
+          state = next
+          for (const listener of [...listeners]) listener()
+        },
+      }
+    }
+
+    function createSettingsStore(defaults, storedValues, storageError) {
+      const base = normalizeSettings(defaults)
+      let overrides = {}
+      if (isObject(storedValues)) {
+        for (const key of SETTING_KEYS) {
+          if (Object.prototype.hasOwnProperty.call(storedValues, key)) overrides[key] = storedValues[key]
+        }
+      }
+      let state = normalizeSettings({ ...base, ...overrides })
+      const store = createStore(state)
+      const runtime = activeRuntime
+
+      function persist() {
+        try {
+          if (Object.keys(overrides).length === 0) window.localStorage.removeItem(STORAGE_KEY)
+          else window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, values: overrides }))
+          if (runtime !== null) runtime.update({ storage: 'ok' })
+          return true
+        } catch (error) {
+          console.warn('[ShittimChest] settings could not be stored:', error)
+          if (runtime !== null) runtime.update({ storage: 'error' })
+          return false
+        }
+      }
+
+      function publish(next, nextOverrides) {
+        overrides = nextOverrides
+        state = next
+        store.set(state)
+        persist()
+      }
+
+      return {
+        getSnapshot: store.getSnapshot,
+        subscribe: store.subscribe,
+        set(key, value) {
+          if (!SETTING_KEYS.includes(key)) return
+          const candidate = normalizeSettings({ ...state, [key]: value })
+          if (candidate[key] === state[key]) return
+          publish(candidate, { ...overrides, [key]: candidate[key] })
+        },
+        reset() {
+          publish(normalizeSettings(base), {})
+        },
+      }
+    }
+
+    function readStoredSettings() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY)
+        if (raw === null || raw === '') return { values: {}, error: false }
+        const parsed = JSON.parse(raw)
+        if (!isObject(parsed) || parsed.version !== 1 || !isObject(parsed.values)) {
+          return { values: {}, error: false }
+        }
+        return { values: parsed.values, error: false }
+      } catch (error) {
+        console.warn('[ShittimChest] stored settings could not be read:', error)
+        return { values: {}, error: true }
+      }
+    }
+
+    function readHostDefaults() {
+      try {
+        const host = window.__SHITTIM_CHEST_HOST__
+        if (isObject(host) && host.version === 1 && isObject(host.defaults)) return host.defaults
+      } catch {
+        // Ignore a malformed injected global and fall back to built-ins.
+      }
+      return null
+    }
+
+    function currentLocaleId() {
+      if (localeService !== null && typeof localeService.getLocale === 'function') {
+        try {
+          const active = localeService.getLocale()
+          if (isObject(active) && typeof active.active === 'string' && active.active !== '') {
+            return active.active.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+          }
+        } catch {
+          // Fall through to the browser preference.
+        }
+      }
+      const language = typeof navigator !== 'undefined' && typeof navigator.language === 'string'
+        ? navigator.language
+        : 'en'
+      return language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    }
+
+    function t(key) {
+      const dictionary = DICT[currentLocaleId()] ?? DICT.en
+      return dictionary[key] ?? DICT.en[key] ?? key
+    }
+
+    function assetUrl(name) {
+      const url = new URL('shittim-chest/assets/' + name, document.baseURI)
+      url.searchParams.set('v', VERSION)
+      return url.href
+    }
+
+    function useSettings() {
+      const store = activeSettings
+      const [snapshot, setSnapshot] = React.useState(() => store === null ? DEFAULTS : store.getSnapshot())
+      React.useEffect(() => {
+        if (store === null) return undefined
+        setSnapshot(store.getSnapshot())
+        return store.subscribe(() => setSnapshot(store.getSnapshot()))
+      }, [store])
+      return snapshot
+    }
+
+    function useRuntime() {
+      const store = activeRuntime
+      const [snapshot, setSnapshot] = React.useState(() => store === null
+        ? { style: 'loading', fx: 'idle', storage: 'ok' }
+        : store.getSnapshot())
+      React.useEffect(() => {
+        if (store === null) return undefined
+        setSnapshot(store.getSnapshot())
+        return store.subscribe(() => setSnapshot(store.getSnapshot()))
+      }, [store])
+      return snapshot
+    }
+
+    function useLocaleTick() {
+      const [, setTick] = React.useState(0)
+      React.useEffect(() => {
+        const service = localeService
+        if (service === null || typeof service.subscribe !== 'function') return undefined
+        return service.subscribe(() => setTick((value) => value + 1))
+      }, [])
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Slot components                                                     */
+    /* ------------------------------------------------------------------ */
+
+    function BrandMark(props) {
+      const requested = isObject(props) && Number.isFinite(Number(props.size)) ? Number(props.size) : 20
+      const height = Math.max(14, Math.min(40, Math.round(requested)))
+      const width = Math.max(10, Math.round(height * 0.68))
+      return h('span', {
+        className: 'dsh-sc-brand',
+        'aria-hidden': 'true',
+        style: { width: `${width}px`, height: `${height}px` },
+      })
+    }
+
+    function BrandName() {
+      useLocaleTick()
+      return h('span', { className: 'dsh-sc-brand-name' }, t('brand.name'))
+    }
+
+    function HeroMark(props) {
+      const requested = isObject(props) && Number.isFinite(Number(props.size)) ? Number(props.size) : 40
+      const size = Math.max(24, Math.min(96, Math.round(requested)))
+      const hostClassName = isObject(props) && typeof props.className === 'string' ? props.className : ''
+      return h('span', {
+        className: hostClassName === '' ? 'dsh-sc-hero' : `dsh-sc-hero ${hostClassName}`,
+        'aria-hidden': 'true',
+        style: { width: `${size}px`, height: `${size}px` },
+      },
+        h('img', {
+          className: 'dsh-sc-hero-img',
+          src: assetUrl('avatar-arona.png'),
+          alt: '',
+          draggable: false,
+          loading: 'lazy',
+          style: { width: `${size}px`, height: `${size}px`, objectFit: 'cover', objectPosition: 'center 30%', borderRadius: '12px' },
+        }))
+    }
+
+    function ComposerDoodles() {
+      const settings = useSettings()
+      if (!settings.showComposerDoodles) return null
+      return h('div', { className: 'dsh-sc-doodles', 'aria-hidden': 'true' },
+        h('img', { src: assetUrl('deco-cat-smile.png'), alt: '', style: { height: '22px', width: 'auto' } }),
+        h('img', { src: assetUrl('deco-cat-love.png'), alt: '', style: { height: '22px', width: 'auto' } }))
+    }
+
+    function SettingsIcon(props) {
+      const size = isObject(props) && Number.isFinite(Number(props.size)) ? Number(props.size) : 18
+      const active = isObject(props) && props.active === true
+      return h('svg', {
+        className: 'dsh-sc-settings-icon',
+        'data-active': active ? 'true' : 'false',
+        width: size,
+        height: size,
+        viewBox: '0 0 36 36',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      },
+        h('ellipse', { cx: 18, cy: 8, rx: 7, ry: 2.4, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6 }),
+        h('rect', { x: 9, y: 13, width: 18, height: 14, rx: 3, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 }),
+        h('path', { d: 'M9 18h18M18 18v9', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6 }),
+        h('circle', { cx: 18, cy: 21.5, r: 1.4, fill: 'currentColor' }))
+    }
+
+    function card(title, hint, ...children) {
+      return h('section', { className: 'dsh-sc-card' },
+        h('div', { className: 'dsh-sc-card-head' },
+          h('div', { className: 'dsh-sc-card-title' }, title),
+          hint ? h('div', { className: 'dsh-sc-card-hint' }, hint) : null),
+        ...children)
+    }
+
+    function row(label, description, ...controls) {
+      return h('div', { className: 'dsh-sc-row' },
+        h('div', { className: 'dsh-sc-row-text' },
+          h('div', { className: 'dsh-sc-row-label' }, label),
+          description ? h('div', { className: 'dsh-sc-row-desc' }, description) : null),
+        h('div', { className: 'dsh-sc-row-control' }, ...controls))
+    }
+
+    function switchControl(label, checked, onChange, disabled) {
+      return h('button', {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': checked ? 'true' : 'false',
+        'aria-label': label,
+        className: 'dsh-sc-switch',
+        disabled: disabled === true,
+        onClick: () => onChange(!checked),
+      }, h('span', { className: 'dsh-sc-switch-thumb' }))
+    }
+
+    function segmentedControl(label, options, value, onChange) {
+      return h('div', { className: 'dsh-sc-seg', role: 'group', 'aria-label': label },
+        options.map((option) => h('button', {
+          key: option.value,
+          type: 'button',
+          className: 'dsh-sc-seg-btn',
+          'aria-pressed': value === option.value ? 'true' : 'false',
+          onClick: () => onChange(option.value),
+        }, option.label)))
+    }
+
+    function rangeControl(label, value, min, max, step, format, onChange) {
+      return [
+        h('input', {
+          key: 'range',
+          type: 'range',
+          className: 'dsh-sc-range',
+          min,
+          max,
+          step,
+          value,
+          'aria-label': label,
+          onChange: (event) => onChange(Number(event.target.value)),
+        }),
+        h('span', { key: 'value', className: 'dsh-sc-value' }, format(value)),
+      ]
+    }
+
+    function SettingsSection() {
+      useLocaleTick()
+      const settings = useSettings()
+      const runtime = useRuntime()
+      const store = activeSettings
+      const fxDisabled = !settings.cursorFxEnabled
+
+      const set = (key) => (value) => {
+        if (store !== null) store.set(key, value)
+      }
+
+      const fxStatus = runtime.fx === 'ready'
+        ? t('status.fx.ready')
+        : runtime.fx === 'loading'
+          ? t('status.fx.loading')
+          : runtime.fx === 'disabled'
+            ? t('status.fx.disabled')
+            : runtime.fx === 'error'
+              ? t('status.fx.error')
+              : ''
+
+      return h('div', { className: 'dsh-sc-settings' },
+        runtime.style === 'error' ? h('div', { className: 'dsh-sc-warning' }, t('warning.styleFailed')) : null,
+        runtime.storage === 'error' ? h('div', { className: 'dsh-sc-warning' }, t('warning.storage')) : null,
+        card(t('appearance.title'), t('appearance.hint'),
+          row(t('background.mode'), null, segmentedControl(t('background.mode'), [
+            { value: 'auto', label: t('background.auto') },
+            { value: 'day', label: t('background.day') },
+            { value: 'night', label: t('background.night') },
+            { value: 'off', label: t('background.off') },
+          ], settings.backgroundMode, set('backgroundMode'))),
+          row(t('background.opacity'), null, ...rangeControl(
+            t('background.opacity'), settings.backgroundOpacity, 0.05, 1, 0.05,
+            (value) => `${Math.round(value * 100)}%`, set('backgroundOpacity'),
+          )),
+          row(t('ui.opacity'), null, ...rangeControl(
+            t('ui.opacity'), settings.uiPanelOpacity, 0.3, 1, 0.02,
+            (value) => `${Math.round(value * 100)}%`, set('uiPanelOpacity'),
+          )),
+          row(t('glass.level'), null, segmentedControl(t('glass.level'), [
+            { value: 'standard', label: t('glass.standard') },
+            { value: 'lite', label: t('glass.lite') },
+          ], settings.glassLevel, set('glassLevel')))),
+        card(t('decor.title'), t('decor.hint'),
+          row(t('decor.theme'), null, switchControl(
+            t('decor.theme'), settings.showThemeDecorations, set('showThemeDecorations'),
+          )),
+          row(t('decor.composer'), null, switchControl(
+            t('decor.composer'), settings.showComposerDoodles, set('showComposerDoodles'),
+          ))),
+        card(t('cursor.title'), fxStatus ? `${t('cursor.hint')} ${fxStatus}` : t('cursor.hint'),
+          row(t('cursor.enabled'), null, switchControl(
+            t('cursor.enabled'), settings.cursorFxEnabled, set('cursorFxEnabled'),
+          )),
+          row(t('cursor.click'), null, switchControl(
+            t('cursor.click'), settings.cursorFxClickEnabled, set('cursorFxClickEnabled'), fxDisabled,
+          )),
+          row(t('cursor.trail'), null, switchControl(
+            t('cursor.trail'), settings.cursorFxTrailEnabled, set('cursorFxTrailEnabled'), fxDisabled,
+          )),
+          row(t('cursor.trailAlways'), null, switchControl(
+            t('cursor.trailAlways'), settings.cursorFxTrailAlways, set('cursorFxTrailAlways'), fxDisabled,
+          )),
+          row(t('cursor.colorMode'), null, segmentedControl(t('cursor.colorMode'), [
+            { value: 'auto', label: t('cursor.auto') },
+            { value: 'arona', label: t('cursor.arona') },
+            { value: 'plana', label: t('cursor.plana') },
+            { value: 'custom', label: t('cursor.custom') },
+          ], settings.cursorFxColorMode, set('cursorFxColorMode'))),
+          settings.cursorFxColorMode === 'custom'
+            ? row(t('cursor.color'), null, h('input', {
+              type: 'color',
+              className: 'dsh-sc-color',
+              value: settings.cursorFxCustomColor,
+              'aria-label': t('cursor.color'),
+              onChange: (event) => set('cursorFxCustomColor')(event.target.value),
+            }))
+            : null,
+          row(t('cursor.scale'), null, ...rangeControl(
+            t('cursor.scale'), settings.cursorFxScale, 0.5, 1.8, 0.05,
+            (value) => `${value.toFixed(2)}×`, set('cursorFxScale'),
+          )),
+          row(t('cursor.opacity'), null, ...rangeControl(
+            t('cursor.opacity'), settings.cursorFxOpacity, 0.2, 1, 0.05,
+            (value) => `${Math.round(value * 100)}%`, set('cursorFxOpacity'),
+          ))),
+        h('div', { className: 'dsh-sc-footer' },
+          h('div', { className: 'dsh-sc-footnote' }, t('footnote')),
+          h('button', {
+            type: 'button',
+            className: 'dsh-sc-reset',
+            disabled: store === null,
+            onClick: () => {
+              if (store !== null) store.reset()
+            },
+          }, t('reset'))))
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Body state                                                          */
+    /* ------------------------------------------------------------------ */
+
+    let previousBodyAttributes = null
+    let previousBodyProperties = null
+
+    function captureBodyState() {
+      if (typeof document === 'undefined' || document.body === null) return
+      previousBodyAttributes = new Map(BODY_ATTRIBUTES.map((name) => [name, document.body.getAttribute(name)]))
+      previousBodyProperties = new Map(BODY_PROPERTIES.map((name) => [name, document.body.style.getPropertyValue(name)]))
+    }
+
+    function applyBodyState(settings) {
+      if (typeof document === 'undefined' || document.body === null) return
+      const body = document.body
+      body.setAttribute(ROOT_ATTR, '')
+      body.setAttribute('data-shittim-bg', settings.backgroundMode)
+      body.setAttribute('data-shittim-glass', settings.glassLevel)
+      body.toggleAttribute('data-shittim-decor-off', !settings.showThemeDecorations)
+      body.toggleAttribute('data-shittim-doodles-off', !settings.showComposerDoodles)
+      body.style.setProperty('--shittim-chrome-alpha', String(settings.uiPanelOpacity))
+      body.style.setProperty('--shittim-bg-opacity', String(settings.backgroundOpacity))
+      body.style.setProperty('--shittim-art-day', `url("${assetUrl('bg-room-day.jpg')}")`)
+      body.style.setProperty('--shittim-art-night', `url("${assetUrl('bg-room-night.jpg')}")`)
+      body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
+    }
+
+    function restoreBodyState() {
+      if (typeof document === 'undefined' || document.body === null) return
+      const body = document.body
+      if (previousBodyAttributes !== null) {
+        for (const [name, value] of previousBodyAttributes) {
+          if (value === null) body.removeAttribute(name)
+          else body.setAttribute(name, value)
+        }
+      } else {
+        for (const name of BODY_ATTRIBUTES) body.removeAttribute(name)
+      }
+      if (previousBodyProperties !== null) {
+        for (const [name, value] of previousBodyProperties) {
+          if (value === '') body.style.removeProperty(name)
+          else body.style.setProperty(name, value)
+        }
+      } else {
+        for (const name of BODY_PROPERTIES) body.style.removeProperty(name)
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Cursor FX                                                           */
+    /* ------------------------------------------------------------------ */
+
+    function findFxLayer() {
+      const children = document.body.children
+      for (let index = 0; index < children.length; index += 1) {
+        const node = children[index]
+        if (node.getAttribute('aria-hidden') !== 'true') continue
+        const zIndex = Number(node.style.zIndex)
+        if (Number.isFinite(zIndex) && zIndex > 100000) return node
+      }
+      return null
+    }
+
+    function buildFxPayload(settings) {
+      return {
+        enabled: true,
+        clickEnabled: settings.cursorFxClickEnabled,
+        trailEnabled: settings.cursorFxTrailEnabled,
+        trailAlways: settings.cursorFxTrailAlways,
+        colorMode: settings.cursorFxColorMode,
+        customColor: settings.cursorFxCustomColor,
+        scale: settings.cursorFxScale,
+        opacity: settings.cursorFxOpacity,
+        isNight: document.body.hasAttribute('data-ds-dark-theme'),
+        lazy: true,
+        zIndex: Number(FX_Z_INDEX),
+      }
+    }
+
+    function installCursorFx() {
+      const settingsStore = activeSettings
+      const runtime = activeRuntime
+      let script = null
+      let loaded = false
+      let destroyed = false
+      let idleHandle = null
+      let idleUsesCallback = false
+      let applyTimer = null
+      let clampTimer = null
+      let clampAttempts = 0
+      let pointerCheckTimer = null
+
+      const unsubscribe = settingsStore.subscribe(() => {
+        if (destroyed) return
+        const settings = settingsStore.getSnapshot()
+        if (!settings.cursorFxEnabled) {
+          cancelIdleLoad()
+          stopClamp()
+          if (typeof window.__shittimCursorFx === 'object' && window.__shittimCursorFx !== null) {
+            try {
+              window.__shittimCursorFx.apply({ enabled: false })
+            } catch (error) {
+              console.warn('[ShittimChest] failed to disable cursor effects:', error)
+            }
+          }
+          runtime.update({ fx: 'disabled' })
+          return
+        }
+        if (!loaded) {
+          scheduleIdleLoad()
+          return
+        }
+        scheduleApply()
+      })
+
+      const darkObserver = new MutationObserver(() => {
+        if (!destroyed && loaded) scheduleApply(0)
+      })
+      darkObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+
+      function cancelIdleLoad() {
+        if (idleHandle === null) return
+        if (idleUsesCallback && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleHandle)
+        else window.clearTimeout(idleHandle)
+        idleHandle = null
+      }
+
+      function scheduleIdleLoad() {
+        if (destroyed || loaded || idleHandle !== null) return
+        if (!settingsStore.getSnapshot().cursorFxEnabled) {
+          runtime.update({ fx: 'disabled' })
+          return
+        }
+        const start = () => {
+          idleHandle = null
+          loadScript()
+        }
+        if (typeof window.requestIdleCallback === 'function') {
+          idleUsesCallback = true
+          idleHandle = window.requestIdleCallback(start, { timeout: 2500 })
+        } else {
+          idleUsesCallback = false
+          idleHandle = window.setTimeout(start, 1200)
+        }
+      }
+
+      function loadScript() {
+        if (destroyed || loaded) return
+        if (!settingsStore.getSnapshot().cursorFxEnabled) {
+          runtime.update({ fx: 'disabled' })
+          return
+        }
+        loaded = true
+        runtime.update({ fx: 'loading' })
+        const element = document.createElement('script')
+        element.src = assetUrl('cursor-fx.js')
+        element.async = true
+        element.setAttribute(FX_SCRIPT_ATTR, '')
+        element.addEventListener('load', () => {
+          if (destroyed) return
+          runtime.update({ fx: 'ready' })
+          applyNow()
+          armClamp()
+        }, { once: true })
+        element.addEventListener('error', () => {
+          if (destroyed) return
+          loaded = false
+          script = null
+          element.remove()
+          runtime.update({ fx: 'error' })
+          console.warn('[ShittimChest] cursor FX runtime failed to load')
+        }, { once: true })
+        script = element
+        document.head.appendChild(element)
+      }
+
+      function scheduleApply(delay = 150) {
+        if (destroyed) return
+        if (applyTimer !== null) window.clearTimeout(applyTimer)
+        applyTimer = window.setTimeout(() => {
+          applyTimer = null
+          applyNow()
+        }, delay)
+      }
+
+      function applyNow() {
+        if (destroyed) return
+        const controller = window.__shittimCursorFx
+        if (controller === null || typeof controller !== 'object' || typeof controller.apply !== 'function') return
+        try {
+          controller.apply(buildFxPayload(settingsStore.getSnapshot()))
+        } catch (error) {
+          console.warn('[ShittimChest] cursor FX configuration failed:', error)
+          runtime.update({ fx: 'error' })
+        }
+      }
+
+      function stopClamp() {
+        if (clampTimer !== null) {
+          window.clearTimeout(clampTimer)
+          clampTimer = null
+        }
+        clampAttempts = 0
+      }
+
+      function clampFxLayer() {
+        const layer = findFxLayer()
+        if (layer === null) return false
+        layer.style.zIndex = FX_Z_INDEX
+        return true
+      }
+
+      function probeClamp() {
+        if (destroyed) return
+        if (clampFxLayer()) {
+          stopClamp()
+          return
+        }
+        clampAttempts += 1
+        if (clampAttempts >= 60) {
+          stopClamp()
+          return
+        }
+        clampTimer = window.setTimeout(probeClamp, 500)
+      }
+
+      function armClamp() {
+        stopClamp()
+        probeClamp()
+        window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true })
+      }
+
+      function onPointerDown() {
+        if (destroyed || pointerCheckTimer !== null) return
+        pointerCheckTimer = window.setTimeout(() => {
+          pointerCheckTimer = null
+          clampFxLayer()
+        }, 80)
+      }
+
+      const initial = settingsStore.getSnapshot()
+      if (initial.cursorFxEnabled) scheduleIdleLoad()
+      else runtime.update({ fx: 'disabled' })
+
+      return () => {
+        destroyed = true
+        unsubscribe()
+        darkObserver.disconnect()
+        cancelIdleLoad()
+        stopClamp()
+        if (applyTimer !== null) window.clearTimeout(applyTimer)
+        if (pointerCheckTimer !== null) window.clearTimeout(pointerCheckTimer)
+        window.removeEventListener('pointerdown', onPointerDown, { capture: true })
+        if (script !== null) {
+          script.remove()
+          script = null
+        }
+        const controller = window.__shittimCursorFx
+        if (controller !== null && typeof controller === 'object' && typeof controller.destroy === 'function') {
+          try {
+            controller.destroy()
+          } catch (error) {
+            console.warn('[ShittimChest] cursor FX cleanup failed:', error)
+          }
+        }
+        try {
+          delete window.__shittimCursorFx
+          delete window.__shittimCursorFxVersion
+        } catch {
+          // Non-configurable globals are left to the runtime.
+        }
+        const layer = findFxLayer()
+        if (layer !== null) layer.remove()
+        runtime.update({ fx: 'idle' })
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Registration                                                        */
+    /* ------------------------------------------------------------------ */
+
+    function registerSlots(ctx) {
+      const disposers = []
+      const register = (slotName, options, Component) => {
+        try {
+          const registration = Object.assign({ name: slotName }, options)
+          if (localeService !== null) registration.locale = NS
+          const dispose = ctx.slots.inject(slotName, () => ctx.slots.register(registration, Component))
+          if (typeof dispose === 'function') disposers.push(dispose)
+        } catch (error) {
+          console.warn(`[ShittimChest] slot ${slotName} could not be registered:`, error)
+        }
+      }
+
+      register('sidebar.brand.mark', {}, BrandMark)
+      register('sidebar.brand.name', {}, BrandName)
+      register('conversation.hero.brand.mark', {}, HeroMark)
+      register('conversation.composer.dock', { id: 'shittim-composer-doodles', order: 40 }, ComposerDoodles)
+      register('settings.section', {
+        id: 'shittim-chest',
+        order: 60,
+        label: () => t('section.label'),
+      }, SettingsSection)
+      register('settings.section.icon', { id: 'shittim-chest' }, SettingsIcon)
+
+      return () => {
+        for (const dispose of disposers) {
+          try {
+            dispose()
+          } catch (error) {
+            console.warn('[ShittimChest] slot cleanup failed:', error)
+          }
+        }
+      }
+    }
+
+    function apply(ctx) {
+      if (typeof document === 'undefined' || document.body === null) return
+
+      const hostDefaults = readHostDefaults()
+      const mergedDefaults = normalizeSettings({ ...DEFAULTS, ...(isObject(hostDefaults) ? hostDefaults : {}) })
+      const stored = readStoredSettings()
+      activeRuntime = createStore({ style: 'loading', fx: 'idle', storage: stored.error ? 'error' : 'ok' })
+      activeSettings = createSettingsStore(mergedDefaults, stored.values, stored.error)
+      captureBodyState()
+
+      ctx.effect(() => {
+        const service = typeof ctx.get === 'function' ? ctx.get('locale') : undefined
+        localeService = service === undefined ? null : service
+        if (localeService === null || typeof localeService.register !== 'function') return undefined
+        const dictionaries = []
+        for (const [locale, dictionary] of Object.entries(DICT)) {
+          try {
+            dictionaries.push(localeService.register(NS, locale, dictionary))
+          } catch (error) {
+            console.warn(`[ShittimChest] locale ${locale} could not be registered:`, error)
+          }
+        }
+        return () => {
+          for (const dispose of dictionaries) {
+            try {
+              dispose()
+            } catch (error) {
+              console.warn('[ShittimChest] locale cleanup failed:', error)
+            }
+          }
+          localeService = null
+        }
+      }, 'dsh-skin-shittim-chest: locale dictionaries')
+
+      ctx.effect(() => {
+        const controller = new AbortController()
+        const style = document.createElement('style')
+        style.setAttribute(CSS_ATTR, '')
+        let ready = false
+        const sync = () => {
+          if (!ready) return
+          applyBodyState(activeSettings.getSnapshot())
+        }
+        const unsubscribe = activeSettings.subscribe(sync)
+        fetch(assetUrl('sheet.css'), { credentials: 'same-origin', signal: controller.signal })
+          .then((response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            return response.text()
+          })
+          .then((css) => {
+            if (controller.signal.aborted) return
+            style.textContent = css
+            document.head.appendChild(style)
+            ready = true
+            activeRuntime.update({ style: 'ready' })
+            sync()
+          })
+          .catch((error) => {
+            if (controller.signal.aborted) return
+            console.warn('[ShittimChest] stylesheet failed to load:', error)
+            activeRuntime.update({ style: 'error' })
+          })
+        return () => {
+          controller.abort()
+          unsubscribe()
+          style.remove()
+          restoreBodyState()
+        }
+      }, 'dsh-skin-shittim-chest: stylesheet and body state')
+
+      ctx.effect(() => installCursorFx(), 'dsh-skin-shittim-chest: cursor effects')
+      ctx.effect(() => registerSlots(ctx), 'dsh-skin-shittim-chest: slot occupants')
+    }
+
+    return { inject: ['slots'], apply }
+  },
+})

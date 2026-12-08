@@ -1,0 +1,16 @@
+{
+  "backgroundMode": "auto",
+  "backgroundOpacity": 0.6,
+  "uiPanelOpacity": 0.88,
+  "glassLevel": "standard",
+  "showThemeDecorations": true,
+  "showComposerDoodles": true,
+  "cursorFxEnabled": true,
+  "cursorFxClickEnabled": true,
+  "cursorFxTrailEnabled": true,
+  "cursorFxTrailAlways": false,
+  "cursorFxColorMode": "auto",
+  "cursorFxCustomColor": "#4ca7ff",
+  "cursorFxScale": 1.0,
+  "cursorFxOpacity": 0.9
+}

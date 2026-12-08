@@ -1,0 +1,520 @@
+/*
+ * Shittim Chest — DeepSeek Harness skin.
+ *
+ * Every rule is scoped to `body[data-dsh-shittim-chest]`, so disabling the
+ * plugin restores the stock palette without touching host styles. Only alias
+ * colour tokens and a minimal set of structural surfaces are overridden;
+ * document-preview, diff, JSON-tree, chart, illustration, and semantic state
+ * tokens stay with the host so terminals and previews remain readable.
+ */
+
+body[data-dsh-shittim-chest] {
+  --shittim-chrome-alpha: 0.88;
+  --shittim-bg-opacity: 0.6;
+  --shittim-accent: #128afa;
+  --shittim-accent-strong: #0b6ed6;
+  --shittim-accent-sub: #ff88bc;
+  --shittim-text-on-accent: #ffffff;
+  --shittim-scrim: linear-gradient(180deg, rgb(238 247 255 / 0.34) 0%, rgb(255 255 255 / 0.56) 100%);
+  --shittim-base: rgb(240 248 255 / 0.74);
+  --shittim-layer-1: rgb(250 253 255 / calc(var(--shittim-chrome-alpha) * 1));
+  --shittim-layer-2: rgb(240 247 255 / calc(var(--shittim-chrome-alpha) * 0.98));
+  --shittim-layer-3: rgb(230 241 255 / calc(var(--shittim-chrome-alpha) * 0.96));
+  --shittim-overlay: rgb(250 253 255 / calc(0.62 + var(--shittim-chrome-alpha) * 0.36));
+  --shittim-sidebar: rgb(232 244 255 / calc(var(--shittim-chrome-alpha) * 0.96));
+  --shittim-input: rgb(255 255 255 / calc(var(--shittim-chrome-alpha) * 0.98));
+  --shittim-menu: rgb(250 253 255 / calc(0.64 + var(--shittim-chrome-alpha) * 0.33));
+  --shittim-menu-header: rgb(244 250 255 / 0.94);
+  --shittim-border-l1: rgb(18 138 250 / 0.2);
+  --shittim-border-l2: rgb(18 138 250 / 0.34);
+  --shittim-border-l3: rgb(18 138 250 / 0.44);
+  --shittim-label-primary: #132844;
+  --shittim-label-secondary: #436185;
+  --shittim-label-tertiary: #728ca8;
+  --shittim-brand: #128afa;
+  --shittim-brand-strong: #2ca8ff;
+  --shittim-business: #128afa;
+  --shittim-hover: rgb(18 138 250 / 0.1);
+  --shittim-active: rgb(18 138 250 / 0.18);
+  --shittim-hover-solid: #e8f2fd;
+  --shittim-code: rgb(244 249 255 / 0.92);
+  --shittim-inline-code: rgb(255 225 240 / 0.75);
+  --shittim-bubble: rgb(223 242 255 / 0.92);
+  --shittim-bubble-highlight: #c9e8ff;
+  --shittim-card: rgb(250 253 255 / 0.9);
+  --shittim-card-hover: rgb(240 248 255 / 0.95);
+  --shittim-blur: blur(14px) saturate(150%);
+  --shittim-shadow: 0 18px 44px rgb(18 72 138 / 0.2);
+}
+
+body[data-dsh-shittim-chest][data-ds-dark-theme] {
+  --shittim-accent: #c2a8ff;
+  --shittim-accent-strong: #e1d4ff;
+  --shittim-accent-sub: #6ee7ff;
+  --shittim-text-on-accent: #140d2e;
+  --shittim-scrim: linear-gradient(180deg, rgb(6 8 22 / 0.64) 0%, rgb(10 12 30 / 0.44) 100%);
+  --shittim-base: rgb(13 16 38 / 0.78);
+  --shittim-layer-1: rgb(24 20 58 / calc(var(--shittim-chrome-alpha) * 1));
+  --shittim-layer-2: rgb(32 26 74 / calc(var(--shittim-chrome-alpha) * 1));
+  --shittim-layer-3: rgb(42 34 92 / calc(var(--shittim-chrome-alpha) * 0.98));
+  --shittim-overlay: rgb(20 16 48 / calc(0.64 + var(--shittim-chrome-alpha) * 0.34));
+  --shittim-sidebar: rgb(16 13 42 / calc(var(--shittim-chrome-alpha) * 0.96));
+  --shittim-input: rgb(18 14 44 / calc(var(--shittim-chrome-alpha) * 0.96));
+  --shittim-menu: rgb(24 20 58 / calc(0.68 + var(--shittim-chrome-alpha) * 0.3));
+  --shittim-menu-header: rgb(28 23 64 / 0.94);
+  --shittim-border-l1: rgb(194 168 255 / 0.18);
+  --shittim-border-l2: rgb(194 168 255 / 0.3);
+  --shittim-border-l3: rgb(194 168 255 / 0.4);
+  --shittim-label-primary: #f3eeff;
+  --shittim-label-secondary: #c4b8e4;
+  --shittim-label-tertiary: #8e82b4;
+  --shittim-brand: #c2a8ff;
+  --shittim-brand-strong: #d6c4ff;
+  --shittim-business: #6ee7ff;
+  --shittim-hover: rgb(194 168 255 / 0.14);
+  --shittim-active: rgb(194 168 255 / 0.24);
+  --shittim-hover-solid: #2c2560;
+  --shittim-code: rgb(12 9 30 / 0.84);
+  --shittim-inline-code: rgb(194 168 255 / 0.22);
+  --shittim-bubble: rgb(54 38 108 / 0.82);
+  --shittim-bubble-highlight: #6a50c8;
+  --shittim-card: rgb(29 22 64 / 0.9);
+  --shittim-card-hover: rgb(36 28 78 / 0.94);
+  --shittim-shadow: 0 18px 44px rgb(4 2 16 / 0.55);
+}
+
+/* ---------------------------------------------------------------------------
+ * Background: a fixed image layer plus a theme-aware scrim. The app frame and
+ * columns read the semi-transparent alias tokens below, so the artwork shows
+ * through without repeating it on every surface.
+ * ------------------------------------------------------------------------- */
+
+body[data-dsh-shittim-chest]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--shittim-bg-art, none);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: var(--shittim-bg-opacity, 0.6);
+}
+
+body[data-dsh-shittim-chest]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--shittim-scrim);
+}
+
+body[data-dsh-shittim-chest] {
+  --shittim-bg-art: var(--shittim-art-day, none);
+}
+
+body[data-dsh-shittim-chest][data-ds-dark-theme] {
+  --shittim-bg-art: var(--shittim-art-night, none);
+}
+
+body[data-dsh-shittim-chest][data-shittim-bg="day"] {
+  --shittim-bg-art: var(--shittim-art-day, none);
+}
+
+body[data-dsh-shittim-chest][data-shittim-bg="night"] {
+  --shittim-bg-art: var(--shittim-art-night, none);
+}
+
+body[data-dsh-shittim-chest][data-shittim-bg="off"] {
+  --shittim-bg-art: none;
+}
+
+body[data-dsh-shittim-chest] #root {
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+ * Alias-token mapping (light defaults + dark overrides).
+ * ------------------------------------------------------------------------- */
+
+body[data-dsh-shittim-chest] {
+  --dsw-alias-bg-base: var(--shittim-base);
+  --dsw-alias-bg-layer-1: var(--shittim-layer-1);
+  --dsw-alias-bg-layer-2: var(--shittim-layer-2);
+  --dsw-alias-bg-layer-3: var(--shittim-layer-3);
+  --dsw-alias-bg-overlay: var(--shittim-overlay);
+  --dsw-specific-sidebar-fill: var(--shittim-sidebar);
+  --dsw-specific-input-major: var(--shittim-input);
+  --dsw-specific-menu: var(--shittim-menu);
+  --dsw-menu-surface-fill: var(--shittim-menu);
+  --dsw-alias-menu-group-header-fill: var(--shittim-menu-header);
+  --dsw-alias-border-l1: var(--shittim-border-l1);
+  --dsw-alias-border-l2: var(--shittim-border-l2);
+  --dsw-alias-border-l3: var(--shittim-border-l3);
+  --dsw-alias-label-primary: var(--shittim-label-primary);
+  --dsw-alias-label-secondary: var(--shittim-label-secondary);
+  --dsw-alias-label-tertiary: var(--shittim-label-tertiary);
+  --dsw-alias-brand-primary: var(--shittim-brand);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--shittim-brand-strong);
+  --dsw-alias-state-business-primary: var(--shittim-business);
+  --dsw-alias-interactive-bg-hover: var(--shittim-hover);
+  --dsw-alias-interactive-bg-active: var(--shittim-active);
+  --dsw-alias-interactive-bg-hover-solid: var(--shittim-hover-solid);
+  --dsw-alias-markdown-code-block: var(--shittim-code);
+  --dsw-alias-markdown-inline-code: var(--shittim-inline-code);
+  --dsw-specific-bubble: var(--shittim-bubble);
+  --dsw-specific-bubble-highlight: var(--shittim-bubble-highlight);
+  --dsw-alias-card-fill: var(--shittim-card);
+  --dsw-alias-card-fill-hover: var(--shittim-card-hover);
+  --dsw-alias-button-elevated-fill: var(--shittim-layer-2);
+  --dsw-alias-button-floating-fill: var(--shittim-layer-1);
+  --dsw-alias-button-floating-hover: var(--shittim-layer-2);
+  --dsw-alias-scrollbar-bg-l1: var(--shittim-border-l1);
+  --dsw-alias-scrollbar-bg-l2: var(--shittim-border-l2);
+  --dsw-alias-scrollbar-hover-l1: var(--shittim-border-l2);
+  --dsw-alias-scrollbar-hover-l2: var(--shittim-border-l3);
+}
+
+body[data-dsh-shittim-chest][data-shittim-glass="lite"] {
+  --shittim-blur: none;
+}
+
+body[data-dsh-shittim-chest] [class*="sidebarCol"] {
+  -webkit-backdrop-filter: var(--shittim-blur);
+  backdrop-filter: var(--shittim-blur);
+}
+
+/* ---------------------------------------------------------------------------
+ * Plugin-owned slot content.
+ * ------------------------------------------------------------------------- */
+
+body[data-dsh-shittim-chest] .dsh-sc-brand {
+  display: block;
+  width: 22px;
+  height: 26px;
+  background-color: var(--shittim-brand);
+  -webkit-mask: var(--shittim-brand-art, none) center / contain no-repeat;
+  mask: var(--shittim-brand-art, none) center / contain no-repeat;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-brand-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-hero {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-hero-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px var(--dsw-alias-border-l2),
+    0 0 0 4px var(--shittim-hover),
+    var(--shittim-shadow);
+  transition: transform 180ms ease;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-hero:hover .dsh-sc-hero-img {
+  transform: translateY(-1px);
+}
+
+body[data-dsh-shittim-chest][data-shittim-decor-off] .dsh-sc-hero {
+  display: none;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-doodles {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  height: 22px;
+  pointer-events: none;
+  user-select: none;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-doodles img {
+  display: block;
+  width: auto;
+  height: 22px;
+  opacity: 0.82;
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.18));
+}
+
+body[data-dsh-shittim-chest][data-shittim-doodles-off] .dsh-sc-doodles {
+  display: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * Native settings page (rendered through the settings.section slot).
+ * ------------------------------------------------------------------------- */
+
+body[data-dsh-shittim-chest] .dsh-sc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  padding: 4px 0 28px;
+  color: var(--dsw-alias-label-primary);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-card-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-card-hint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  min-height: 34px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-row-text {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-row-label {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-row-desc {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-row-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-switch {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-3);
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-switch[aria-checked="true"] {
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-brand-primary);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dsw-alias-switch-thumb, #fff);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.24);
+  transition: transform 160ms ease;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-switch[aria-checked="true"] .dsh-sc-switch-thumb {
+  transform: translateX(16px);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-switch:focus-visible,
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn:focus-visible,
+body[data-dsh-shittim-chest] .dsh-sc-reset:focus-visible,
+body[data-dsh-shittim-chest] .dsh-sc-range:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn {
+  margin: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn[aria-pressed="true"] {
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-range {
+  width: 168px;
+  max-width: 40vw;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-value {
+  min-width: 44px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-color {
+  width: 38px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-layer-1);
+  cursor: pointer;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-footnote {
+  flex: 1 1 260px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-reset {
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-reset:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-warning {
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-state-warn-primary, #f59e0b);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-settings-icon {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-settings-icon[data-active="true"] {
+  color: var(--dsw-alias-brand-primary);
+}
+
+@media (max-width: 520px) {
+  body[data-dsh-shittim-chest] .dsh-sc-row {
+    align-items: flex-start;
+  }
+
+  body[data-dsh-shittim-chest] .dsh-sc-row-control {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  body[data-dsh-shittim-chest] .dsh-sc-range {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-dsh-shittim-chest] .dsh-sc-hero-img,
+  body[data-dsh-shittim-chest] .dsh-sc-switch,
+  body[data-dsh-shittim-chest] .dsh-sc-switch-thumb {
+    transition: none;
+  }
+}

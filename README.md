@@ -30,6 +30,17 @@
 
 ---
 
+## DeepSeek Harness（DSH）原生插件
+
+本仓库同时提供 **DSH 原生插件适配**，代码与说明见 [adapters/dsh/README.md](adapters/dsh/README.md)。
+
+- 与 Antigravity 版不同：DSH 版**不修改 `app.asar`、不使用 Rust 安装器、不参与 Antigravity 的自动更新与 Release 产物**。
+- 安装：DSH → **Settings → Plugins → Add plugin**，选择 `adapters/dsh` 目录（不是仓库根目录）。
+- 能力：昼夜教室背景、Schale/阿罗娜品牌位、原生设置页、复用 `core/fx` 的光标特效；与其它全屏皮肤互斥。
+- Antigravity 的安装包、`shittim-runtime.zip`、开机动画与自动更新链路保持完全不变。
+
+---
+
 ## 核心特性与自动更新机制
 
 - **立即体验**：启动 Antigravity 2.0 或按 **`Ctrl + Shift + N`** 新建窗口，即可看到 1:1 复刻的什亭之匣启动画面；按 **`Esc`** 可静默跳过。

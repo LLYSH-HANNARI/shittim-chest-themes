@@ -1,6 +1,120 @@
-# DeepSeek Harness (DSH) 原生插件适配器（占位）
+# 什亭之匣 · DeepSeek Harness 原生插件
 
-本目录预留用于存放 **DeepSeek Harness (DSH)** 原生插件包代码（包括插件清单 manifest、profile 入口与样式作用域隔离）。
+为 DeepSeek Harness（DSH）Web 客户端提供什亭之匣主题的**原生插件适配**：昼夜教室背景、Schale/阿罗娜品牌位、手绘小装饰、原生设置页，以及复用自本仓库 `core/fx` 的光标特效。
 
-- **当前状态**：目录结构占位阶段，尚未开始适配实现。
-- **规划参考**：[docs/multi-client-adaptation-plan.md](../../docs/multi-client-adaptation-plan.md)
+> **与 Antigravity 版的边界**：本适配器**不修改 `app.asar`**，不走 Electron 主进程注入、不使用 Rust 安装器、不参与 Antigravity 的自动更新与 Release 产物。Antigravity 的安装包、`shittim-runtime.zip`、侧边栏、开机动画全部保持原样。
+>
+> **只做视觉层**：不读取、不修改、不转发任何 API Key、OAuth 凭据、Cookie、登录态或模型请求体；除读取本包自己的同源静态资源外不发网络请求。
+
+## 特性
+
+- **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
+- **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
+- **品牌位**：侧栏 Schale 标记与名称、空白会话 Hero 的阿罗娜头像，均通过 DSH 官方 Slot 注册，不接管官方聊天渲染器。
+- **手绘装饰**：输入框下方的蜡笔小猫装饰，可单独关闭。
+- **原生设置页**：Settings → **什亭之匣**，包含外观、装饰、光标特效三组设置。
+- **光标特效**：点击波纹与指针拖尾，复用 `core/fx/cursor-fx.runtime.js`，按需加载、显式销毁；可在设置页关闭。
+
+## 安装
+
+### 方式一：DSH 插件页（推荐）
+
+1. 打开 DSH → **Settings → Plugins**。
+2. 选择 **Add plugin** / **添加插件** 的本地目录方式。
+3. 选择本仓库的 `adapters/dsh` 目录（不是仓库根目录）。
+4. 安装完成后刷新页面；首次进入 **Settings → 什亭之匣** 确认设置页存在。
+
+### 方式二：命令行
+
+```powershell
+dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
+```
+
+> 本地目录安装会 link 到 checkout，因此本插件会**只读引用**仓库的 `core/assets/` 与 `core/fx/`（见 `assets.json`）。不要把 `adapters/dsh` 单独拷贝到仓库外，否则资源路由会 404。若需要独立分发包，请复制所需素材到包内并同步修改 `assets.json`（后续阶段会提供打包脚本）。
+
+### 与其它皮肤互斥
+
+本插件是**全屏皮肤**，会覆盖 `--dsw-alias-*` 系列令牌。不要与其它全屏皮肤（例如 `maid-atelier`）同时启用；两者同时启用会出现背景叠加与配色冲突。切换方式：停用其中一个 → 刷新页面。
+
+## 使用
+
+### 设置页
+
+**Settings → 什亭之匣**：
+
+- **外观**：背景模式（自动/白天/夜晚/关闭）、背景不透明度、面板不透明度、磨砂（标准/轻量）。
+- **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（蜡笔小猫）。
+- **光标特效**：总开关、点击波纹、指针拖尾、常驻拖尾、颜色模式（自动/阿罗娜/普拉娜/自定义）、自定义颜色、尺寸、不透明度。
+
+设置保存在**当前浏览器**的 `localStorage`（键名 `dsh.shittim-chest.settings.v1`），不会写回 profile 文件；换浏览器或清除站点数据会回到默认值。设置页底部的「恢复默认」只清除本页覆盖值。
+
+### 插件配置默认值
+
+用户级默认值来自 DSH profile 的插件行 `config`（`cordis.patch.yml`），升级不会丢失。示例：
+
+```yaml
+- id: ui-skin-shittim-chest
+  name: dsh-skin-shittim-chest
+  config:
+    backgroundMode: auto          # auto | day | night | off
+    backgroundOpacity: 0.6        # 0.05 - 1
+    uiPanelOpacity: 0.88          # 0.3 - 1
+    glassLevel: standard          # standard | lite
+    showThemeDecorations: true
+    showComposerDoodles: true
+    cursorFxEnabled: true
+    cursorFxClickEnabled: true
+    cursorFxTrailEnabled: true
+    cursorFxTrailAlways: false
+    cursorFxColorMode: auto       # auto | arona | plana | custom
+    cursorFxCustomColor: '#4ca7ff'
+    cursorFxScale: 1.0            # 0.5 - 1.8
+    cursorFxOpacity: 0.9          # 0.2 - 1
+```
+
+配置只作为**默认值**下发；设置页里的浏览器本地覆盖优先。修改配置后插件会重启，刷新页面生效。
+
+## 已知限制
+
+- **仅 Web 客户端**：插件入口是 `dsh.client`（`platform: web`）；不适用于 DSH 的无 Web 形态。
+- **浏览器本地偏好**：每个浏览器各自保存设置，不做跨浏览器同步。
+- **与其它全屏皮肤互斥**，见上文。
+- **光标特效层级**：共享 FX 运行时的浮层默认 z-index 极高；本适配器会在挂载后尽量把它降到 300，但这是基于 DOM 的 best-effort。如果 DSH 后续改动浮层结构，特效仍可用，只是可能盖在弹窗之上（`pointer-events: none`，不会阻挡点击）。关闭特效即可完全避免。
+- **未实现**：启动动画、对话头像/输入框涂鸦的 DOM 装饰（需要新的 DSH 扩展点或更脆弱的 DOM 选择器）；这些留待后续阶段。
+- **版本基线**：按 DSH `0.2.2-rc.5` 的 Slot / 令牌契约实现；DSH 升级后如遇 Slot 名称或令牌改名，样式可能退化但不应导致页面白屏。
+
+## 开发与验证
+
+```powershell
+# 静态校验（manifest / locale / icon / assets / CSS 作用域 / 客户端契约）
+node adapters/dsh/test/check.mjs
+
+# Host 路由与客户端契约单测（沙箱内禁用测试进程隔离，避免 spawn 限制）
+node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters/dsh/test/client-contract.test.mjs
+
+# 仓库按需索引（不改被索引文件时应通过）
+node scripts/gen-codebase-index.mjs --check
+```
+
+安装到 desktop profile 后：
+
+- 用 `cordis_inspect_query` 查 `settings.section` / `sidebar.brand.mark` / `conversation.hero.brand.mark` / `conversation.composer.dock` 的 occupant 是否为 `dsh-skin-shittim-chest`。
+- 直接请求 `http://127.0.0.1:50606/shittim-chest/assets/sheet.css` 应返回 CSS（若被连接鉴权拦截，以页面实际加载为准）。
+- 禁用插件后确认 `body[data-dsh-shittim-chest]` 消失、注入样式与 FX canvas 被移除；必要时刷新页面。
+
+## 素材与许可
+
+- 本目录代码采用仓库根 `LICENSE`（MIT）。
+- `core/assets/` 中的《蔚蓝档案》角色立绘、背景、图标等美术资源**不适用 MIT**，仅限个人学习与本地非商业视觉美化，禁止商用或单独提取再分发；详见根 `README.md` 与 `THIRD_PARTY_NOTICES.md`。
+- 光标特效运行时 Adapted from [ba-click-fx](https://github.com/CialloKing/ba-click-fx) v1.3.15（MIT），详见 `THIRD_PARTY_NOTICES.md`。
+- 本项目为非官方粉丝项目，与 DeepSeek、NEXON Games / Yostar 无隶属或授权关系。
+
+## 故障排查
+
+| 现象 | 处理 |
+|---|---|
+| 插件行启用但页面无变化 | 检查浏览器 Console 是否有 `[ShittimChest] stylesheet failed`；确认 `adapters/dsh` 仍在原仓库路径（本地 link 依赖 `core/` 相对路径）。 |
+| 设置页出现「皮肤样式加载失败」 | 资源路由未命中或被鉴权拦截；确认 `/shittim-chest/assets/sheet.css` 可访问。 |
+| 背景与另一个皮肤叠加 | 停用另一个全屏皮肤后刷新。 |
+| 更新插件代码后页面仍旧 | 刷新页面；若替换了已安装包，重启 DSH 以加载新的客户端模块代。 |
+| 光标特效消失 | 设置页确认总开关；查看 Console 是否有 `cursor FX runtime failed`；重载页面后再次尝试。 |
