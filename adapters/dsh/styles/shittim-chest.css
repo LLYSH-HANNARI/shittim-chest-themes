@@ -152,12 +152,28 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"] {
 }
 
 body[data-dsh-shittim-chest] [class*="sidebarCol"] {
+  position: relative;
   border-radius: 18px;
   border-right: 0;
-  box-shadow: var(--shittim-sidebar-shadow);
+  box-shadow: var(--shittim-sidebar-shadow), 0 -4px 18px rgb(150 180 255 / 0.2);
+}
+
+body[data-dsh-shittim-chest] [class*="sidebarCol"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--shittim-brand) 20%, #eaf2ff 50%, var(--shittim-brand) 80%, transparent);
+  box-shadow: 0 0 10px rgb(150 180 255 / 0.5);
+  pointer-events: none;
+  z-index: 2;
 }
 
 body[data-dsh-shittim-chest] [class*="frame"]:not([data-sidebar-collapsed]) [class*="sidebarCol"] {
+  margin-top: 5px;
   margin-left: 5px;
   margin-bottom: 5px;
 }
