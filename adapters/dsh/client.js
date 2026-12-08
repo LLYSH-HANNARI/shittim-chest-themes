@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.1.0'
+    const VERSION = '0.2.0'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -119,6 +119,9 @@ window.__ModuleLoader__.load({
         'status.fx.ready': 'Effect runtime ready.',
         'status.fx.disabled': 'Effect runtime disabled.',
         'status.fx.error': 'The effect runtime could not load.',
+        'status.style.loading': 'Loading styles…',
+        'status.style.ready': 'Styles loaded',
+        'status.style.error': 'Styles failed',
         'warning.styleFailed': 'The skin stylesheet did not load. Cursor effects and saved values still work, but backdrop, glass, and decoration settings need the stylesheet.',
         'warning.storage': 'This browser refused local storage, so changes apply only until the page is reloaded.',
         'reset': 'Reset to defaults',
@@ -168,6 +171,9 @@ window.__ModuleLoader__.load({
         'status.fx.ready': '特效运行时已就绪。',
         'status.fx.disabled': '特效运行时已关闭。',
         'status.fx.error': '特效运行时加载失败。',
+        'status.style.loading': '样式加载中…',
+        'status.style.ready': '样式已加载',
+        'status.style.error': '样式加载失败',
         'warning.styleFailed': '皮肤样式加载失败。光标特效与设置保存仍可用，但背景、磨砂与装饰设置需要样式表。',
         'warning.storage': '当前浏览器拒绝了本地存储，设置只在本次页面会话内生效。',
         'reset': '恢复默认',
@@ -655,7 +661,8 @@ window.__ModuleLoader__.load({
           ))),
         h('div', { className: 'dsh-sc-footer' },
           h('div', { className: 'dsh-sc-footnote' },
-            resetNotice ? h('span', { className: 'dsh-sc-reset-note' }, t('reset.done')) : t('footnote')),
+            resetNotice ? h('span', { className: 'dsh-sc-reset-note' }, t('reset.done')) : t('footnote'),
+            h('span', { className: 'dsh-sc-version' }, `v${VERSION} · ${t('status.style.' + runtime.style)}`)),
           h('button', {
             type: 'button',
             className: 'dsh-sc-reset',

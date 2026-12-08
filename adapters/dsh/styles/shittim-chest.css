@@ -609,6 +609,14 @@ body[data-dsh-shittim-chest] .dsh-sc-footnote {
   line-height: 1.5;
 }
 
+body[data-dsh-shittim-chest] .dsh-sc-version {
+  margin-left: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 body[data-dsh-shittim-chest] .dsh-sc-reset-note {
   color: var(--dsw-alias-state-success-primary, #22c55e);
 }
