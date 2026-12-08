@@ -80,6 +80,7 @@ window.__ModuleLoader__.load({
         'appearance.title': 'Backdrop & panels',
         'appearance.hint': 'The page palette follows the active light or dark theme; these controls tune the artwork and surface materials.',
         'background.mode': 'Backdrop',
+        'background.modeHint': 'Auto follows the General light/dark theme.',
         'background.auto': 'Auto',
         'background.day': 'Day',
         'background.night': 'Night',
@@ -124,6 +125,7 @@ window.__ModuleLoader__.load({
         'appearance.title': '背景与面板',
         'appearance.hint': '页面配色跟随当前明暗主题；这里调整背景插画与表面材质。',
         'background.mode': '背景模式',
+        'background.modeHint': '「自动」跟随通用设置中的浅色/深色主题。',
         'background.auto': '自动',
         'background.day': '白天',
         'background.night': '夜晚',
@@ -527,7 +529,7 @@ window.__ModuleLoader__.load({
         runtime.style === 'error' ? h('div', { className: 'dsh-sc-warning' }, t('warning.styleFailed')) : null,
         runtime.storage === 'error' ? h('div', { className: 'dsh-sc-warning' }, t('warning.storage')) : null,
         card(t('appearance.title'), t('appearance.hint'),
-          row(t('background.mode'), null, segmentedControl(t('background.mode'), [
+          row(t('background.mode'), t('background.modeHint'), segmentedControl(t('background.mode'), [
             { value: 'auto', label: t('background.auto') },
             { value: 'day', label: t('background.day') },
             { value: 'night', label: t('background.night') },
@@ -634,13 +636,13 @@ window.__ModuleLoader__.load({
       const art = settings.backgroundMode === 'off'
         ? null
         : assetUrl(useNightArt ? 'bg-room-night.jpg' : 'bg-room-day.jpg')
-      const veilAlpha = Math.max(0, Math.min(1, 1 - settings.backgroundOpacity))
+      const veilAlpha = Math.round(Math.max(0, Math.min(1, (1 - settings.backgroundOpacity) * 0.2)) * 100) / 100
       const veil = isDark
         ? `linear-gradient(rgba(13, 16, 38, ${veilAlpha}), rgba(13, 16, 38, ${veilAlpha}))`
         : `linear-gradient(rgba(240, 248, 255, ${veilAlpha}), rgba(240, 248, 255, ${veilAlpha}))`
       const scrim = isDark
-        ? 'linear-gradient(180deg, rgba(6, 8, 22, 0.7), rgba(10, 12, 30, 0.55))'
-        : 'linear-gradient(180deg, rgba(238, 247, 255, 0.5), rgba(255, 255, 255, 0.62))'
+        ? 'linear-gradient(180deg, rgba(6, 8, 22, 0.25), rgba(10, 12, 30, 0.15))'
+        : 'linear-gradient(180deg, rgba(238, 247, 255, 0.08), rgba(255, 255, 255, 0.18))'
       const layers = [veil, scrim]
       if (art !== null) layers.push(`url("${art}")`)
       body.style.setProperty('background-image', layers.join(', '))

@@ -260,6 +260,7 @@ test('applies the body state immediately and links the stylesheet', async () => 
   assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.88')
   assert.equal(body.style.getPropertyValue('background-size'), 'cover')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
+  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.08\)/)
   const link = head.children.find((node) => node.getAttribute('data-dsh-shittim-chest-css') === '')
   assert.ok(link !== undefined, 'stylesheet link was appended')
   assert.match(link.href, /\/shittim-chest\/assets\/sheet\.css\?v=/)
@@ -272,7 +273,7 @@ test('uses host defaults and stored browser overrides', async () => {
   })
   assert.equal(body.getAttribute('data-shittim-bg'), 'night')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-night\.jpg\?v=/)
-  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.7\)/)
+  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.14\)/)
 })
 
 test('cleans up attributes, styles, slots, and listeners on dispose', async () => {
