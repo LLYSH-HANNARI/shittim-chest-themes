@@ -1,5 +1,5 @@
 /*
- * Shittim Chest â€” DeepSeek Harness skin.
+ * Shittim Chest â€?DeepSeek Harness skin.
  *
  * Every rule is scoped to `body[data-dsh-shittim-chest]`, so disabling the
  * plugin restores the stock palette without touching host styles. Only alias
@@ -47,6 +47,7 @@ body[data-dsh-shittim-chest] {
   --shittim-selected-end: rgb(110 231 255 / 0.04);
   --shittim-capsule-bg: rgb(18 138 250 / 0.1);
   --shittim-capsule-hover: rgb(18 138 250 / 0.2);
+  --shittim-new-session-fill: #f2dcd4;
   --shittim-shadow: 0 18px 44px rgb(18 72 138 / 0.2);
 }
 
@@ -88,6 +89,7 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-selected-end: rgb(110 231 255 / 0.06);
   --shittim-capsule-bg: rgb(194 168 255 / 0.12);
   --shittim-capsule-hover: rgb(194 168 255 / 0.22);
+  --shittim-new-session-fill: #141a3a;
   --shittim-shadow: 0 18px 44px rgb(4 2 16 / 0.55);
 }
 
@@ -184,15 +186,20 @@ body[data-dsh-shittim-chest] [data-row-key^="workspace:"] > :first-child {
 /* New Session bar: the Battle Pass banner as the button surface; dark theme
  * uses the aurora emblem, light theme the day-sky emblem. */
 body[data-dsh-shittim-chest] button[class*="newSession"] {
+  background-color: var(--shittim-new-session-fill, transparent);
   background-image: var(--shittim-new-session-art, none);
-  background-size: cover;
+  background-size: 110% 110%;
   background-position: center;
   background-repeat: no-repeat;
-  border-color: var(--shittim-border-l2);
+  background-origin: border-box;
+  background-clip: border-box;
+  border-color: transparent;
 }
 
 body[data-dsh-shittim-chest] button[class*="newSession"]:hover {
+  background-color: var(--shittim-new-session-fill, transparent);
   background-image: var(--shittim-new-session-art, none);
+  background-size: 110% 110%;
   filter: brightness(1.06) saturate(1.05);
 }
 
