@@ -48,7 +48,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 
 ### 设置页
 
-**Settings → 什亭之匣**：
+**Settings → 什亭之匣**（英文界面显示为 **Shittim Chest**，位于 General/Models/Plugins 之后）：
 
 - **背景与面板**：背景模式（自动/白天/夜晚/关闭）、背景不透明度、面板不透明度（0.6–1，避免面板过度透明影响可读性）、磨砂（标准/轻量，控制菜单与浮层模糊）。
 - **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（蜡笔小猫）。
@@ -122,7 +122,9 @@ node scripts/gen-codebase-index.mjs --check
 | 现象 | 处理 |
 |---|---|
 | 插件行启用但页面无变化 | 检查浏览器 Console 是否有 `[ShittimChest] stylesheet failed`；确认 `adapters/dsh` 仍在原仓库路径（本地 link 依赖 `core/` 相对路径）。 |
+| 背景不出现或很淡 | 先强制刷新页面（`Ctrl+Shift+R`）；在设置页把背景模式设为「自动/白天」并将背景不透明度调高；确认 Console 中没有 `[ShittimChest]` 警告。 |
 | 设置页出现「皮肤样式加载失败」 | 资源路由未命中或被鉴权拦截；确认 `/shittim-chest/assets/sheet.css` 可访问。 |
+| 设置入口偶尔消失 | 旧版本在设置面板收起/重开后复用了注册对象；0.1.0 之后已改为每次重新注入时创建新注册对象。更新代码后强制刷新页面。 |
 | 背景与另一个皮肤叠加 | 停用另一个全屏皮肤后刷新。 |
 | 更新插件代码后页面仍旧 | 刷新页面；若替换了已安装包，重启 DSH 以加载新的客户端模块代。 |
 | 光标特效消失 | 设置页确认总开关；查看 Console 是否有 `cursor FX runtime failed`；重载页面后再次尝试。 |
