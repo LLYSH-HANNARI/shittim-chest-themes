@@ -2,3 +2,5 @@ docs/
 installer/target/
 installer/embedded/
 dist-release/
+AGENTS.md
+scripts/gen-codebase-index.mjs

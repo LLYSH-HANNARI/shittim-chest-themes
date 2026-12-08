@@ -648,6 +648,7 @@
                       "--shittim-surface-bubble: rgba(54, 38, 108, " + bubbleAlpha + ");",
                       "--shittim-surface-code: rgba(16, 12, 38, " + codeAlpha + ");",
                       "--shittim-surface-popup: rgba(24, 18, 54, 0.94);",
+                      "--shittim-surface-capsule: #120D2C;",
                       "--shittim-surface-frosted: rgba(32, 24, 70, 0.84);",
                       "--shittim-surface-hover: rgba(194, 168, 255, 0.14);",
                       "--shittim-surface-active: rgba(194, 168, 255, 0.24);",
@@ -702,6 +703,7 @@
                       "--shittim-surface-bubble: rgba(223, 242, 255, " + bubbleAlpha + ");",
                       "--shittim-surface-code: rgba(244, 249, 255, " + codeAlpha + ");",
                       "--shittim-surface-popup: rgba(250, 253, 255, 0.94);",
+                      "--shittim-surface-capsule: #E6F3FF;",
                       "--shittim-surface-frosted: rgba(246, 251, 255, 0.86);",
                       "--shittim-surface-hover: rgba(18, 138, 250, 0.10);",
                       "--shittim-surface-active: rgba(18, 138, 250, 0.18);",
@@ -1217,7 +1219,7 @@
                         : "@media (prefers-reduced-motion: reduce) { " + sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after { animation-play-state: paused !important; } }"
                     ].join(" ")
                   : "",
-                'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]), [data-shittim-sidebar="1"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]), [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]), [data-testid="settings-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]) {',
+                'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-shittim-sidebar="1"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="settings-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
@@ -1271,7 +1273,7 @@
                 newConvBtnSelector + ":focus-visible::before {",
                 "  box-shadow: var(--shittim-focus-ring) !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-actions="1"] *):not([data-shittim-sidebar-action-btn="1"]):not([data-shittim-sidebar-bg-clear="1"]) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not([data-shittim-row-mask-clear="1"]) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: 1px solid transparent !important;",
@@ -1279,85 +1281,102 @@
                 "  color: var(--shittim-text-primary) !important;",
                 "  transition: background-color 0.15s ease, border-color 0.15s ease !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-actions="1"] *):not([data-shittim-sidebar-action-btn="1"]):not([data-shittim-sidebar-bg-clear="1"]):is(:hover, :active) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not([data-shittim-row-mask-clear="1"]):is(:hover, :active) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
                 "  border-color: var(--shittim-hairline) !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"]):not([data-shittim-project-folder="1"]):not([data-shittim-section-header="1"]):not([data-shittim-sticky-pinned="1"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-action-btn="1"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"]):not([data-shittim-project-folder="1"]):not([data-shittim-section-header="1"]):not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) :is(div, span):not(button):not([role="button"]):not([data-shittim-sidebar-actions="1"]):not([data-shittim-sidebar-actions="1"] *):not([data-shittim-sidebar-action-btn="1"]):not(.agy-row-shortcut-badge):not(.agy-shortcut-keycap):not([data-testid="sidebar-row-shortcut-badge"]):not([data-selected="true"]):not([aria-selected="true"]):is([class~="bg-sidebar"], [class*="bg-sidebar/"], [class*="bg-background"], [class*="bg-popover"], [class*="bg-card"], [class*="bg-muted"], [class*="bg-secondary"], [class*="bg-accent"], [class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [class*="pointer-events-none"], [style*="linear-gradient"], [style*="background"]) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) :is(div, span):not(button):not([role="button"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not(.agy-row-shortcut-badge):not(.agy-shortcut-keycap):not([data-testid="sidebar-row-shortcut-badge"]):not([data-selected="true"]):not([aria-selected="true"]):is([class~="bg-sidebar"], [class*="bg-sidebar/"], [class*="bg-background"], [class*="bg-popover"], [class*="bg-card"], [class*="bg-muted"], [class*="bg-secondary"], [class*="bg-accent"], [class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [class*="pointer-events-none"], [style*="linear-gradient"], [style*="background"]) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  box-shadow: none !important;",
                 "}",
-                '[data-shittim-sidebar-bg-clear="1"], [data-shittim-sidebar-bg-clear="1"]::before, [data-shittim-sidebar-bg-clear="1"]::after {',
+                '[data-shittim-row-mask-clear="1"], [data-shittim-row-mask-clear="1"]::before, [data-shittim-row-mask-clear="1"]::after {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border-color: transparent !important;",
                 "  box-shadow: none !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] {',
-                "  isolation: isolate !important;",
-                "  background: var(--shittim-surface-popup) !important;",
-                "  background-color: var(--shittim-surface-popup) !important;",
+                '[data-shittim-row-spacer="1"] {',
+                "  display: none !important;",
+                "}",
+                '[data-shittim-row-capsule="1"] {',
+                "  left: auto !important;",
+                "  width: fit-content !important;",
+                "  min-width: 0 !important;",
+                "  height: auto !important;",
+                "  min-height: 26px !important;",
+                "  padding: 2px 3px !important;",
+                "  align-items: center !important;",
+                "  overflow: hidden !important;",
+                "  box-sizing: border-box !important;",
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
                 "  background-image: none !important;",
-                "  border: none !important;",
+                "  border: 1px solid transparent !important;",
                 "  border-radius: var(--shittim-radius-md) !important;",
-                "  box-shadow: 0 0 0 1px var(--shittim-border), var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
-                "}",
-                '[data-shittim-sidebar-actions="1"]:not([data-shittim-sidebar-actions-fit="1"])::before, [data-shittim-sidebar-actions="1"]::after {',
-                "  background: transparent !important;",
-                "  background-color: transparent !important;",
-                "  background-image: none !important;",
-                "}",
-                '[data-shittim-sidebar-actions="1"][data-shittim-sidebar-actions-rel="1"] {',
-                "  position: relative !important;",
-                "}",
-                '[data-shittim-sidebar-actions="1"][data-shittim-sidebar-actions-fit="1"] {',
-                "  background: transparent !important;",
-                "  background-color: transparent !important;",
-                "  background-image: none !important;",
-                "  border: none !important;",
                 "  box-shadow: none !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"][data-shittim-sidebar-actions-fit="1"]::before {',
-                '  content: "" !important;',
-                "  position: absolute !important;",
-                "  left: var(--shittim-cap-left, 0px) !important;",
-                "  top: var(--shittim-cap-top, 0px) !important;",
-                "  width: var(--shittim-cap-w, 100%) !important;",
-                "  height: var(--shittim-cap-h, 100%) !important;",
-                "  z-index: -1 !important;",
-                "  pointer-events: none !important;",
-                "  background: var(--shittim-surface-popup) !important;",
-                "  background-color: var(--shittim-surface-popup) !important;",
-                "  background-image: none !important;",
-                "  border: none !important;",
-                "  border-radius: var(--shittim-radius-md) !important;",
-                "  box-shadow: 0 0 0 1px var(--shittim-border), var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                '[data-shittim-row-capsule="1"][class*="absolute"] {',
+                "  top: 50% !important;",
+                "  bottom: auto !important;",
+                "  transform: translateY(-50%) !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]) {',
+                '[data-shittim-row-capsule="1"]:not([class*="absolute"]) {',
                 "  position: relative !important;",
+                "  align-self: center !important;",
+                "  margin-top: 0 !important;",
+                "  margin-bottom: 0 !important;",
+                "}",
+                ':is([data-shittim-row-host="1"]:hover, [data-shittim-row-host="1"]:focus-within) [data-shittim-row-capsule-wrap="1"] {',
+                "  z-index: 20 !important;",
+                "}",
+                ':is([data-shittim-row-host="1"]:hover, [data-shittim-row-host="1"]:focus-within) [data-shittim-row-capsule="1"],',
+                '[data-shittim-row-capsule="1"]:is(:hover, :focus-within, [data-shittim-capsule-open="1"]) {',
+                "  z-index: 20 !important;",
+                "  background: var(--shittim-surface-capsule) !important;",
+                "  background-color: var(--shittim-surface-capsule) !important;",
+                "  border-color: var(--shittim-border) !important;",
+                "}",
+                '[data-shittim-row-capsule="1"] > :first-child {',
+                "  margin-left: 0 !important;",
+                "}",
+                '[data-shittim-row-capsule="1"]::before, [data-shittim-row-capsule="1"]::after {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "}",
+                '[data-shittim-row-capsule="1"] :is(button, [role="button"]) {',
+                "  position: relative !important;",
+                "  display: inline-flex !important;",
+                "  align-items: center !important;",
+                "  justify-content: center !important;",
+                "  height: 20px !important;",
+                "  min-height: 20px !important;",
+                "  min-width: 24px !important;",
+                "  padding: 0 5px !important;",
+                "  box-sizing: border-box !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
-                "  border-radius: 5px !important;",
+                "  border-radius: 4px !important;",
                 "  box-shadow: none !important;",
                 "  color: var(--shittim-text-secondary) !important;",
-                "  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;",
+                "  transition: background-color 0.12s ease, color 0.12s ease !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] :is(button, [role="button"]):is(:hover, :active, [data-state="open"], [aria-expanded="true"]) {',
+                '[data-shittim-row-capsule="1"] :is(button, [role="button"]):is(:hover, :active, [data-state="open"], [aria-expanded="true"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  color: var(--shittim-accent-strong) !important;",
-                "  box-shadow: inset 0 0 0 1px var(--shittim-hairline), var(--shittim-highlight-inset) !important;",
+                "  box-shadow: inset 0 0 0 1px var(--shittim-hairline) !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] [data-shittim-sidebar-action-next="1"]::before {',
+                '[data-shittim-row-capsule="1"] [data-shittim-row-action-next="1"]::before {',
                 '  content: "" !important;',
                 "  position: absolute !important;",
                 "  left: 0 !important;",
@@ -1367,23 +1386,23 @@
                 "  height: 14px !important;",
                 "  background-color: var(--shittim-hairline) !important;",
                 "  pointer-events: none !important;",
-                "  transition: opacity 0.14s ease !important;",
+                "  transition: opacity 0.12s ease !important;",
                 "}",
-                '[data-shittim-sidebar-actions="1"] [data-shittim-sidebar-action-next="1"]:is(:hover, :active, [data-state="open"], [aria-expanded="true"])::before {',
+                '[data-shittim-row-capsule="1"] [data-shittim-row-action-next="1"]:is(:hover, :active, [data-state="open"], [aria-expanded="true"])::before {',
                 "  opacity: 0.2 !important;",
                 "}",
-                '[data-shittim-sidebar-action-btn="1"] {',
-                "  background: var(--shittim-surface-popup) !important;",
-                "  background-color: var(--shittim-surface-popup) !important;",
+                '[data-shittim-row-action-btn="1"] {',
+                "  background: var(--shittim-surface-capsule) !important;",
+                "  background-color: var(--shittim-surface-capsule) !important;",
                 "  background-image: none !important;",
-                "  border: none !important;",
+                "  border: 1px solid var(--shittim-border) !important;",
                 "  border-radius: var(--shittim-radius-sm) !important;",
-                "  box-shadow: 0 0 0 1px var(--shittim-border), var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "  box-shadow: none !important;",
                 "}",
-                '[data-shittim-sidebar-action-btn="1"]:is(:hover, :active, [data-state="open"], [aria-expanded="true"]) {',
+                '[data-shittim-row-action-btn="1"]:is(:hover, :active, [data-state="open"], [aria-expanded="true"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "}",
-                '[data-sidebar-modifier-held="true"] :is([data-shittim-sidebar-actions="1"]:has(.agy-shortcut-masked-actions), .agy-shortcut-masked-actions[data-shittim-sidebar-actions="1"], .agy-shortcut-masked-actions [data-shittim-sidebar-action-btn="1"], .agy-shortcut-masked-actions[data-shittim-sidebar-action-btn="1"]) {',
+                '[data-sidebar-modifier-held="true"] :is([data-shittim-row-capsule="1"][data-shittim-shortcut-masked="1"], .agy-shortcut-masked-actions, [data-shittim-row-action-btn="1"][data-shittim-shortcut-masked="1"]) {',
                 "  opacity: 0 !important;",
                 "  visibility: hidden !important;",
                 "  pointer-events: none !important;",
@@ -1423,6 +1442,11 @@
                 ':is([data-shittim-sidebar="1"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row) *, :is([data-shittim-sidebar="1"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row) *::before, :is([data-shittim-sidebar="1"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row) *::after {',
                 "  -webkit-mask-image: none !important;",
                 "  mask-image: none !important;",
+                "}",
+                ':is([data-shittim-row-host="1"]:hover, [data-shittim-row-host="1"]:focus-within, [data-testid="conversation-row-sidebar"]:hover, .agy-sidebar-row:hover) > :is(div.grow.min-w-0, .grow.min-w-0, .truncate, [class*="truncate"]),',
+                ':is([data-shittim-row-host="1"]:hover, [data-shittim-row-host="1"]:focus-within) :is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) > :is(div.grow.min-w-0, .grow.min-w-0, .truncate, [class*="truncate"]) {',
+                "  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 50px)) !important;",
+                "  mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 50px)) !important;",
                 "}",
                 '[data-sidebar-modifier-held="true"] :is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) > div.grow.min-w-0 {',
                 "  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%) !important;",
@@ -2533,7 +2557,7 @@
                 if (!node || node.nodeType !== 1) return false;
                 if (
                   node.matches(
-                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-sidebar-actions="1"], [data-shittim-sidebar-action-btn="1"], [data-shittim-sidebar-bg-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
+                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
                   )
                 ) {
                   return true;
@@ -2827,9 +2851,6 @@
               if (!themeEnabled) {
                 syncSidebarFolders(false);
                 syncSettingsCapsuleToggles(false);
-                if (typeof window.__shittimClearSidebarActions === "function") {
-                  window.__shittimClearSidebarActions();
-                }
                 markFirstPaintReady(isBgEnabled ? targetUrl : "");
                 return;
               }
@@ -2894,9 +2915,6 @@
               ensureTopbarMenuObserver();
               syncSidebarFolders(themeEnabled);
               syncSettingsCapsuleToggles(themeEnabled);
-              if (typeof window.__shittimSyncSidebarActions === "function") {
-                window.__shittimSyncSidebarActions();
-              }
               if (typeof window.__shittimCheckStartupHydration === "function") {
                 window.__shittimCheckStartupHydration();
               }
@@ -3983,7 +4001,7 @@
                 const candidates = root.querySelectorAll('[role="radiogroup"], [role="tablist"], div');
                 for (let i = 0; i < candidates.length; i += 1) {
                   const el = candidates[i];
-                  if (el.closest('[data-shittim-topbar="1"], [data-shittim-sidebar="1"], [data-testid="settings-sidebar"], [data-testid="conversation-list-sidebar"], [data-shittim-sidebar-actions="1"], [data-testid="agent-input-box"], [data-testid="conversation-view"], [role="menu"], [role="listbox"]')) {
+                  if (el.closest('[data-shittim-topbar="1"], [data-shittim-sidebar="1"], [data-testid="settings-sidebar"], [data-testid="conversation-list-sidebar"], [data-testid="agent-input-box"], [data-testid="conversation-view"], [role="menu"], [role="listbox"]')) {
                     continue;
                   }
                   const rect = el.getBoundingClientRect();
@@ -4104,6 +4122,206 @@
               document.querySelectorAll("[data-shittim-pos-rel='1']").forEach((el) => el.removeAttribute("data-shittim-pos-rel"));
               document.querySelectorAll("[data-shittim-sticky-watch='1']").forEach((el) => el.removeAttribute("data-shittim-sticky-watch"));
               document.querySelectorAll("[data-shittim-sticky-pinned='1']").forEach((el) => el.removeAttribute("data-shittim-sticky-pinned"));
+              document.querySelectorAll("[data-shittim-row-capsule='1']").forEach((el) => el.removeAttribute("data-shittim-row-capsule"));
+              document.querySelectorAll("[data-shittim-row-action-btn='1']").forEach((el) => el.removeAttribute("data-shittim-row-action-btn"));
+              document.querySelectorAll("[data-shittim-row-action-next='1']").forEach((el) => el.removeAttribute("data-shittim-row-action-next"));
+              document.querySelectorAll("[data-shittim-row-mask-clear='1']").forEach((el) => el.removeAttribute("data-shittim-row-mask-clear"));
+              document.querySelectorAll("[data-shittim-row-spacer='1']").forEach((el) => el.removeAttribute("data-shittim-row-spacer"));
+              document.querySelectorAll("[data-shittim-shortcut-masked='1']").forEach((el) => el.removeAttribute("data-shittim-shortcut-masked"));
+              document.querySelectorAll("[data-shittim-row-host='1']").forEach((el) => el.removeAttribute("data-shittim-row-host"));
+              document.querySelectorAll("[data-shittim-row-tagged='1']").forEach((el) => el.removeAttribute("data-shittim-row-tagged"));
+              document.querySelectorAll("[data-shittim-capsule-open='1']").forEach((el) => el.removeAttribute("data-shittim-capsule-open"));
+              document.querySelectorAll("[data-shittim-row-capsule-wrap='1']").forEach((el) => el.removeAttribute("data-shittim-row-capsule-wrap"));
+            };
+
+            const SIDEBAR_ROW_SEL = '[data-testid="conversation-row-sidebar"], .agy-sidebar-row';
+            const SIDEBAR_HOST_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]';
+
+            // 零布局读取同步预打标：绝不调用 getComputedStyle / getBoundingClientRect，滚动与悬停永不拆标
+            const tagConversationRowCapsule = (row, force = false) => {
+              if (!row || row.nodeType !== 1) return;
+              if (!force && row.getAttribute("data-shittim-row-tagged") === "1") return;
+              const collectBtns = (container, excludeSubtree) => {
+                const list = [];
+                const all = container.querySelectorAll("button, [role='button']");
+                for (let i = 0; i < all.length; i += 1) {
+                  const btn = all[i];
+                  if (btn === row || (excludeSubtree && excludeSubtree.contains(btn))) continue;
+                  if (btn.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-shittim-section-header="1"], [data-shittim-project-folder="1"], .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]')) {
+                    continue;
+                  }
+                  if (!btn.querySelector("svg") && !btn.getAttribute("aria-label") && !btn.getAttribute("title")) {
+                    continue;
+                  }
+                  if ((btn.textContent || "").replace(/\s+/g, "").length > 2) {
+                    continue;
+                  }
+                  list.push(btn);
+                }
+                return list;
+              };
+
+              let scopeRoot = row;
+              let btns = collectBtns(row, null);
+              if (btns.length === 0 && row.parentElement && row.parentElement !== document.body && !row.parentElement.matches(SIDEBAR_HOST_SEL)) {
+                const parent = row.parentElement;
+                if (parent.querySelectorAll(SIDEBAR_ROW_SEL).length === 1) {
+                  btns = collectBtns(parent, row);
+                  if (btns.length > 0) {
+                    scopeRoot = parent;
+                  }
+                }
+              }
+              if (btns.length === 0 || btns.length > 5) return;
+
+              let capsule = null;
+              const isInvalidCapsule = (el) =>
+                !el ||
+                el === scopeRoot ||
+                el === row ||
+                el === document.body ||
+                el.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [role="button"], li, a, .grow, .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]');
+
+              if (btns.length === 1) {
+                const p1 = btns[0].parentElement;
+                if (!isInvalidCapsule(p1)) {
+                  capsule = p1;
+                }
+              } else {
+                for (let p = btns[0].parentElement; p && p !== scopeRoot && p !== row && p !== document.body; p = p.parentElement) {
+                  if (isInvalidCapsule(p)) continue;
+                  let containsAll = true;
+                  for (let k = 1; k < btns.length; k += 1) {
+                    if (!p.contains(btns[k])) {
+                      containsAll = false;
+                      break;
+                    }
+                  }
+                  if (containsAll) {
+                    capsule = p;
+                    break;
+                  }
+                }
+              }
+
+              const isShortcutMasked = Boolean(
+                row.querySelector(".agy-shortcut-masked-actions") ||
+                (capsule && (capsule.matches(".agy-shortcut-masked-actions") || capsule.closest(".agy-shortcut-masked-actions") || capsule.querySelector(".agy-shortcut-masked-actions")))
+              );
+              let isOpen = false;
+              for (let i = 0; i < btns.length; i += 1) {
+                if (btns[i].getAttribute("data-state") === "open" || btns[i].getAttribute("aria-expanded") === "true") {
+                  isOpen = true;
+                  break;
+                }
+              }
+
+              if (capsule) {
+                if (capsule.getAttribute("data-shittim-row-capsule") !== "1") {
+                  capsule.setAttribute("data-shittim-row-capsule", "1");
+                }
+                if (isOpen) {
+                  if (capsule.getAttribute("data-shittim-capsule-open") !== "1") {
+                    capsule.setAttribute("data-shittim-capsule-open", "1");
+                  }
+                } else if (capsule.hasAttribute("data-shittim-capsule-open")) {
+                  capsule.removeAttribute("data-shittim-capsule-open");
+                }
+                if (isShortcutMasked) {
+                  if (capsule.getAttribute("data-shittim-shortcut-masked") !== "1") {
+                    capsule.setAttribute("data-shittim-shortcut-masked", "1");
+                  }
+                } else if (capsule.hasAttribute("data-shittim-shortcut-masked")) {
+                  capsule.removeAttribute("data-shittim-shortcut-masked");
+                }
+
+                const capChildren = capsule.children;
+                for (let i = 0; i < capChildren.length; i += 1) {
+                  const ch = capChildren[i];
+                  if (ch.matches("button, [role='button']") || ch.querySelector("button, [role='button'], svg")) continue;
+                  if (!(ch.textContent || "").replace(/\s+/g, "")) {
+                    if (ch.getAttribute("data-shittim-row-spacer") !== "1") {
+                      ch.setAttribute("data-shittim-row-spacer", "1");
+                    }
+                  }
+                }
+
+                if (btns[0].hasAttribute("data-shittim-row-action-next")) {
+                  btns[0].removeAttribute("data-shittim-row-action-next");
+                }
+                for (let i = 1; i < btns.length; i += 1) {
+                  if (btns[i].getAttribute("data-shittim-row-action-next") !== "1") {
+                    btns[i].setAttribute("data-shittim-row-action-next", "1");
+                  }
+                }
+
+                let curChild = capsule;
+                let wp = capsule.parentElement;
+                for (let d = 0; wp && d < 4 && wp !== document.body; d += 1, curChild = wp, wp = wp.parentElement) {
+                  const sibs = wp.children;
+                  for (let i = 0; i < sibs.length; i += 1) {
+                    const sib = sibs[i];
+                    if (sib === curChild || sib.contains(curChild) || curChild.contains(sib)) continue;
+                    if (sib.matches('button, [role="button"], .grow, [data-selected="true"], [aria-selected="true"], [class~="bg-sidebar-secondary"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"], [role="status"], [role="progressbar"], span[class*="rounded-full"]')) {
+                      continue;
+                    }
+                    if (!sib.querySelector("button, [role='button']") && !(sib.textContent || "").replace(/\s+/g, "")) {
+                      if (sib.getAttribute("data-shittim-row-mask-clear") !== "1") {
+                        sib.setAttribute("data-shittim-row-mask-clear", "1");
+                      }
+                    }
+                  }
+                  if (wp === scopeRoot || wp === row) break;
+                  if (!wp.matches('[data-selected="true"], [aria-selected="true"], [class~="bg-sidebar-secondary"], .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"], .grow')) {
+                    if (wp.getAttribute("data-shittim-row-mask-clear") !== "1") {
+                      wp.setAttribute("data-shittim-row-mask-clear", "1");
+                    }
+                    if (wp.getAttribute("data-shittim-row-capsule-wrap") !== "1") {
+                      wp.setAttribute("data-shittim-row-capsule-wrap", "1");
+                    }
+                  }
+                }
+                if (scopeRoot.getAttribute("data-shittim-row-host") !== "1") {
+                  scopeRoot.setAttribute("data-shittim-row-host", "1");
+                }
+                if (row.getAttribute("data-shittim-row-tagged") !== "1") {
+                  row.setAttribute("data-shittim-row-tagged", "1");
+                }
+              } else {
+                for (let i = 0; i < btns.length; i += 1) {
+                  const btn = btns[i];
+                  if (btn.getAttribute("data-shittim-row-action-btn") !== "1") {
+                    btn.setAttribute("data-shittim-row-action-btn", "1");
+                  }
+                  if (isShortcutMasked) {
+                    if (btn.getAttribute("data-shittim-shortcut-masked") !== "1") {
+                      btn.setAttribute("data-shittim-shortcut-masked", "1");
+                    }
+                  } else if (btn.hasAttribute("data-shittim-shortcut-masked")) {
+                    btn.removeAttribute("data-shittim-shortcut-masked");
+                  }
+                }
+                if (scopeRoot.getAttribute("data-shittim-row-host") !== "1") {
+                  scopeRoot.setAttribute("data-shittim-row-host", "1");
+                }
+                if (row.getAttribute("data-shittim-row-tagged") !== "1") {
+                  row.setAttribute("data-shittim-row-tagged", "1");
+                }
+              }
+            };
+
+            const tagSidebarRowCapsulesInRoot = (root) => {
+              if (!root || root.nodeType !== 1) return;
+              if (root.matches && root.matches(SIDEBAR_ROW_SEL)) {
+                tagConversationRowCapsule(root);
+                return;
+              }
+              if (root.querySelectorAll) {
+                const rows = root.querySelectorAll(SIDEBAR_ROW_SEL);
+                for (let i = 0; i < rows.length; i += 1) {
+                  tagConversationRowCapsule(rows[i]);
+                }
+              }
             };
 
             const resolveFolderThemeActive = () => {
@@ -4184,8 +4402,87 @@
               if (!sidebar.dataset.shittimFolderObserved) {
                 sidebar.dataset.shittimFolderObserved = "1";
                 let folderRaf = 0;
-                const folderObs = new MutationObserver(() => {
-                  if (folderRaf) return;
+                const folderObs = new MutationObserver((mutations) => {
+                  const themeActive = resolveFolderThemeActive();
+                  let needFolderRescan = false;
+                  if (Array.isArray(mutations)) {
+                    for (let i = 0; i < mutations.length; i += 1) {
+                      const m = mutations[i];
+                      const tEl = m.target && m.target.nodeType === 1 ? m.target : null;
+                      if (m.type === "attributes") {
+                        const cap = tEl && tEl.closest ? tEl.closest('[data-shittim-row-capsule="1"]') : null;
+                        if (cap) {
+                          const isOpen = Boolean(cap.querySelector('[data-state="open"], [aria-expanded="true"]'));
+                          if (isOpen) {
+                            if (cap.getAttribute("data-shittim-capsule-open") !== "1") {
+                              cap.setAttribute("data-shittim-capsule-open", "1");
+                            }
+                          } else if (cap.hasAttribute("data-shittim-capsule-open")) {
+                            cap.removeAttribute("data-shittim-capsule-open");
+                          }
+                          continue;
+                        }
+                        if (!tEl || !(tEl.closest && tEl.closest(SIDEBAR_ROW_SEL))) {
+                          needFolderRescan = true;
+                        }
+                        continue;
+                      }
+                      const tRow = tEl && tEl.closest ? tEl.closest(SIDEBAR_ROW_SEL) : null;
+                      if (tRow) {
+                        if (themeActive) {
+                          tagConversationRowCapsule(tRow, true);
+                        }
+                        continue;
+                      }
+                      const added = m.addedNodes;
+                      if (added && added.length > 0) {
+                        for (let j = 0; j < added.length; j += 1) {
+                          const n = added[j];
+                          if (!n || n.nodeType !== 1) continue;
+                          if (n.matches && n.matches(SIDEBAR_ROW_SEL)) {
+                            if (themeActive) tagConversationRowCapsule(n, false);
+                          } else if (n.querySelectorAll) {
+                            const rows = n.querySelectorAll(SIDEBAR_ROW_SEL);
+                            if (rows.length > 0) {
+                              if (themeActive) {
+                                for (let k = 0; k < rows.length; k += 1) {
+                                  tagConversationRowCapsule(rows[k], false);
+                                }
+                              }
+                              if (rows.length > 1 || n.children.length > 2 || n.querySelector('[data-shittim-project-folder="1"], [data-shittim-section-header="1"]')) {
+                                needFolderRescan = true;
+                              }
+                            } else {
+                              needFolderRescan = true;
+                            }
+                          }
+                        }
+                      }
+                      const removed = m.removedNodes;
+                      if (!needFolderRescan && removed && removed.length > 0) {
+                        for (let j = 0; j < removed.length; j += 1) {
+                          const rn = removed[j];
+                          if (!rn || rn.nodeType !== 1) continue;
+                          const isPureRow =
+                            (rn.matches && rn.matches(SIDEBAR_ROW_SEL)) ||
+                            (rn.querySelectorAll && rn.querySelectorAll(SIDEBAR_ROW_SEL).length === 1 && rn.children.length <= 2);
+                          if (!isPureRow) {
+                            needFolderRescan = true;
+                            break;
+                          }
+                        }
+                      }
+                      if (themeActive && tEl && !tEl.matches(SIDEBAR_ROW_SEL)) {
+                        const directRows = tEl.querySelectorAll(':scope > [data-testid="conversation-row-sidebar"], :scope > .agy-sidebar-row');
+                        if (directRows.length === 1) {
+                          tagConversationRowCapsule(directRows[0], true);
+                        }
+                      }
+                    }
+                  } else {
+                    needFolderRescan = true;
+                  }
+                  if (!needFolderRescan || folderRaf) return;
                   folderRaf = requestAnimationFrame(() => {
                     folderRaf = 0;
                     syncSidebarFolders(resolveFolderThemeActive());
@@ -4741,6 +5038,7 @@
                 }
               });
               updateSidebarStickyPins(sidebar);
+              tagSidebarRowCapsulesInRoot(sidebar);
             };
 
             const resolveShittimAvatarProfile = (latestCfg) => {
@@ -5849,54 +6147,10 @@
                 }
               }
 
-              // 侧边栏悬停操作胶囊（归档 / 固定 / 更多）与浮层安全兜底状态
-              let hoverRaf = 0;
-              let hoverFollowTimer = null;
-              let lastSidebarY = null;
+              // 侧边栏指针状态与浮层安全兜底状态
               let lastPointerInSidebar = false;
-              let lastSidebarActionSeedBtn = null;
               let popupSanitizeRaf = 0;
               let stalePopupTimer = null;
-
-              const cancelSidebarActionTimers = () => {
-                if (hoverRaf) {
-                  cancelAnimationFrame(hoverRaf);
-                  hoverRaf = 0;
-                }
-                if (hoverFollowTimer) {
-                  clearTimeout(hoverFollowTimer);
-                  hoverFollowTimer = null;
-                }
-              };
-
-              const clearSidebarActionTags = (keepCapsule, keepClearSet, keepBtnSet, keepNextSet) => {
-                document.querySelectorAll("[data-shittim-sidebar-actions='1']").forEach((el) => {
-                  if (el !== keepCapsule) {
-                    el.removeAttribute("data-shittim-sidebar-actions");
-                    el.removeAttribute("data-shittim-sidebar-actions-fit");
-                    el.removeAttribute("data-shittim-sidebar-actions-rel");
-                    el.style.removeProperty("--shittim-cap-left");
-                    el.style.removeProperty("--shittim-cap-top");
-                    el.style.removeProperty("--shittim-cap-w");
-                    el.style.removeProperty("--shittim-cap-h");
-                  }
-                });
-                document.querySelectorAll("[data-shittim-sidebar-action-btn='1']").forEach((el) => {
-                  if (!keepBtnSet || !keepBtnSet.has(el)) {
-                    el.removeAttribute("data-shittim-sidebar-action-btn");
-                  }
-                });
-                document.querySelectorAll("[data-shittim-sidebar-action-next='1']").forEach((el) => {
-                  if (!keepNextSet || !keepNextSet.has(el)) {
-                    el.removeAttribute("data-shittim-sidebar-action-next");
-                  }
-                });
-                document.querySelectorAll("[data-shittim-sidebar-bg-clear='1']").forEach((el) => {
-                  if (!keepClearSet || !keepClearSet.has(el)) {
-                    el.removeAttribute("data-shittim-sidebar-bg-clear");
-                  }
-                });
-              };
 
               const clearStalePopupMarks = () => {
                 document.querySelectorAll("[data-shittim-popup-stale='1']").forEach((el) => {
@@ -5955,9 +6209,6 @@
                 popupSanitizeRaf = requestAnimationFrame(() => {
                   popupSanitizeRaf = 0;
                   sanitizeFloatingPopups();
-                  if (typeof window.__shittimSyncSidebarActions === "function") {
-                    window.__shittimSyncSidebarActions();
-                  }
                   if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
                     window.__shittimSyncMenuCrayonDoodles();
                   }
@@ -6047,8 +6298,6 @@
                 scheduleAvatarOnly();
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 if (t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
-                  cancelSidebarActionTimers();
-                  clearSidebarActionTags();
                   scheduleStalePopupCleanup("sidebar-scroll", null);
                 }
               }, { capture: true, passive: true });
@@ -6057,25 +6306,14 @@
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 const inSidebarClick = Boolean(t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]'));
                 if (inSidebarClick) {
-                  const clickedBtn = t.closest("button, [role='button']");
-                  if (clickedBtn && !clickedBtn.closest('[data-shittim-section-header="1"], [data-shittim-project-folder="1"]')) {
-                    const br = clickedBtn.getBoundingClientRect();
-                    if (br.width >= 14 && br.width <= 44 && br.height >= 14 && br.height <= 44) {
-                      lastSidebarActionSeedBtn = clickedBtn;
-                      lastSidebarY = (br.top + br.bottom) / 2;
-                    }
-                  }
                   requestAnimationFrame(() => {
                     syncSidebarFolders(resolveFolderThemeActive());
-                    syncVisibleSidebarActionCapsule(lastSidebarY);
                   });
                   setTimeout(scheduleAvatarOnly, 120);
                   setTimeout(scheduleAvatarOnly, 340);
                 } else if (t && t.closest('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) {
                   // menu click handled by debounced sync below
                 } else if (t) {
-                  cancelSidebarActionTimers();
-                  clearSidebarActionTags();
                   scheduleStalePopupCleanup("conv-click", t);
                 }
                 requestAnimationFrame(() => {
@@ -6095,7 +6333,6 @@
                   if (inSidebarClick) {
                     syncSidebarFolders(resolveFolderThemeActive());
                   }
-                  syncVisibleSidebarActionCapsule(lastSidebarY);
                   if (typeof window.__shittimSyncTopbarControls === "function") {
                     window.__shittimSyncTopbarControls();
                   }
@@ -6120,9 +6357,6 @@
               }, true);
               window.addEventListener("blur", () => {
                 lastPointerInSidebar = false;
-                lastSidebarActionSeedBtn = null;
-                cancelSidebarActionTimers();
-                clearSidebarActionTags();
                 scheduleStalePopupCleanup("window-blur", null);
               });
               window.addEventListener("resize", scheduleDebouncedRescan, { passive: true });
@@ -6347,281 +6581,10 @@
                 homeObs.observe(heroRoot, { childList: true, subtree: true, characterData: true });
               })();
 
-              const getVisibleSidebarOpenMenu = () => {
-                const openMenu = document.querySelector('[role="menu"]:not([data-state="closed"]):not([hidden])');
-                return openMenu && isElementVisiblyShown(openMenu) ? openMenu : null;
-              };
-
-              const syncVisibleSidebarActionCapsule = (pointerY) => {
-                const openMenu = getVisibleSidebarOpenMenu();
-                const sidebar = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
-                if (!sidebar) {
-                  clearSidebarActionTags();
-                  return;
-                }
-                const sRect = sidebar.getBoundingClientRect();
-                if (sRect.width <= 0 || sRect.height <= 0) {
-                  clearSidebarActionTags();
-                  return;
-                }
-
-                const visibleBtns = [];
-                sidebar.querySelectorAll("button, [role='button']").forEach((btn) => {
-                  if (btn.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-shittim-section-header="1"], [data-shittim-project-folder="1"]')) return;
-                  const isOpenTrigger = btn.matches('[data-state="open"], [aria-expanded="true"]');
-                  const cs = getComputedStyle(btn);
-                  if (cs.display === "none" || cs.visibility === "hidden") return;
-                  if (!isOpenTrigger && parseFloat(cs.opacity) <= 0.15) return;
-                  const r = btn.getBoundingClientRect();
-                  if (r.width < 14 || r.width > 44 || r.height < 14 || r.height > 44) return;
-                  if (r.top < sRect.top + 48 || r.bottom > sRect.bottom + 4) return;
-                  if (!btn.querySelector("svg") && !btn.getAttribute("aria-label") && !btn.getAttribute("title")) return;
-                  visibleBtns.push({ btn, r, isOpenTrigger });
-                });
-
-                const openTriggerItem = openMenu
-                  ? (visibleBtns.find((item) => item.isOpenTrigger) ||
-                     (lastSidebarActionSeedBtn && lastSidebarActionSeedBtn.isConnected
-                       ? visibleBtns.find((item) => item.btn === lastSidebarActionSeedBtn)
-                       : null))
-                  : null;
-
-                if (!lastPointerInSidebar && !openTriggerItem) {
-                  if (openMenu && document.querySelector('[data-shittim-sidebar-actions="1"], [data-shittim-sidebar-action-btn="1"]')) {
-                    return;
-                  }
-                  clearSidebarActionTags();
-                  return;
-                }
-
-                if (visibleBtns.length === 0) {
-                  clearSidebarActionTags();
-                  return;
-                }
-
-                let seed = openTriggerItem || null;
-                if (!seed && typeof pointerY === "number") {
-                  let bestDist = 30;
-                  for (const item of visibleBtns) {
-                    const cy = (item.r.top + item.r.bottom) / 2;
-                    const dist = Math.abs(cy - pointerY);
-                    if (dist <= bestDist) {
-                      bestDist = dist;
-                      seed = item;
-                    }
-                  }
-                }
-                if (!seed) {
-                  seed = visibleBtns.find((item) => item.btn.matches(":hover")) || null;
-                }
-                if (!seed) {
-                  clearSidebarActionTags();
-                  return;
-                }
-
-                const seedCy = (seed.r.top + seed.r.bottom) / 2;
-                const group = visibleBtns
-                  .filter((item) => Math.abs((item.r.top + item.r.bottom) / 2 - seedCy) <= 14)
-                  .sort((a, b) => a.r.left - b.r.left);
-
-                const minBtns = openTriggerItem ? 1 : 2;
-                if (group.length < minBtns || group.length > 5) {
-                  clearSidebarActionTags();
-                  return;
-                }
-
-                const groupLeft = group[0].r.left;
-                const groupRight = group[group.length - 1].r.right;
-                const groupTop = Math.min.apply(null, group.map((g) => g.r.top));
-                const groupBottom = Math.max.apply(null, group.map((g) => g.r.bottom));
-                const groupWidth = groupRight - groupLeft;
-                if (groupWidth > 155) {
-                  clearSidebarActionTags();
-                  return;
-                }
-
-                let capsule = null;
-                if (group.length === 1) {
-                  const p1 = group[0].btn.parentElement;
-                  if (p1 && p1 !== sidebar && p1 !== document.body && !p1.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [role="button"], li, a')) {
-                    capsule = p1;
-                  }
-                } else {
-                  const ancs = [];
-                  for (let p = group[0].btn.parentElement; p && p !== sidebar && p !== document.body; p = p.parentElement) {
-                    ancs.push(p);
-                  }
-                  for (const anc of ancs) {
-                    if (group.every((g) => anc.contains(g.btn))) {
-                      capsule = anc;
-                      break;
-                    }
-                  }
-                }
-
-                const isRowRootNode = (el) =>
-                  !el || el.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [role="button"], li, a');
-
-                const capRect = capsule ? capsule.getBoundingClientRect() : null;
-                const isValidCapsule = Boolean(
-                  capsule &&
-                  capRect &&
-                  !isRowRootNode(capsule) &&
-                  capRect.height <= 56 &&
-                  capRect.width <= 260
-                );
-                const isTightCapsule = Boolean(
-                  isValidCapsule &&
-                  group.length >= 2 &&
-                  capRect.width <= groupWidth + 14 &&
-                  capRect.height <= 38 &&
-                  capRect.left >= groupLeft - 8 &&
-                  capRect.right <= groupRight + 8
-                );
-                const isFitCapsule = Boolean(isValidCapsule && !isTightCapsule);
-
-                const toClearSet = new Set();
-                const refLeft = isTightCapsule ? capRect.left : groupLeft;
-                const refRight = isTightCapsule ? capRect.right : groupRight;
-                const refTop = isTightCapsule ? capRect.top : groupTop;
-                const refBottom = isTightCapsule ? capRect.bottom : groupBottom;
-                const overlapsActions = (r) =>
-                  !(r.right < refLeft - 12 || r.left > refRight + 8 || r.bottom < refTop - 6 || r.top > refBottom + 6);
-
-                if (capsule && !isRowRootNode(capsule)) {
-                  if (!isValidCapsule) {
-                    toClearSet.add(capsule);
-                  }
-                  capsule.querySelectorAll("div, span").forEach((ch) => {
-                    if (ch.closest("button, [role='button']") || ch.querySelector("button, [role='button']")) return;
-                    const cs = getComputedStyle(ch);
-                    if (parseRgba(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== "none")) {
-                      toClearSet.add(ch);
-                    }
-                  });
-                }
-
-                let wp = (capsule && !isRowRootNode(capsule)) ? capsule.parentElement : group[0].btn.parentElement;
-                for (let d = 0; wp && d < 5 && wp !== sidebar && wp !== document.body; d += 1, wp = wp.parentElement) {
-                  const wpRect = wp.getBoundingClientRect();
-                  const isRowRoot =
-                    wp.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-selected="true"], [aria-selected="true"]') ||
-                    wpRect.width > sRect.width * 0.85;
-
-                  Array.from(wp.children).forEach((sib) => {
-                    if (capsule && (sib === capsule || sib.contains(capsule) || capsule.contains(sib))) return;
-                    if (group.some((g) => sib === g.btn || sib.contains(g.btn))) return;
-                    if (sib.matches('[data-selected="true"], [aria-selected="true"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, .agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]')) return;
-                    const sibRect = sib.getBoundingClientRect();
-                    if (sibRect.height <= 48 && overlapsActions(sibRect)) {
-                      const sibCs = getComputedStyle(sib);
-                      const isOverlay =
-                        sibCs.pointerEvents === "none" ||
-                        sibRect.width <= sRect.width * 0.9 ||
-                        (sibCs.backgroundImage && sibCs.backgroundImage.includes("gradient"));
-                      if (isOverlay && (parseRgba(sibCs.backgroundColor) || (sibCs.backgroundImage && sibCs.backgroundImage !== "none"))) {
-                        toClearSet.add(sib);
-                      }
-                    }
-                  });
-
-                  if (isRowRoot) break;
-                  if (wpRect.width <= sRect.width * 0.85 && wpRect.height <= 48) {
-                    const wpCs = getComputedStyle(wp);
-                    if (parseRgba(wpCs.backgroundColor) || (wpCs.backgroundImage && wpCs.backgroundImage !== "none")) {
-                      toClearSet.add(wp);
-                    }
-                  }
-                }
-
-                const keepCapsule = (isTightCapsule || isFitCapsule) ? capsule : null;
-                const keepBtnSet = keepCapsule ? null : new Set(group.map((g) => g.btn));
-                const keepNextSet = keepCapsule && group.length >= 2 ? new Set(group.slice(1).map((g) => g.btn)) : null;
-                clearSidebarActionTags(keepCapsule, toClearSet, keepBtnSet, keepNextSet);
-
-                if (keepCapsule) {
-                  if (keepCapsule.getAttribute("data-shittim-sidebar-actions") !== "1") {
-                    keepCapsule.setAttribute("data-shittim-sidebar-actions", "1");
-                  }
-                  if (isFitCapsule) {
-                    if (keepCapsule.getAttribute("data-shittim-sidebar-actions-fit") !== "1") {
-                      keepCapsule.setAttribute("data-shittim-sidebar-actions-fit", "1");
-                    }
-                    if (getComputedStyle(keepCapsule).position === "static") {
-                      if (keepCapsule.getAttribute("data-shittim-sidebar-actions-rel") !== "1") {
-                        keepCapsule.setAttribute("data-shittim-sidebar-actions-rel", "1");
-                      }
-                    } else if (keepCapsule.hasAttribute("data-shittim-sidebar-actions-rel")) {
-                      keepCapsule.removeAttribute("data-shittim-sidebar-actions-rel");
-                    }
-                    const cLeft = Math.round(groupLeft - capRect.left - 2) + "px";
-                    const cTop = Math.round(groupTop - capRect.top - 1) + "px";
-                    const cW = Math.round(groupWidth + 4) + "px";
-                    const cH = Math.round((groupBottom - groupTop) + 2) + "px";
-                    if (keepCapsule.style.getPropertyValue("--shittim-cap-left") !== cLeft) {
-                      keepCapsule.style.setProperty("--shittim-cap-left", cLeft);
-                    }
-                    if (keepCapsule.style.getPropertyValue("--shittim-cap-top") !== cTop) {
-                      keepCapsule.style.setProperty("--shittim-cap-top", cTop);
-                    }
-                    if (keepCapsule.style.getPropertyValue("--shittim-cap-w") !== cW) {
-                      keepCapsule.style.setProperty("--shittim-cap-w", cW);
-                    }
-                    if (keepCapsule.style.getPropertyValue("--shittim-cap-h") !== cH) {
-                      keepCapsule.style.setProperty("--shittim-cap-h", cH);
-                    }
-                  } else {
-                    keepCapsule.removeAttribute("data-shittim-sidebar-actions-fit");
-                    keepCapsule.removeAttribute("data-shittim-sidebar-actions-rel");
-                    keepCapsule.style.removeProperty("--shittim-cap-left");
-                    keepCapsule.style.removeProperty("--shittim-cap-top");
-                    keepCapsule.style.removeProperty("--shittim-cap-w");
-                    keepCapsule.style.removeProperty("--shittim-cap-h");
-                  }
-                }
-                if (keepBtnSet) {
-                  keepBtnSet.forEach((btn) => {
-                    if (btn.getAttribute("data-shittim-sidebar-action-btn") !== "1") {
-                      btn.setAttribute("data-shittim-sidebar-action-btn", "1");
-                    }
-                  });
-                }
-                if (keepNextSet) {
-                  keepNextSet.forEach((btn) => {
-                    if (btn.getAttribute("data-shittim-sidebar-action-next") !== "1") {
-                      btn.setAttribute("data-shittim-sidebar-action-next", "1");
-                    }
-                  });
-                }
-                toClearSet.forEach((node) => {
-                  if (node.getAttribute("data-shittim-sidebar-bg-clear") !== "1") {
-                    node.setAttribute("data-shittim-sidebar-bg-clear", "1");
-                  }
-                });
-              };
-              window.__shittimSyncSidebarActions = () => syncVisibleSidebarActionCapsule(lastSidebarY);
-              window.__shittimClearSidebarActions = () => clearSidebarActionTags();
-
-              const scheduleSidebarActionSync = (clientY) => {
-                lastSidebarY = clientY;
-                if (!hoverRaf) {
-                  hoverRaf = requestAnimationFrame(() => {
-                    hoverRaf = 0;
-                    syncVisibleSidebarActionCapsule(lastSidebarY);
-                  });
-                }
-                if (hoverFollowTimer) clearTimeout(hoverFollowTimer);
-                hoverFollowTimer = setTimeout(() => {
-                  hoverFollowTimer = null;
-                  syncVisibleSidebarActionCapsule(lastSidebarY);
-                }, 48);
-              };
-
               let lastPointerTarget = null;
               document.addEventListener("pointermove", (ev) => {
                 const targetEl = ev.target && ev.target.nodeType === 1 ? ev.target : null;
-                if (!targetEl) return;
-                if (!lastPointerInSidebar && targetEl === lastPointerTarget) return;
+                if (!targetEl || targetEl === lastPointerTarget) return;
                 lastPointerTarget = targetEl;
                 if (targetEl.closest('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) {
                   return;
@@ -6629,17 +6592,10 @@
                 if (targetEl.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
                   lastPointerInSidebar = true;
                   clearStalePopupMarks();
-                  scheduleSidebarActionSync(ev.clientY);
                 } else {
                   const wasInSidebar = lastPointerInSidebar;
                   lastPointerInSidebar = false;
                   if (wasInSidebar) {
-                    cancelSidebarActionTimers();
-                    if (!getVisibleSidebarOpenMenu()) {
-                      clearSidebarActionTags();
-                    } else {
-                      syncVisibleSidebarActionCapsule(lastSidebarY);
-                    }
                     scheduleStalePopupCleanup("outside-move", targetEl);
                   }
                 }
@@ -6648,10 +6604,6 @@
               document.addEventListener("mouseleave", () => {
                 lastPointerTarget = null;
                 lastPointerInSidebar = false;
-                cancelSidebarActionTimers();
-                if (!getVisibleSidebarOpenMenu()) {
-                  clearSidebarActionTags();
-                }
               });
             }
 
