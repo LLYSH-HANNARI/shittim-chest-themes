@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.2.2'
+    const VERSION = '0.2.3'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -68,6 +68,7 @@ window.__ModuleLoader__.load({
     const BODY_PROPERTIES = [
       '--shittim-chrome-alpha',
       '--shittim-brand-art',
+      '--shittim-new-session-art',
       'background-image',
       'background-size',
       'background-attachment',
@@ -701,6 +702,7 @@ window.__ModuleLoader__.load({
       body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
 
       const isDark = body.hasAttribute('data-ds-dark-theme')
+      body.style.setProperty('--shittim-new-session-art', `url("${assetUrl(isDark ? 'new-session-night.png' : 'new-session-day.png')}")`)
       const useNightArt = settings.backgroundMode === 'night'
         || (settings.backgroundMode === 'auto' && isDark)
       const art = settings.backgroundMode === 'off'

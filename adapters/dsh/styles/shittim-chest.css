@@ -181,6 +181,27 @@ body[data-dsh-shittim-chest] [data-row-key^="workspace:"] > :first-child {
   color: var(--shittim-brand);
 }
 
+/* New Session bar: the Battle Pass banner as the button surface; dark theme
+ * uses the aurora emblem, light theme the day-sky emblem. */
+body[data-dsh-shittim-chest] button[class*="newSession"] {
+  background-image: var(--shittim-new-session-art, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  border-color: var(--shittim-border-l2);
+}
+
+body[data-dsh-shittim-chest] button[class*="newSession"]:hover {
+  background-image: var(--shittim-new-session-art, none);
+  filter: brightness(1.06) saturate(1.05);
+}
+
+body[data-dsh-shittim-chest] button[class*="newSession"] > * {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
 body[data-dsh-shittim-chest] [data-row-key^="session:"] {
   border-radius: 8px;
 }

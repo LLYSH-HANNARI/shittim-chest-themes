@@ -23,6 +23,18 @@
     "type": "image/png",
     "cache": "immutable"
   },
+  "new-session-night.png": {
+    "source": "core",
+    "path": "assets/Emblem_BG_BattlePass_1.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "new-session-day.png": {
+    "source": "core",
+    "path": "assets/Emblem_BG_BattlePass_2.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
   "halo.png": {
     "source": "core",
     "path": "assets/arona-halo.png",
