@@ -158,18 +158,17 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"] {
   margin-top: 5px;
   margin-left: 5px;
   margin-bottom: 5px;
-  box-shadow: var(--shittim-sidebar-shadow), 0 -4px 18px rgb(150 180 255 / 0.2);
+  box-shadow: var(--shittim-sidebar-shadow), 0 -4px 18px rgb(150 180 255 / 0.2), inset 0 1px 0 rgb(234 242 255 / 0.55);
 }
 
 body[data-dsh-shittim-chest] [class*="sidebarCol"]::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 14px;
-  right: 14px;
+  left: 0;
+  right: 0;
   height: 1.5px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--shittim-brand) 20%, #eaf2ff 50%, var(--shittim-brand) 80%, transparent);
+  background: linear-gradient(90deg, var(--shittim-brand), #eaf2ff 50%, var(--shittim-brand));
   box-shadow: 0 0 10px rgb(150 180 255 / 0.5);
   pointer-events: none;
   z-index: 2;
