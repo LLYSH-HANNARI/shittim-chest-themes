@@ -170,6 +170,7 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"] {
 body[data-dsh-shittim-chest] [class*="frame"]:not([data-sidebar-collapsed]) [class*="sidebarCol"] {
   margin-left: 5px;
   margin-right: 5px;
+  margin-bottom: 5px;
 }
 
 @keyframes dsh-sc-sidebar-drift {
