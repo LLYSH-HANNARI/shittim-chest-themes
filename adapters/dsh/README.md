@@ -1,6 +1,8 @@
 # 什亭之匣 · DeepSeek Harness 原生插件
 
-为 DeepSeek Harness（DSH）Web 客户端提供什亭之匣主题的**原生插件适配**：昼夜教室背景、Schale/阿罗娜品牌位、手绘小装饰、原生设置页，以及复用自本仓库 `core/fx` 的光标特效。
+为 DeepSeek Harness（DSH）Web 客户端提供什亭之匣主题的**原生插件适配**：昼夜教室背景、Schale/阿罗娜品牌位、圆角悬浮侧边栏与顶部光条、15 枚蜡笔输入框涂鸦、原生设置页，以及复用自本仓库 `core/fx` 的光标特效。
+
+> 交接文档见 [HANDOVER.md](HANDOVER.md)（架构、版本/缓存流程、已知限制与调试步骤）。
 
 > **与 Antigravity 版的边界**：本适配器**不修改 `app.asar`**，不走 Electron 主进程注入、不使用 Rust 安装器、不参与 Antigravity 的自动更新与 Release 产物。Antigravity 的安装包、`shittim-runtime.zip`、侧边栏、开机动画全部保持原样。
 >
@@ -8,7 +10,8 @@
 
 ## English summary
 
-- A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, floating sidebar shards and a bottom-right Schale watermark, an Arona hero mark, hand-drawn composer decorations, and optional cursor effects.
+- A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, a rounded inset sidebar with shard art and a rim light, an Arona hero mark, 15 crayon doodles around the composer, a centered Arona/Plana caption title, and optional cursor effects.
+- The New Session bar and the composer use Battle Pass / sprite-sheet artwork served by the plugin's Host route.
 - Dialogs, the bottom composer (model picker + send), and web menus use opaque surfaces so the wallpaper never shows through their text.
 - Open **Settings → Shittim Chest** to adjust backdrop mode and opacity, panel opacity, glass, decorations, and cursor effects.
 - **Auto** follows the DSH light/dark preference; **Day/Night** also switches the DSH theme preference (`system`/`light`/`dark`).
@@ -21,10 +24,13 @@
 - **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
 - **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
 - **侧栏装饰**：Schale 标记与名称、两层漂浮小三角纹理、右下角半透明 Schale 水印；三角纹理在减少动态效果时停止漂移。
-- **侧栏树样式**：参考 Antigravity 的文件夹/对话呈现——文件夹行使用斜切底色 + 右缘三角格栅，选中的对话行使用渐变底色 + 品牌色左条 + 三角点缀，悬停动作按钮变为胶囊。选择器锚定 DSH 树自身的 `data-row-key`，不依赖哈希类名。
+- **悬浮圆角侧边栏**：侧边栏 18px 圆角、顶部/左侧/底部 5px 内缩（右侧贴中间栏），顶部带一条沿圆角弯曲的渐变光条与辉光。
+- **侧栏树样式**：参考 Antigravity 的文件夹/对话呈现——文件夹行使用斜切轮廓 + 右缘三角晶格，选中的对话行使用渐变底色 + 品牌色左条 + 三角点缀，悬停动作按钮变为胶囊。选择器锚定 DSH 树自身的 `data-row-key`，不依赖哈希类名。
 - **不透明弹层**：设置/确认等对话框、向用户提问面板、底部输入对话框（模型选择 + 发送）与 Web 菜单使用不透明表面，**不受面板不透明度滑块影响**，避免透出背景文字；遮罩仍保持半透明，用户消息气泡保持原有半透明设计。深色主题下对话框/输入对话框底色为 `rgb(28, 22, 64)`。
 - **品牌位**：空白会话 Hero 的阿罗娜头像通过官方 Slot 注册，不接管官方聊天渲染器。
-- **手绘装饰**：输入框下方的蜡笔小猫装饰，可单独关闭。
+- **手绘装饰**：输入框四周的 15 枚蜡笔涂鸦（礼花筒、小花、爱心、星星、手枪、小鸡、桃心、音符、Arona、鲸鱼等），按卡片宽高自动隐藏过密的小件，可单独关闭。
+- **顶部标题**：Windows 标题栏中央显示 `◆ SHITTIM CHEST OS · ARONA ◆` / `◆ SHITTIM CHEST OS · PLANA ◆`（白天/黑夜），不再使用图片背景，保留原生菜单与窗口按钮。
+- **新会话按钮**：使用《蔚蓝档案》Battle Pass 横幅作为按钮底图（黑夜极光 / 白天云海），与设置页主题联动。
 - **Windows 标题栏菜单**：为“应用/编辑”顶层菜单按钮加主题强调，并在“应用”按钮右下角加 `crayon-deco-cat-wink.png` 小猫；原生下拉菜单由 Electron/系统绘制，Web 插件无法样式化（见下方限制）。
 - **原生设置页**：Settings → **什亭之匣**，包含背景与面板、装饰、光标特效三组设置。
 - **光标特效**：点击波纹与指针拖尾，复用 `core/fx/cursor-fx.runtime.js`，按需加载、显式销毁；可在设置页关闭。
@@ -60,7 +66,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
   - **自动**：跟随 DSH 当前的浅色/深色主题（等价于把 DSH 主题偏好设为「跟随系统」）。
   - **白天 / 夜晚**：同时把 DSH 主题切换为浅色/深色，背景插画随之一致；如果当前选的是第三方主题，会被替换为内置浅色/深色主题。
   - **关闭**：只隐藏教室背景，不改变 DSH 主题。
-- **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（蜡笔小猫）。
+- **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（15 枚蜡笔涂鸦）。
 - **侧边栏动画**：精简（小三角静止）/ 完整动画（小三角缓慢漂移）。完整动画默认开启；系统启用「减少动态效果」时默认精简，仍可手动切到完整动画。
 - **光标特效**：总开关、点击波纹、指针拖尾、常驻拖尾、颜色模式（自动/阿罗娜/普拉娜/自定义）、自定义颜色、尺寸、不透明度。
 
@@ -100,6 +106,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 - **与其它全屏皮肤互斥**，见上文。
 - **Windows 原生下拉菜单不可样式化**：DSH Desktop 的“应用/编辑”顶层菜单按钮位于 preload 的 open shadow root 中，插件可以访问并加主题强调/小猫；但它展开的**下拉菜单是 Electron/系统原生菜单**，不是页面 DOM，DSH 不提供扩展点。要改下拉菜单的外观或把图片放进下拉菜单，只能在 Electron 主进程/`app.asar` 层修改，超出本插件“不改 `app.asar`”的边界。
 - **光标特效层级**：共享 FX 运行时的浮层默认 z-index 极高；本适配器会在挂载后尽量把它降到 300，但这是基于 DOM 的 best-effort。如果 DSH 后续改动浮层结构，特效仍可用，只是可能盖在弹窗之上（`pointer-events: none`，不会阻挡点击）。关闭特效即可完全避免。
+- **Windows 原生标题栏高度固定**：preload 将 `--dsh-windows-titlebar-height` 写为 40px，原生最小化/最大化/关闭按钮由主进程绘制；插件只能改 Web 层标题带的视觉（背景、居中标题），不能改真实标题栏/窗口按钮高度。居中标题是 Web 覆盖层，原生菜单名与下拉仍不可样式化。
 - **未实现**：启动动画、对话消息头像（需要替换官方聊天渲染器）；这些留待后续阶段。
 - **版本基线**：按 DSH `0.2.2-rc.5` 的 Slot / 令牌契约实现；DSH 升级后如遇 Slot 名称或令牌改名，样式可能退化但不应导致页面白屏。
 
@@ -121,9 +128,9 @@ node scripts/gen-codebase-index.mjs --check
 
 安装到 desktop profile 后：
 
-- 用 `cordis_inspect_query` 查 `settings.section` / `sidebar.brand.mark` / `conversation.hero.brand.mark` / `conversation.composer.dock` 的 occupant 是否为 `dsh-skin-shittim-chest`。
-- 直接请求 `http://127.0.0.1:50606/shittim-chest/assets/sheet.css` 应返回 CSS（若被连接鉴权拦截，以页面实际加载为准）。
-- 禁用插件后确认 `body[data-dsh-shittim-chest]` 消失、注入样式与 FX canvas 被移除；必要时刷新页面。
+- 用 `cordis_inspect_query` 查 `settings.section` / `sidebar.brand.mark` / `conversation.hero.brand.mark` 的 occupant 是否为 `dsh-skin-shittim-chest`；输入框涂鸦不再占 `conversation.composer.dock`，而是由客户端注入到 `[data-composer-card]`。
+- 直接请求 `<当前 GUI origin>/shittim-chest/assets/sheet.css` 应返回 CSS（若被连接鉴权拦截，以页面实际加载为准）。
+- 检查 `[data-composer-card] > .dsh-sc-doodles` 是否存在（涂鸦层），以及设置页底部版本/样式状态。
 
 ## 素材与许可
 

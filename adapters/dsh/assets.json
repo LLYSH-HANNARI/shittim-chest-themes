@@ -41,24 +41,6 @@
     "type": "image/png",
     "cache": "immutable"
   },
-  "halo.png": {
-    "source": "core",
-    "path": "assets/arona-halo.png",
-    "type": "image/png",
-    "cache": "immutable"
-  },
-  "deco-cat-smile.png": {
-    "source": "core",
-    "path": "assets/crayon-deco-cat-smile.png",
-    "type": "image/png",
-    "cache": "immutable"
-  },
-  "deco-cat-love.png": {
-    "source": "core",
-    "path": "assets/crayon-deco-cat-love.png",
-    "type": "image/png",
-    "cache": "immutable"
-  },
   "sheet.css": {
     "source": "dsh",
     "path": "styles/shittim-chest.css",
