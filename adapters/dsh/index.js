@@ -115,7 +115,7 @@ export function normalizeConfig(raw) {
   const config = {
     backgroundMode: readEnum(incoming.backgroundMode, BACKGROUND_MODES, DEFAULTS.backgroundMode),
     backgroundOpacity: clampNumber(incoming.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
-    uiPanelOpacity: clampNumber(incoming.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.3, 1, 2),
+    uiPanelOpacity: clampNumber(incoming.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.6, 1, 2),
     glassLevel: readEnum(incoming.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
   }
   for (const key of BOOLEAN_KEYS) config[key] = readBoolean(incoming[key], DEFAULTS[key])

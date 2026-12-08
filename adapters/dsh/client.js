@@ -75,8 +75,8 @@ window.__ModuleLoader__.load({
         'brand.name': 'Shittim Chest',
         'section.label': 'Shittim Chest',
         'section.hint': 'Backdrop, decorations, and cursor effects for this browser.',
-        'appearance.title': 'Appearance',
-        'appearance.hint': 'The page palette follows the active light or dark theme; this only chooses the backdrop artwork.',
+        'appearance.title': 'Backdrop & panels',
+        'appearance.hint': 'The page palette follows the active light or dark theme; these controls tune the artwork and surface materials.',
         'background.mode': 'Backdrop',
         'background.auto': 'Auto',
         'background.day': 'Day',
@@ -109,17 +109,18 @@ window.__ModuleLoader__.load({
         'status.fx.ready': 'Effect runtime ready.',
         'status.fx.disabled': 'Effect runtime disabled.',
         'status.fx.error': 'The effect runtime could not load.',
-        'warning.styleFailed': 'The skin stylesheet did not load. The settings below still work, but the visual theme is not applied.',
+        'warning.styleFailed': 'The skin stylesheet did not load. Cursor effects and saved values still work, but backdrop, glass, and decoration settings need the stylesheet.',
         'warning.storage': 'This browser refused local storage, so changes apply only until the page is reloaded.',
         'reset': 'Reset to defaults',
+        'reset.done': 'Defaults restored.',
         'footnote': 'Defaults come from the plugin configuration. Changes on this page are stored in this browser only.',
       },
       zh: {
         'brand.name': '什亭之匣',
         'section.label': '什亭之匣',
         'section.hint': '为当前浏览器提供背景、装饰与光标特效。',
-        'appearance.title': '外观',
-        'appearance.hint': '页面配色跟随当前明暗主题；这里只选择背景插画。',
+        'appearance.title': '背景与面板',
+        'appearance.hint': '页面配色跟随当前明暗主题；这里调整背景插画与表面材质。',
         'background.mode': '背景模式',
         'background.auto': '自动',
         'background.day': '白天',
@@ -152,9 +153,10 @@ window.__ModuleLoader__.load({
         'status.fx.ready': '特效运行时已就绪。',
         'status.fx.disabled': '特效运行时已关闭。',
         'status.fx.error': '特效运行时加载失败。',
-        'warning.styleFailed': '皮肤样式加载失败。下方设置仍可使用，但视觉主题没有应用。',
+        'warning.styleFailed': '皮肤样式加载失败。光标特效与设置保存仍可用，但背景、磨砂与装饰设置需要样式表。',
         'warning.storage': '当前浏览器拒绝了本地存储，设置只在本次页面会话内生效。',
         'reset': '恢复默认',
+        'reset.done': '已恢复默认。',
         'footnote': '默认值来自插件配置；本页改动只保存在当前浏览器。',
       },
     }
@@ -191,7 +193,7 @@ window.__ModuleLoader__.load({
       const settings = {
         backgroundMode: readEnum(source.backgroundMode, BACKGROUND_MODES, DEFAULTS.backgroundMode),
         backgroundOpacity: clampNumber(source.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
-        uiPanelOpacity: clampNumber(source.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.3, 1, 2),
+        uiPanelOpacity: clampNumber(source.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.6, 1, 2),
         glassLevel: readEnum(source.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
       }
       for (const key of BOOLEAN_KEYS) settings[key] = readBoolean(source[key], DEFAULTS[key])
@@ -458,18 +460,19 @@ window.__ModuleLoader__.load({
       }, h('span', { className: 'dsh-sc-switch-thumb' }))
     }
 
-    function segmentedControl(label, options, value, onChange) {
+    function segmentedControl(label, options, value, onChange, disabled) {
       return h('div', { className: 'dsh-sc-seg', role: 'group', 'aria-label': label },
         options.map((option) => h('button', {
           key: option.value,
           type: 'button',
           className: 'dsh-sc-seg-btn',
           'aria-pressed': value === option.value ? 'true' : 'false',
+          disabled: disabled === true,
           onClick: () => onChange(option.value),
         }, option.label)))
     }
 
-    function rangeControl(label, value, min, max, step, format, onChange) {
+    function rangeControl(label, value, min, max, step, format, onChange, disabled) {
       return [
         h('input', {
           key: 'range',
@@ -480,6 +483,8 @@ window.__ModuleLoader__.load({
           step,
           value,
           'aria-label': label,
+          'aria-valuetext': format(value),
+          disabled: disabled === true,
           onChange: (event) => onChange(Number(event.target.value)),
         }),
         h('span', { key: 'value', className: 'dsh-sc-value' }, format(value)),
@@ -491,7 +496,15 @@ window.__ModuleLoader__.load({
       const settings = useSettings()
       const runtime = useRuntime()
       const store = activeSettings
+      const [resetNotice, setResetNotice] = React.useState(false)
       const fxDisabled = !settings.cursorFxEnabled
+      const trailDisabled = fxDisabled || !settings.cursorFxTrailEnabled
+
+      React.useEffect(() => {
+        if (!resetNotice) return undefined
+        const timer = window.setTimeout(() => setResetNotice(false), 2200)
+        return () => window.clearTimeout(timer)
+      }, [resetNotice])
 
       const set = (key) => (value) => {
         if (store !== null) store.set(key, value)
@@ -508,6 +521,7 @@ window.__ModuleLoader__.load({
               : ''
 
       return h('div', { className: 'dsh-sc-settings' },
+        h('div', { className: 'dsh-sc-intro' }, t('section.hint')),
         runtime.style === 'error' ? h('div', { className: 'dsh-sc-warning' }, t('warning.styleFailed')) : null,
         runtime.storage === 'error' ? h('div', { className: 'dsh-sc-warning' }, t('warning.storage')) : null,
         card(t('appearance.title'), t('appearance.hint'),
@@ -522,7 +536,7 @@ window.__ModuleLoader__.load({
             (value) => `${Math.round(value * 100)}%`, set('backgroundOpacity'),
           )),
           row(t('ui.opacity'), null, ...rangeControl(
-            t('ui.opacity'), settings.uiPanelOpacity, 0.3, 1, 0.02,
+            t('ui.opacity'), settings.uiPanelOpacity, 0.6, 1, 0.02,
             (value) => `${Math.round(value * 100)}%`, set('uiPanelOpacity'),
           )),
           row(t('glass.level'), null, segmentedControl(t('glass.level'), [
@@ -547,39 +561,43 @@ window.__ModuleLoader__.load({
             t('cursor.trail'), settings.cursorFxTrailEnabled, set('cursorFxTrailEnabled'), fxDisabled,
           )),
           row(t('cursor.trailAlways'), null, switchControl(
-            t('cursor.trailAlways'), settings.cursorFxTrailAlways, set('cursorFxTrailAlways'), fxDisabled,
+            t('cursor.trailAlways'), settings.cursorFxTrailAlways, set('cursorFxTrailAlways'), trailDisabled,
           )),
           row(t('cursor.colorMode'), null, segmentedControl(t('cursor.colorMode'), [
             { value: 'auto', label: t('cursor.auto') },
             { value: 'arona', label: t('cursor.arona') },
             { value: 'plana', label: t('cursor.plana') },
             { value: 'custom', label: t('cursor.custom') },
-          ], settings.cursorFxColorMode, set('cursorFxColorMode'))),
+          ], settings.cursorFxColorMode, set('cursorFxColorMode'), fxDisabled)),
           settings.cursorFxColorMode === 'custom'
             ? row(t('cursor.color'), null, h('input', {
               type: 'color',
               className: 'dsh-sc-color',
               value: settings.cursorFxCustomColor,
               'aria-label': t('cursor.color'),
+              disabled: fxDisabled,
               onChange: (event) => set('cursorFxCustomColor')(event.target.value),
             }))
             : null,
           row(t('cursor.scale'), null, ...rangeControl(
             t('cursor.scale'), settings.cursorFxScale, 0.5, 1.8, 0.05,
-            (value) => `${value.toFixed(2)}×`, set('cursorFxScale'),
+            (value) => `${value.toFixed(2)}×`, set('cursorFxScale'), fxDisabled,
           )),
           row(t('cursor.opacity'), null, ...rangeControl(
             t('cursor.opacity'), settings.cursorFxOpacity, 0.2, 1, 0.05,
-            (value) => `${Math.round(value * 100)}%`, set('cursorFxOpacity'),
+            (value) => `${Math.round(value * 100)}%`, set('cursorFxOpacity'), fxDisabled,
           ))),
         h('div', { className: 'dsh-sc-footer' },
-          h('div', { className: 'dsh-sc-footnote' }, t('footnote')),
+          h('div', { className: 'dsh-sc-footnote' },
+            resetNotice ? h('span', { className: 'dsh-sc-reset-note' }, t('reset.done')) : t('footnote')),
           h('button', {
             type: 'button',
             className: 'dsh-sc-reset',
             disabled: store === null,
             onClick: () => {
-              if (store !== null) store.reset()
+              if (store === null) return
+              store.reset()
+              setResetNotice(true)
             },
           }, t('reset'))))
     }
@@ -637,15 +655,17 @@ window.__ModuleLoader__.load({
     /* Cursor FX                                                           */
     /* ------------------------------------------------------------------ */
 
-    function findFxLayer() {
-      const children = document.body.children
-      for (let index = 0; index < children.length; index += 1) {
-        const node = children[index]
-        if (node.getAttribute('aria-hidden') !== 'true') continue
-        const zIndex = Number(node.style.zIndex)
-        if (Number.isFinite(zIndex) && zIndex > 100000) return node
+    function getFxRoot() {
+      const controller = window.__shittimCursorFx
+      if (controller === null || typeof controller !== 'object' || typeof controller.getInstance !== 'function') return null
+      let instance = null
+      try {
+        instance = controller.getInstance()
+      } catch {
+        return null
       }
-      return null
+      const root = instance === null || typeof instance !== 'object' ? null : instance.overlayRoot
+      return root !== null && root !== undefined && root.isConnected === true ? root : null
     }
 
     function buildFxPayload(settings) {
@@ -676,6 +696,7 @@ window.__ModuleLoader__.load({
       let clampTimer = null
       let clampAttempts = 0
       let pointerCheckTimer = null
+      let clampedRoot = null
 
       const unsubscribe = settingsStore.subscribe(() => {
         if (destroyed) return
@@ -745,6 +766,10 @@ window.__ModuleLoader__.load({
         element.setAttribute(FX_SCRIPT_ATTR, '')
         element.addEventListener('load', () => {
           if (destroyed) return
+          if (!settingsStore.getSnapshot().cursorFxEnabled) {
+            runtime.update({ fx: 'disabled' })
+            return
+          }
           runtime.update({ fx: 'ready' })
           applyNow()
           armClamp()
@@ -772,10 +797,12 @@ window.__ModuleLoader__.load({
 
       function applyNow() {
         if (destroyed) return
+        const settings = settingsStore.getSnapshot()
+        if (!settings.cursorFxEnabled) return
         const controller = window.__shittimCursorFx
         if (controller === null || typeof controller !== 'object' || typeof controller.apply !== 'function') return
         try {
-          controller.apply(buildFxPayload(settingsStore.getSnapshot()))
+          controller.apply(buildFxPayload(settings))
         } catch (error) {
           console.warn('[ShittimChest] cursor FX configuration failed:', error)
           runtime.update({ fx: 'error' })
@@ -791,9 +818,10 @@ window.__ModuleLoader__.load({
       }
 
       function clampFxLayer() {
-        const layer = findFxLayer()
-        if (layer === null) return false
-        layer.style.zIndex = FX_Z_INDEX
+        const root = getFxRoot()
+        if (root === null) return false
+        root.style.zIndex = FX_Z_INDEX
+        clampedRoot = root
         return true
       }
 
@@ -856,8 +884,9 @@ window.__ModuleLoader__.load({
         } catch {
           // Non-configurable globals are left to the runtime.
         }
-        const layer = findFxLayer()
-        if (layer !== null) layer.remove()
+        const layer = clampedRoot
+        if (layer !== null && layer.isConnected) layer.remove()
+        clampedRoot = null
         runtime.update({ fx: 'idle' })
       }
     }
@@ -905,10 +934,16 @@ window.__ModuleLoader__.load({
       if (typeof document === 'undefined' || document.body === null) return
 
       const hostDefaults = readHostDefaults()
-      const mergedDefaults = normalizeSettings({ ...DEFAULTS, ...(isObject(hostDefaults) ? hostDefaults : {}) })
       const stored = readStoredSettings()
+      const reducedMotion = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true
+      const hasStoredFx = isObject(stored.values) && Object.hasOwn(stored.values, 'cursorFxEnabled')
+      let defaults = normalizeSettings({ ...DEFAULTS, ...(isObject(hostDefaults) ? hostDefaults : {}) })
+      if (reducedMotion && !hasStoredFx) {
+        defaults = { ...defaults, cursorFxEnabled: false, cursorFxTrailAlways: false }
+      }
       activeRuntime = createStore({ style: 'loading', fx: 'idle', storage: stored.error ? 'error' : 'ok' })
-      activeSettings = createSettingsStore(mergedDefaults, stored.values, stored.error)
+      activeSettings = createSettingsStore(defaults, stored.values, stored.error)
       captureBodyState()
 
       ctx.effect(() => {

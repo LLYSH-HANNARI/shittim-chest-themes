@@ -6,13 +6,21 @@
 >
 > **只做视觉层**：不读取、不修改、不转发任何 API Key、OAuth 凭据、Cookie、登录态或模型请求体；除读取本包自己的同源静态资源外不发网络请求。
 
+## English summary
+
+- A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, an Arona hero mark, hand-drawn composer decorations, and optional cursor effects.
+- Open **Settings → Shittim Chest** to adjust backdrop mode and opacity, panel opacity, glass, decorations, and cursor effects.
+- Preferences live in this browser (`localStorage`); profile defaults come from the plugin `config` in `cordis.patch.yml`.
+- It does not patch `app.asar`, does not read credentials, and must not run beside another full-page skin.
+- Under `prefers-reduced-motion: reduce`, cursor effects default off until the user turns them on.
+
 ## 特性
 
 - **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
 - **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
 - **品牌位**：侧栏 Schale 标记与名称、空白会话 Hero 的阿罗娜头像，均通过 DSH 官方 Slot 注册，不接管官方聊天渲染器。
 - **手绘装饰**：输入框下方的蜡笔小猫装饰，可单独关闭。
-- **原生设置页**：Settings → **什亭之匣**，包含外观、装饰、光标特效三组设置。
+- **原生设置页**：Settings → **什亭之匣**，包含背景与面板、装饰、光标特效三组设置。
 - **光标特效**：点击波纹与指针拖尾，复用 `core/fx/cursor-fx.runtime.js`，按需加载、显式销毁；可在设置页关闭。
 
 ## 安装
@@ -42,11 +50,11 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 
 **Settings → 什亭之匣**：
 
-- **外观**：背景模式（自动/白天/夜晚/关闭）、背景不透明度、面板不透明度、磨砂（标准/轻量）。
+- **背景与面板**：背景模式（自动/白天/夜晚/关闭）、背景不透明度、面板不透明度（0.6–1，避免面板过度透明影响可读性）、磨砂（标准/轻量，控制菜单与浮层模糊）。
 - **装饰**：主题装饰（Hero 阿罗娜头像）、输入框装饰（蜡笔小猫）。
 - **光标特效**：总开关、点击波纹、指针拖尾、常驻拖尾、颜色模式（自动/阿罗娜/普拉娜/自定义）、自定义颜色、尺寸、不透明度。
 
-设置保存在**当前浏览器**的 `localStorage`（键名 `dsh.shittim-chest.settings.v1`），不会写回 profile 文件；换浏览器或清除站点数据会回到默认值。设置页底部的「恢复默认」只清除本页覆盖值。
+设置保存在**当前浏览器**的 `localStorage`（键名 `dsh.shittim-chest.settings.v1`），不会写回 profile 文件；换浏览器或清除站点数据会回到默认值。设置页底部的「恢复默认」只清除本页覆盖值。系统启用「减少动态效果」时，光标特效默认关闭（仍可手动开启）。
 
 ### 插件配置默认值
 
@@ -58,7 +66,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
   config:
     backgroundMode: auto          # auto | day | night | off
     backgroundOpacity: 0.6        # 0.05 - 1
-    uiPanelOpacity: 0.88          # 0.3 - 1
+    uiPanelOpacity: 0.88          # 0.6 - 1
     glassLevel: standard          # standard | lite
     showThemeDecorations: true
     showComposerDoodles: true
