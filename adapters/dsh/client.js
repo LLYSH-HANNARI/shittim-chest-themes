@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.2.7'
+    const VERSION = '0.2.8'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -69,6 +69,7 @@ window.__ModuleLoader__.load({
       '--shittim-chrome-alpha',
       '--shittim-brand-art',
       '--shittim-new-session-art',
+      '--shittim-caption-art',
       'background-image',
       'background-size',
       'background-attachment',
@@ -795,7 +796,9 @@ window.__ModuleLoader__.load({
       body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
 
       const isDark = body.hasAttribute('data-ds-dark-theme')
-      body.style.setProperty('--shittim-new-session-art', `url("${assetUrl(isDark ? 'new-session-night.png' : 'new-session-day.png')}")`)
+      const bannerArt = `url("${assetUrl(isDark ? 'new-session-night.png' : 'new-session-day.png')}")`
+      body.style.setProperty('--shittim-new-session-art', bannerArt)
+      body.style.setProperty('--shittim-caption-art', bannerArt)
       const useNightArt = settings.backgroundMode === 'night'
         || (settings.backgroundMode === 'auto' && isDark)
       const art = settings.backgroundMode === 'off'
@@ -1112,8 +1115,8 @@ window.__ModuleLoader__.load({
         style.setAttribute('data-dsh-shittim-menu', '')
         style.textContent = [
           '[role="menubar"] { gap: 2px; padding-left: 4px; }',
-          'button { border-radius: 6px; color: rgb(230 236 255 / 0.9); font-size: 12px; letter-spacing: 0.2px; }',
-          'button:hover, button[aria-expanded="true"] { background: rgb(255 255 255 / 0.08); box-shadow: inset 0 -1px 0 rgb(150 190 255 / 0.7); }',
+          'button { border-radius: 6px; color: var(--dsw-alias-label-primary); font-size: 12px; letter-spacing: 0.2px; }',
+          'button:hover, button[aria-expanded="true"] { background: var(--dsw-alias-interactive-bg-hover); box-shadow: inset 0 -1px 0 var(--dsw-alias-brand-primary); }',
         ].join('\n')
         previousPosition = button.style.position
         button.style.position = 'relative'
