@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
+from urllib.parse import quote
 
 from PIL import Image, ImageDraw
 
@@ -25,6 +26,8 @@ CSS_FILE = ROOT / "adapters" / "dsh" / "styles" / "shittim-chest.css"
 SUPERSAMPLE = 4
 BEGIN_MARKER = "/* BEGIN GENERATED SIDEBAR ART */"
 END_MARKER = "/* END GENERATED SIDEBAR ART */"
+LATTICE_BEGIN = "/* BEGIN GENERATED FOLDER LATTICE */"
+LATTICE_END = "/* END GENERATED FOLDER LATTICE */"
 
 DAY_FILL = [(18, 138, 250), (77, 194, 255), (255, 136, 188)]
 DAY_STROKE = [(18, 138, 250), (255, 136, 188)]
@@ -136,6 +139,87 @@ def data_uri(path: Path) -> str:
     return f'url("data:image/png;base64,{encoded}")'
 
 
+def folder_lattice(night: bool, active: bool) -> str:
+    """Port of the Antigravity 140x34 triangular folder lattice."""
+    size = 12.0
+    height = size * 0.866
+    half = size / 2
+    seed = 73
+
+    def rand() -> float:
+        nonlocal seed
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        return seed / 0x7FFFFFFF
+
+    palette = ["#C2A8FF", "#9F7BFF", "#6EE7FF"] if night else ["#128AFA", "#4DC2FF", "#FF88BC"]
+    max_fill = 0.26 if active else 0.15
+    max_stroke = (0.28 if active else 0.16) if night else (0.24 if active else 0.14)
+    cells: list[str] = []
+
+    for row in range(3):
+        y0 = row * height + 1.4
+        y1 = y0 + height
+        for col in range(6, 24):
+            cx = col * half
+            t = max(0.0, min(1.0, (cx - 34) / 106))
+            fade = t ** 1.55
+            rnd = rand()
+            if t <= 0.04 or fade * (0.55 + rnd * 0.75) < 0.09:
+                continue
+            point_up = (row + col) % 2 == 0
+            xl = cx - half
+            xr = cx + half
+            if point_up:
+                path = f"M{cx:.1f},{y0:.1f} L{xr:.1f},{y1:.1f} L{xl:.1f},{y1:.1f} Z"
+            else:
+                path = f"M{xl:.1f},{y0:.1f} L{xr:.1f},{y0:.1f} L{cx:.1f},{y1:.1f} Z"
+            color = palette[2] if rnd > 0.84 else (palette[1] if (row + col) % 3 == 0 else palette[0])
+            fill = max_fill * fade * (0.48 + rnd * 0.62)
+            stroke = ""
+            if t > 0.56 and rnd > 0.35:
+                stroke = f' stroke="{color}" stroke-opacity="{max_stroke * fade:.3f}" stroke-width="0.6" stroke-linejoin="round"'
+            cells.append(f'<path d="{path}" fill="{color}" fill-opacity="{fill:.3f}"{stroke}/>')
+
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="34" viewBox="0 0 140 34" '
+        'preserveAspectRatio="xMaxYMid slice" fill="none">' + "".join(cells) + "</svg>"
+    )
+    return 'url("data:image/svg+xml,' + quote(svg, safe="") + '")'
+
+
+def replace_block(css: str, begin: str, end: str, block: str) -> str:
+    if begin in css and end in css:
+        head, rest = css.split(begin, 1)
+        _old, tail = rest.split(end, 1)
+        return head.rstrip() + "\n\n" + block + "\n" + tail.lstrip()
+    return css.rstrip() + "\n\n" + block + "\n"
+
+
+def write_lattice_block() -> None:
+    light = [
+        ("--shittim-folder-lattice-idle", folder_lattice(False, False)),
+        ("--shittim-folder-lattice-open", folder_lattice(False, True)),
+    ]
+    dark = [
+        ("--shittim-folder-lattice-idle", folder_lattice(True, False)),
+        ("--shittim-folder-lattice-open", folder_lattice(True, True)),
+    ]
+    block = "\n".join([
+        LATTICE_BEGIN,
+        "body[data-dsh-shittim-chest] {",
+        *[f"  {name}: {value};" for name, value in light],
+        "}",
+        "",
+        "body[data-dsh-shittim-chest][data-ds-dark-theme] {",
+        *[f"  {name}: {value};" for name, value in dark],
+        "}",
+        LATTICE_END,
+    ])
+    css = CSS_FILE.read_text(encoding="utf-8")
+    CSS_FILE.write_text(replace_block(css, LATTICE_BEGIN, LATTICE_END, block), encoding="utf-8", newline="\n")
+    print(f"updated {CSS_FILE.relative_to(ROOT)}")
+
+
 def write_css_block() -> None:
     light = [
         ("--shittim-tri-a", OUT / "sidebar-tri-a-day.png"),
@@ -185,6 +269,7 @@ def main() -> None:
         target = OUT / f"sidebar-schale-{suffix}.png"
         print(f"wrote {target.relative_to(ROOT)} ({target.stat().st_size} bytes)")
     write_css_block()
+    write_lattice_block()
 
 
 if __name__ == "__main__":
