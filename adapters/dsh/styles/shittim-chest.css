@@ -137,22 +137,47 @@ body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarC
  * ------------------------------------------------------------------------- */
 
 body[data-dsh-shittim-chest] [data-row-key^="workspace:"] {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: transparent;
+  border-radius: 6px;
   font-weight: 600;
-  border-radius: 8px;
-  background-image:
-    linear-gradient(90deg, var(--shittim-folder-edge) 0 2px, transparent 2px),
-    linear-gradient(105deg, transparent 0 6px, var(--shittim-folder-tint) 6px calc(100% - 4px), transparent calc(100% - 4px)),
-    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0);
-  background-repeat: no-repeat, no-repeat, repeat-y;
-  background-size: 100% 100%, 100% 100%, 7px 7px;
-  background-position: 0 0, 0 0, right 5px center;
 }
 
-body[data-dsh-shittim-chest] [data-row-key^="workspace:"][aria-expanded="true"] {
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"]::before {
+  content: "";
+  position: absolute;
+  inset: 1px 4px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 4px;
+  transform: skewX(-10deg);
+  overflow: hidden;
+  background-color: var(--shittim-folder-tint);
   background-image:
-    linear-gradient(90deg, var(--shittim-brand) 0 2px, transparent 2px),
-    linear-gradient(105deg, transparent 0 6px, var(--shittim-folder-tint-open) 6px calc(100% - 4px), transparent calc(100% - 4px)),
-    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0);
+    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0),
+    linear-gradient(90deg, var(--shittim-folder-tint) 0%, transparent 72%);
+  background-size: 7px 7px, 100% 100%;
+  background-position: right 4px center, 0 0;
+  background-repeat: repeat-y, no-repeat;
+  border: 1px solid var(--shittim-folder-edge);
+  box-shadow: inset 3px 0 0 var(--shittim-folder-edge);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"][aria-expanded="true"]::before {
+  background-color: var(--shittim-folder-tint-open);
+  background-image:
+    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0),
+    linear-gradient(90deg, var(--shittim-folder-tint-open) 0%, transparent 76%);
+  border-color: var(--shittim-folder-edge);
+  box-shadow: inset 3px 0 0 var(--shittim-brand);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"]:hover::before {
+  background-color: var(--shittim-folder-tint-open);
+  border-color: var(--shittim-folder-edge);
+  box-shadow: inset 3px 0 0 var(--shittim-brand);
 }
 
 body[data-dsh-shittim-chest] [data-row-key^="workspace:"] > :first-child {
