@@ -960,6 +960,86 @@ window.__ModuleLoader__.load({
     }
 
     /* ------------------------------------------------------------------ */
+    /* Windows caption menu decoration                                     */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * The Windows caption menu is a preload-owned open shadow root. The native
+     * dropdown it opens cannot be styled by a web plugin, but the menubar it
+     * renders is reachable: add a themed accent and perch the wink cat on the
+     * application button. Decoration only; the menu's behavior is untouched.
+     */
+    function installWindowsMenuDecoration() {
+      let host = null
+      let shadow = null
+      let style = null
+      let cat = null
+      let button = null
+      let previousPosition = ''
+      let observer = null
+
+      const install = () => {
+        if (shadow !== null) return true
+        const candidate = document.querySelector('[data-windows-menu]')
+        if (candidate === null || candidate.shadowRoot === null) return false
+        const menuBar = candidate.shadowRoot.querySelector('[role="menubar"]')
+        if (menuBar === null) return false
+        const firstButton = menuBar.querySelector('button')
+        if (firstButton === null) return false
+        host = candidate
+        shadow = candidate.shadowRoot
+        button = firstButton
+        style = document.createElement('style')
+        style.setAttribute('data-dsh-shittim-menu', '')
+        style.textContent = [
+          '[role="menubar"] { gap: 4px; }',
+          'button { border-radius: 8px; }',
+          'button:hover, button[aria-expanded="true"] { box-shadow: inset 0 -2px 0 var(--dsw-alias-brand-primary); }',
+        ].join('\n')
+        previousPosition = button.style.position
+        button.style.position = 'relative'
+        cat = document.createElement('span')
+        cat.setAttribute('data-dsh-shittim-cat', '')
+        cat.setAttribute('aria-hidden', 'true')
+        cat.style.cssText = [
+          'position:absolute',
+          'right:1px',
+          'bottom:-6px',
+          'width:15px',
+          'height:15px',
+          'pointer-events:none',
+          'background:var(--shittim-cat-wink, none) center / contain no-repeat',
+        ].join(';')
+        button.appendChild(cat)
+        shadow.appendChild(style)
+        if (observer !== null) {
+          observer.disconnect()
+          observer = null
+        }
+        return true
+      }
+
+      if (!install()) {
+        observer = new MutationObserver(() => {
+          install()
+        })
+        observer.observe(document.body, { childList: true })
+      }
+
+      return () => {
+        if (observer !== null) observer.disconnect()
+        if (cat !== null) cat.remove()
+        if (style !== null) style.remove()
+        if (button !== null) button.style.position = previousPosition
+        host = null
+        shadow = null
+        style = null
+        cat = null
+        button = null
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Registration                                                        */
     /* ------------------------------------------------------------------ */
 
@@ -1085,6 +1165,7 @@ window.__ModuleLoader__.load({
       }, 'dsh-skin-shittim-chest: stylesheet')
 
       ctx.effect(() => installCursorFx(), 'dsh-skin-shittim-chest: cursor effects')
+      ctx.effect(() => installWindowsMenuDecoration(), 'dsh-skin-shittim-chest: Windows caption menu')
       ctx.effect(() => registerSlots(ctx), 'dsh-skin-shittim-chest: slot occupants')
     }
 

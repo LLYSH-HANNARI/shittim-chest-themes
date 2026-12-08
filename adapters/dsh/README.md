@@ -8,19 +8,23 @@
 
 ## English summary
 
-- A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, an Arona hero mark, hand-drawn composer decorations, and optional cursor effects.
+- A native DSH Web-client skin: day/night classroom backdrop, DSH token theming, a Schale sidebar mark/name, floating sidebar shards and a bottom-right Schale watermark, an Arona hero mark, hand-drawn composer decorations, and optional cursor effects.
+- Dialogs and web menus use opaque surfaces so the wallpaper never shows through their text.
 - Open **Settings → Shittim Chest** to adjust backdrop mode and opacity, panel opacity, glass, decorations, and cursor effects.
 - **Auto** follows the DSH light/dark preference; **Day/Night** also switches the DSH theme preference (`system`/`light`/`dark`).
 - Preferences live in this browser (`localStorage`); profile defaults come from the plugin `config` in `cordis.patch.yml`.
 - It does not patch `app.asar`, does not read credentials, and must not run beside another full-page skin.
-- Under `prefers-reduced-motion: reduce`, cursor effects default off until the user turns them on.
+- Under `prefers-reduced-motion: reduce`, cursor effects default off and the sidebar shard drift stops.
 
 ## 特性
 
 - **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
 - **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
-- **品牌位**：侧栏 Schale 标记与名称、空白会话 Hero 的阿罗娜头像，均通过 DSH 官方 Slot 注册，不接管官方聊天渲染器。
+- **侧栏装饰**：Schale 标记与名称、两层漂浮小三角纹理、右下角半透明 Schale 水印；三角纹理在减少动态效果时停止漂移。
+- **不透明弹层**：设置/确认等对话框与 Web 菜单使用不透明表面，避免透出背景文字；遮罩仍保持半透明。
+- **品牌位**：空白会话 Hero 的阿罗娜头像通过官方 Slot 注册，不接管官方聊天渲染器。
 - **手绘装饰**：输入框下方的蜡笔小猫装饰，可单独关闭。
+- **Windows 标题栏菜单**：为“应用/编辑”顶层菜单按钮加主题强调，并在“应用”按钮右下角加 `crayon-deco-cat-wink.png` 小猫；原生下拉菜单由 Electron/系统绘制，Web 插件无法样式化（见下方限制）。
 - **原生设置页**：Settings → **什亭之匣**，包含背景与面板、装饰、光标特效三组设置。
 - **光标特效**：点击波纹与指针拖尾，复用 `core/fx/cursor-fx.runtime.js`，按需加载、显式销毁；可在设置页关闭。
 
@@ -91,8 +95,9 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 - **仅 Web 客户端**：插件入口是 `dsh.client`（`platform: web`）；不适用于 DSH 的无 Web 形态。
 - **浏览器本地偏好**：每个浏览器各自保存设置，不做跨浏览器同步。
 - **与其它全屏皮肤互斥**，见上文。
+- **Windows 原生下拉菜单不可样式化**：DSH Desktop 的“应用/编辑”顶层菜单按钮位于 preload 的 open shadow root 中，插件可以访问并加主题强调/小猫；但它展开的**下拉菜单是 Electron/系统原生菜单**，不是页面 DOM，DSH 不提供扩展点。要改下拉菜单的外观或把图片放进下拉菜单，只能在 Electron 主进程/`app.asar` 层修改，超出本插件“不改 `app.asar`”的边界。
 - **光标特效层级**：共享 FX 运行时的浮层默认 z-index 极高；本适配器会在挂载后尽量把它降到 300，但这是基于 DOM 的 best-effort。如果 DSH 后续改动浮层结构，特效仍可用，只是可能盖在弹窗之上（`pointer-events: none`，不会阻挡点击）。关闭特效即可完全避免。
-- **未实现**：启动动画、对话头像/输入框涂鸦的 DOM 装饰（需要新的 DSH 扩展点或更脆弱的 DOM 选择器）；这些留待后续阶段。
+- **未实现**：启动动画、对话消息头像（需要替换官方聊天渲染器）；这些留待后续阶段。
 - **版本基线**：按 DSH `0.2.2-rc.5` 的 Slot / 令牌契约实现；DSH 升级后如遇 Slot 名称或令牌改名，样式可能退化但不应导致页面白屏。
 
 ## 开发与验证
@@ -106,6 +111,9 @@ node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters
 
 # 仓库按需索引（不改被索引文件时应通过）
 node scripts/gen-codebase-index.mjs --check
+
+# 重新生成侧栏三角纹理、Schale 水印，并把 PNG 数据内联进 styles/shittim-chest.css
+& '<workspace python>' adapters/dsh/tools/generate-sidebar-art.py
 ```
 
 安装到 desktop profile 后：

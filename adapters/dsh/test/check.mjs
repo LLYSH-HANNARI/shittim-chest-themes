@@ -190,6 +190,23 @@ check(host.includes("kind: 'prefix'"), 'host registers a prefix route')
 const css = read('styles/shittim-chest.css').replace(/\/\*[\s\S]*?\*\//g, '')
 const scopedSelector = /^(?:html\[[^\]]+\]\s+)?body\[data-dsh-shittim-chest\]/
 
+function splitSelectors(header) {
+  const parts = []
+  let depth = 0
+  let start = 0
+  for (let index = 0; index < header.length; index += 1) {
+    const character = header[index]
+    if (character === '(') depth += 1
+    else if (character === ')') depth = Math.max(0, depth - 1)
+    else if (character === ',' && depth === 0) {
+      parts.push(header.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+  parts.push(header.slice(start).trim())
+  return parts.filter(Boolean)
+}
+
 function* styleRules(source) {
   let index = 0
   while (index < source.length) {
@@ -217,7 +234,7 @@ function* styleRules(source) {
 let ruleCount = 0
 for (const rule of styleRules(css)) {
   ruleCount += 1
-  for (const selector of rule.header.split(',').map((value) => value.trim()).filter(Boolean)) {
+  for (const selector of splitSelectors(rule.header)) {
     check(scopedSelector.test(selector), `CSS selector is scoped: ${selector.slice(0, 80)}`)
   }
   check(!rule.body.includes('!important'), `CSS rule avoids !important: ${rule.header.slice(0, 60)}`)
