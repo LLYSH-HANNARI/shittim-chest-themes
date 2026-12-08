@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url'
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = readFileSync(path.join(PACKAGE_ROOT, 'client.js'), 'utf8')
-const CSS_TEXT = 'body[data-dsh-shittim-chest]{color:red}'
 
 function createElement(tagName) {
   const element = {
@@ -162,7 +161,6 @@ function createContext(options = {}) {
       observe() {}
       disconnect() {}
     },
-    fetch: async () => ({ ok: true, text: async () => CSS_TEXT }),
     console,
     setTimeout: globalThis.setTimeout,
     clearTimeout: globalThis.clearTimeout,
@@ -254,17 +252,17 @@ test('registers every slot with the expected id and order', async () => {
   for (const entry of registered) assert.equal(typeof entry.component, 'function')
 })
 
-test('applies the stylesheet and the body state after the fetch resolves', async () => {
+test('applies the body state immediately and links the stylesheet', async () => {
   const { body, head } = await loadAndApply()
   assert.equal(body.getAttribute('data-dsh-shittim-chest'), '')
   assert.equal(body.getAttribute('data-shittim-bg'), 'auto')
   assert.equal(body.getAttribute('data-shittim-glass'), 'standard')
   assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.88')
-  assert.equal(body.style.getPropertyValue('--shittim-bg-opacity'), '0.6')
-  assert.match(body.style.getPropertyValue('--shittim-art-day'), /^url\("http:\/\/127\.0\.0\.1:50606\/shittim-chest\/assets\/bg-room-day\.jpg\?v=/)
-  const style = head.children.find((node) => node.getAttribute('data-dsh-shittim-chest-css') === '')
-  assert.ok(style !== undefined, 'stylesheet element was appended')
-  assert.equal(style.textContent, CSS_TEXT)
+  assert.equal(body.style.getPropertyValue('background-size'), 'cover')
+  assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
+  const link = head.children.find((node) => node.getAttribute('data-dsh-shittim-chest-css') === '')
+  assert.ok(link !== undefined, 'stylesheet link was appended')
+  assert.match(link.href, /\/shittim-chest\/assets\/sheet\.css\?v=/)
 })
 
 test('uses host defaults and stored browser overrides', async () => {
@@ -273,7 +271,8 @@ test('uses host defaults and stored browser overrides', async () => {
     stored: { version: 1, values: { backgroundOpacity: 0.3 } },
   })
   assert.equal(body.getAttribute('data-shittim-bg'), 'night')
-  assert.equal(body.style.getPropertyValue('--shittim-bg-opacity'), '0.3')
+  assert.match(body.style.getPropertyValue('background-image'), /bg-room-night\.jpg\?v=/)
+  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.7\)/)
 })
 
 test('cleans up attributes, styles, slots, and listeners on dispose', async () => {
@@ -283,7 +282,7 @@ test('cleans up attributes, styles, slots, and listeners on dispose', async () =
   }
   assert.equal(body.getAttribute('data-dsh-shittim-chest'), null)
   assert.equal(body.getAttribute('data-shittim-bg'), null)
-  assert.equal(body.style.getPropertyValue('--shittim-bg-opacity'), '')
+  assert.equal(body.style.getPropertyValue('background-image'), '')
   assert.equal(head.children.some((node) => node.getAttribute('data-dsh-shittim-chest-css') === ''), false)
   assert.ok(disposed.includes('settings.section'))
   assert.ok(disposed.includes('sidebar.brand.mark'))

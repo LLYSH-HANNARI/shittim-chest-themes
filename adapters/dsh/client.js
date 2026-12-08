@@ -64,10 +64,12 @@ window.__ModuleLoader__.load({
     ]
     const BODY_PROPERTIES = [
       '--shittim-chrome-alpha',
-      '--shittim-bg-opacity',
-      '--shittim-art-day',
-      '--shittim-art-night',
       '--shittim-brand-art',
+      'background-image',
+      'background-size',
+      'background-attachment',
+      'background-position',
+      'background-repeat',
     ]
 
     const DICT = {
@@ -624,10 +626,28 @@ window.__ModuleLoader__.load({
       body.toggleAttribute('data-shittim-decor-off', !settings.showThemeDecorations)
       body.toggleAttribute('data-shittim-doodles-off', !settings.showComposerDoodles)
       body.style.setProperty('--shittim-chrome-alpha', String(settings.uiPanelOpacity))
-      body.style.setProperty('--shittim-bg-opacity', String(settings.backgroundOpacity))
-      body.style.setProperty('--shittim-art-day', `url("${assetUrl('bg-room-day.jpg')}")`)
-      body.style.setProperty('--shittim-art-night', `url("${assetUrl('bg-room-night.jpg')}")`)
       body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
+
+      const isDark = body.hasAttribute('data-ds-dark-theme')
+      const useNightArt = settings.backgroundMode === 'night'
+        || (settings.backgroundMode === 'auto' && isDark)
+      const art = settings.backgroundMode === 'off'
+        ? null
+        : assetUrl(useNightArt ? 'bg-room-night.jpg' : 'bg-room-day.jpg')
+      const veilAlpha = Math.max(0, Math.min(1, 1 - settings.backgroundOpacity))
+      const veil = isDark
+        ? `linear-gradient(rgba(13, 16, 38, ${veilAlpha}), rgba(13, 16, 38, ${veilAlpha}))`
+        : `linear-gradient(rgba(240, 248, 255, ${veilAlpha}), rgba(240, 248, 255, ${veilAlpha}))`
+      const scrim = isDark
+        ? 'linear-gradient(180deg, rgba(6, 8, 22, 0.7), rgba(10, 12, 30, 0.55))'
+        : 'linear-gradient(180deg, rgba(238, 247, 255, 0.5), rgba(255, 255, 255, 0.62))'
+      const layers = [veil, scrim]
+      if (art !== null) layers.push(`url("${art}")`)
+      body.style.setProperty('background-image', layers.join(', '))
+      body.style.setProperty('background-size', 'cover')
+      body.style.setProperty('background-attachment', 'fixed')
+      body.style.setProperty('background-position', 'center')
+      body.style.setProperty('background-repeat', 'no-repeat')
     }
 
     function restoreBodyState() {
@@ -899,9 +919,11 @@ window.__ModuleLoader__.load({
       const disposers = []
       const register = (slotName, options, Component) => {
         try {
-          const registration = Object.assign({ name: slotName }, options)
-          if (localeService !== null) registration.locale = NS
-          const dispose = ctx.slots.inject(slotName, () => ctx.slots.register(registration, Component))
+          const dispose = ctx.slots.inject(slotName, () => {
+            const registration = Object.assign({ name: slotName }, options)
+            if (localeService !== null) registration.locale = NS
+            return ctx.slots.register(registration, Component)
+          })
           if (typeof dispose === 'function') disposers.push(dispose)
         } catch (error) {
           console.warn(`[ShittimChest] slot ${slotName} could not be registered:`, error)
@@ -971,40 +993,37 @@ window.__ModuleLoader__.load({
       }, 'dsh-skin-shittim-chest: locale dictionaries')
 
       ctx.effect(() => {
-        const controller = new AbortController()
-        const style = document.createElement('style')
-        style.setAttribute(CSS_ATTR, '')
-        let ready = false
-        const sync = () => {
-          if (!ready) return
-          applyBodyState(activeSettings.getSnapshot())
-        }
+        const sync = () => applyBodyState(activeSettings.getSnapshot())
         const unsubscribe = activeSettings.subscribe(sync)
-        fetch(assetUrl('sheet.css'), { credentials: 'same-origin', signal: controller.signal })
-          .then((response) => {
-            if (!response.ok) throw new Error(`HTTP ${response.status}`)
-            return response.text()
-          })
-          .then((css) => {
-            if (controller.signal.aborted) return
-            style.textContent = css
-            document.head.appendChild(style)
-            ready = true
-            activeRuntime.update({ style: 'ready' })
-            sync()
-          })
-          .catch((error) => {
-            if (controller.signal.aborted) return
-            console.warn('[ShittimChest] stylesheet failed to load:', error)
-            activeRuntime.update({ style: 'error' })
-          })
+        const themeObserver = new MutationObserver(sync)
+        themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+        sync()
         return () => {
-          controller.abort()
           unsubscribe()
-          style.remove()
+          themeObserver.disconnect()
           restoreBodyState()
         }
-      }, 'dsh-skin-shittim-chest: stylesheet and body state')
+      }, 'dsh-skin-shittim-chest: body state')
+
+      ctx.effect(() => {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = assetUrl('sheet.css')
+        link.setAttribute(CSS_ATTR, '')
+        const onLoad = () => activeRuntime.update({ style: 'ready' })
+        const onError = () => {
+          console.warn('[ShittimChest] stylesheet failed to load')
+          activeRuntime.update({ style: 'error' })
+        }
+        link.addEventListener('load', onLoad, { once: true })
+        link.addEventListener('error', onError, { once: true })
+        document.head.appendChild(link)
+        return () => {
+          link.removeEventListener('load', onLoad)
+          link.removeEventListener('error', onError)
+          link.remove()
+        }
+      }, 'dsh-skin-shittim-chest: stylesheet')
 
       ctx.effect(() => installCursorFx(), 'dsh-skin-shittim-chest: cursor effects')
       ctx.effect(() => registerSlots(ctx), 'dsh-skin-shittim-chest: slot occupants')

@@ -10,13 +10,10 @@
 
 body[data-dsh-shittim-chest] {
   --shittim-chrome-alpha: 0.88;
-  --shittim-bg-opacity: 0.6;
   --shittim-accent: #128afa;
   --shittim-accent-strong: #0b6ed6;
   --shittim-accent-sub: #ff88bc;
   --shittim-text-on-accent: #ffffff;
-  --shittim-scrim: linear-gradient(180deg, rgb(238 247 255 / 0.34) 0%, rgb(255 255 255 / 0.56) 100%);
-  --shittim-base: rgb(240 248 255 / 0.74);
   --shittim-layer-1: rgb(250 253 255 / calc(var(--shittim-chrome-alpha) * 1));
   --shittim-layer-2: rgb(240 247 255 / calc(var(--shittim-chrome-alpha) * 0.98));
   --shittim-layer-3: rgb(230 241 255 / calc(var(--shittim-chrome-alpha) * 0.96));
@@ -51,8 +48,6 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-accent-strong: #e1d4ff;
   --shittim-accent-sub: #6ee7ff;
   --shittim-text-on-accent: #140d2e;
-  --shittim-scrim: linear-gradient(180deg, rgb(6 8 22 / 0.64) 0%, rgb(10 12 30 / 0.44) 100%);
-  --shittim-base: rgb(13 16 38 / 0.78);
   --shittim-layer-1: rgb(24 20 58 / calc(var(--shittim-chrome-alpha) * 1));
   --shittim-layer-2: rgb(32 26 74 / calc(var(--shittim-chrome-alpha) * 1));
   --shittim-layer-3: rgb(42 34 92 / calc(var(--shittim-chrome-alpha) * 0.98));
@@ -83,52 +78,9 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
 }
 
 /* ---------------------------------------------------------------------------
- * Background: a fixed image layer plus a theme-aware scrim. The app frame and
- * columns read the semi-transparent alias tokens below, so the artwork shows
- * through without repeating it on every surface.
+ * Background: the browser half paints the fixed artwork and its scrim as the
+ * body background, so the semi-transparent alias tokens below reveal it.
  * ------------------------------------------------------------------------- */
-
-body[data-dsh-shittim-chest]::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: var(--shittim-bg-art, none);
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  opacity: var(--shittim-bg-opacity, 0.6);
-}
-
-body[data-dsh-shittim-chest]::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--shittim-scrim);
-}
-
-body[data-dsh-shittim-chest] {
-  --shittim-bg-art: var(--shittim-art-day, none);
-}
-
-body[data-dsh-shittim-chest][data-ds-dark-theme] {
-  --shittim-bg-art: var(--shittim-art-night, none);
-}
-
-body[data-dsh-shittim-chest][data-shittim-bg="day"] {
-  --shittim-bg-art: var(--shittim-art-day, none);
-}
-
-body[data-dsh-shittim-chest][data-shittim-bg="night"] {
-  --shittim-bg-art: var(--shittim-art-night, none);
-}
-
-body[data-dsh-shittim-chest][data-shittim-bg="off"] {
-  --shittim-bg-art: none;
-}
 
 body[data-dsh-shittim-chest] #root {
   background: transparent;
@@ -139,7 +91,7 @@ body[data-dsh-shittim-chest] #root {
  * ------------------------------------------------------------------------- */
 
 body[data-dsh-shittim-chest] {
-  --dsw-alias-bg-base: var(--shittim-base);
+  --dsw-alias-bg-base: transparent;
   --dsw-alias-bg-layer-1: var(--shittim-layer-1);
   --dsw-alias-bg-layer-2: var(--shittim-layer-2);
   --dsw-alias-bg-layer-3: var(--shittim-layer-3);
