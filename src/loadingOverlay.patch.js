@@ -2626,6 +2626,12 @@ function setupBackgroundController(win) {
               document.querySelectorAll("[data-shittim-sidebar='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-sidebar");
               });
+              document.querySelectorAll("[data-shittim-dialog-backdrop='1']").forEach((el) => {
+                el.removeAttribute("data-shittim-dialog-backdrop");
+              });
+              document.querySelectorAll("[data-shittim-settings-modal='1']").forEach((el) => {
+                el.removeAttribute("data-shittim-settings-modal");
+              });
             };
 
             const ensureStickyClearStyle = (enabled) => {
@@ -3424,7 +3430,7 @@ function setupBackgroundController(win) {
                 "opacity: 1 !important; filter: brightness(1.08) !important; background-position: -35% 0 !important;";
 
               const popupOpenGuard =
-                ':not([data-state="closed"]):not([data-closed]):not([hidden]):not([aria-hidden="true"]):not([data-shittim-popup-empty="1"]):not([data-shittim-popup-stale="1"])';
+                ':not([data-state="closed"]):not([data-closed]):not([hidden]):not([aria-hidden="true"]):not([data-shittim-popup-empty="1"]):not([data-shittim-popup-stale="1"]):not([data-shittim-dialog-backdrop="1"])';
 
               const rules = [
                 ":root {",
@@ -4358,8 +4364,17 @@ function setupBackgroundController(win) {
                 "  border-radius: var(--shittim-radius-lg) !important;",
                 "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-lg) !important;",
                 "}",
-                '[role="dialog"]' + popupOpenGuard + ' {',
+                '[role="dialog"]' + popupOpenGuard + ', [data-shittim-settings-modal="1"] {',
                 buildLayeredBgProps(dialogBgLayers).join(" "),
+                "}",
+                '[data-shittim-settings-modal="1"] {',
+                "  background-color: var(--shittim-surface-popup) !important;",
+                "  color: var(--shittim-text-primary) !important;",
+                "  backdrop-filter: var(--shittim-blur-float) !important;",
+                "  -webkit-backdrop-filter: var(--shittim-blur-float) !important;",
+                "  border: 1px solid var(--shittim-border) !important;",
+                "  border-radius: var(--shittim-radius-lg) !important;",
+                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-lg) !important;",
                 "}",
                 ':is([data-radix-popper-content-wrapper], [role="tooltip"], [data-side]) :is([class*="bg-popover"], [class*="bg-card"], [class*="bg-background"], [class*="bg-muted"], [data-side]) {',
                 "  background-color: transparent !important;",
@@ -4456,10 +4471,52 @@ function setupBackgroundController(win) {
                 "}",
                 newConvBtnSelector + ", " + newConvBtnSelector + " :is(span, div, svg, path) {",
                 "  color: var(--shittim-campaign-text) !important;",
+                "}",
+
+                /* 8. Settings 分段胶囊切换按钮（日间晴空蓝 / 夜间星海紫高实主题胶囊） */
+                '[data-shittim-capsule-track="1"] {',
+                "  background-color: " + (isNight ? "rgba(18, 12, 46, 0.72)" : "rgba(18, 138, 250, 0.10)") + " !important;",
+                "  background-image: none !important;",
+                "  border: 1px solid var(--shittim-hairline) !important;",
+                "  border-radius: 9999px !important;",
+                "  box-shadow: inset 0 1px 2px " + (isNight ? "rgba(4, 2, 16, 0.45)" : "rgba(18, 96, 176, 0.10)") + " !important;",
+                "}",
+                '[data-shittim-capsule-track="1"] [data-shittim-capsule-item="1"]:not([data-shittim-capsule-active="1"]) {',
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border-color: transparent !important;",
+                "  box-shadow: none !important;",
+                "  border-radius: 9999px !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;",
+                "}",
+                '[data-shittim-capsule-track="1"] [data-shittim-capsule-item="1"]:not([data-shittim-capsule-active="1"]):is(button, [role="radio"], [role="tab"]) :is(span, svg, div) {',
+                "  color: inherit !important;",
+                "}",
+                '[data-shittim-capsule-track="1"] [data-shittim-capsule-item="1"]:not([data-shittim-capsule-active="1"]):hover {',
+                "  background-color: var(--shittim-surface-hover) !important;",
+                "  color: var(--shittim-text-primary) !important;",
+                "}",
+                '[data-shittim-capsule-track="1"]:not([data-shittim-capsule-has-thumb="1"]) [data-shittim-capsule-item="1"][data-shittim-capsule-active="1"], [data-shittim-capsule-track="1"] [data-shittim-capsule-thumb="1"] {',
+                "  background-color: " + (isNight ? "#8E6BFF" : "#128AFA") + " !important;",
+                "  background-image: " + (isNight ? "linear-gradient(135deg, #A384FF 0%, #7C5CE6 100%)" : "linear-gradient(135deg, #2CA8FF 0%, #128AFA 100%)") + " !important;",
+                "  border: 1px solid " + (isNight ? "rgba(226, 210, 255, 0.36)" : "rgba(255, 255, 255, 0.45)") + " !important;",
+                "  border-radius: 9999px !important;",
+                "  box-shadow: " + (isNight ? "inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 8px rgba(124, 92, 230, 0.42)" : "inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 2px 6px rgba(18, 138, 250, 0.30)") + " !important;",
+                "}",
+                '[data-shittim-capsule-track="1"] [data-shittim-capsule-item="1"][data-shittim-capsule-active="1"] {',
+                "  color: #FFFFFF !important;",
+                "  font-weight: 600 !important;",
+                "}",
+                '[data-shittim-capsule-track="1"] [data-shittim-capsule-item="1"][data-shittim-capsule-active="1"] :is(span, svg, div) {',
+                "  color: #FFFFFF !important;",
                 "}"
               ];
 
-              styleEl.textContent = rules.filter(Boolean).join(" ");
+              const nextCss = rules.filter(Boolean).join(" ");
+              if (styleEl.textContent !== nextCss) {
+                styleEl.textContent = nextCss;
+              }
             };
 
             const detectIsDarkTheme = () => {
@@ -5192,19 +5249,24 @@ function setupBackgroundController(win) {
               if (!forceRescan && !startupNeedAnchors && window.__shittimAppliedKey === stateKey) {
                 syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
                 syncSidebarFolders(themeEnabled);
+                syncSettingsCapsuleToggles(themeEnabled);
                 if (typeof window.__shittimCheckStartupHydration === "function") {
                   window.__shittimCheckStartupHydration();
                 }
                 markFirstPaintReady(isBgEnabled ? targetUrl : "");
                 return;
               }
+              const stateChanged = window.__shittimAppliedKey !== stateKey;
               window.__shittimAppliedKey = stateKey;
 
-              // 仅在配置/主题变化或显式重扫时才清理并重新采集目标
-              clearPreviousOverrides();
+              // 仅在关闭主题或主题状态实质变化时才全量清理，防止点击重扫撕裂顶栏与设置弹窗引起闪烁
+              if (!themeEnabled || stateChanged) {
+                clearPreviousOverrides();
+              }
 
               if (!themeEnabled) {
                 syncSidebarFolders(false);
+                syncSettingsCapsuleToggles(false);
                 if (typeof window.__shittimClearSidebarActions === "function") {
                   window.__shittimClearSidebarActions();
                 }
@@ -5216,11 +5278,12 @@ function setupBackgroundController(win) {
 
               if (isBgEnabled) {
                 fullWrappers.forEach((el) => {
+                  if (el.getAttribute("data-shittim-bg-cleared") === "1") return;
                   el.setAttribute("data-shittim-bg-cleared", "1");
                   el.style.setProperty("background-color", "transparent", "important");
                 });
                 stickyWrappers.forEach((el) => {
-                  if (targets.has(el)) return;
+                  if (targets.has(el) || el.getAttribute("data-shittim-bg-cleared") === "1") return;
                   el.setAttribute("data-shittim-bg-cleared", "1");
                   el.style.setProperty("background-color", "transparent", "important");
                   el.style.setProperty("background-image", "none", "important");
@@ -5231,7 +5294,7 @@ function setupBackgroundController(win) {
               if (needUiAlpha) {
                 const chromeRgb = useNight ? [24, 18, 54] : [248, 252, 255];
                 targets.forEach((el) => {
-                  if (el.matches('button, [role="button"], [role="switch"]')) return;
+                  if (el.getAttribute("data-shittim-ui-target") === "1" || el.matches('button, [role="button"], [role="switch"]')) return;
                   const rgba = parseRgba(getComputedStyle(el).backgroundColor);
                   if (!rgba) return;
                   const finalAlpha = Math.max(0, Math.min(1, rgba.a * uiAlpha));
@@ -5249,7 +5312,7 @@ function setupBackgroundController(win) {
 
                 const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
                 sidebarItems.forEach((el) => {
-                  if (targets.has(el) || el.matches('button, [role="button"], [role="switch"]')) return;
+                  if (targets.has(el) || el.getAttribute("data-shittim-ui-target") === "1" || el.matches('button, [role="button"], [role="switch"]')) return;
                   const rgba = parseRgba(getComputedStyle(el).backgroundColor);
                   if (!rgba) return;
                   const finalAlpha = Math.max(0.18, Math.min(1, rgba.a * sideItemAlpha));
@@ -5270,6 +5333,7 @@ function setupBackgroundController(win) {
               syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
               ensureTopbarMenuObserver();
               syncSidebarFolders(themeEnabled);
+              syncSettingsCapsuleToggles(themeEnabled);
               if (typeof window.__shittimSyncSidebarActions === "function") {
                 window.__shittimSyncSidebarActions();
               }
@@ -5863,14 +5927,28 @@ function setupBackgroundController(win) {
 
               const decoratedThisPass = new Set();
 
-              // 1. 居中弹窗 [role="dialog"] / [role="alertdialog"]（动静结合：内嵌角标 + 安全顶部探头）
+              syncSettingsModalShell();
+              const settingsMainPanel = resolveSettingsContentPanel();
+
+              // 1. 居中弹窗 [role="dialog"] / [role="alertdialog"]（排除全屏遮罩包装层与已由 Settings 接管的弹窗）
+              const vw = window.innerWidth || 1;
+              const vh = window.innerHeight || 1;
               document.querySelectorAll('[role="dialog"], [role="alertdialog"]').forEach((dlg) => {
                 if (isPopupClosedOrEmpty(dlg)) {
                   clearCrayonHostDecor(dlg);
                   return;
                 }
+                if (settingsMainPanel && dlg === settingsMainPanel) {
+                  return;
+                }
                 const rect = dlg.getBoundingClientRect();
-                if (rect.width < 260 || rect.height < 150) {
+                if (
+                  rect.width < 260 ||
+                  rect.height < 150 ||
+                  dlg.getAttribute("data-shittim-dialog-backdrop") === "1" ||
+                  (rect.width >= vw * 0.88 && rect.height >= vh * 0.88) ||
+                  dlg.querySelector('[data-testid="settings-sidebar"]')
+                ) {
                   clearCrayonHostDecor(dlg);
                   return;
                 }
@@ -5944,28 +6022,10 @@ function setupBackgroundController(win) {
                   );
                 }
 
-                // 查找 Settings 主内容区：优先同级相邻非空主面板，否则回退至 [data-main-content-body]
-                let settingsMain = null;
-                if (settingsSidebar.parentElement) {
-                  const sibs = Array.from(settingsSidebar.parentElement.children);
-                  for (let i = 0; i < sibs.length; i += 1) {
-                    const sib = sibs[i];
-                    if (sib === settingsSidebar || isPopupClosedOrEmpty(sib)) continue;
-                    const sr = sib.getBoundingClientRect();
-                    if (sr.width >= 320 && sr.height >= 260) {
-                      settingsMain = sib;
-                      break;
-                    }
-                  }
-                }
-                if (!settingsMain) {
-                  const mainCand = document.querySelector('[data-main-content-body]');
-                  if (mainCand && !isPopupClosedOrEmpty(mainCand)) {
-                    const mr = mainCand.getBoundingClientRect();
-                    if (mr.width >= 320 && mr.height >= 260) settingsMain = mainCand;
-                  }
-                }
-                if (settingsMain && !settingsMain.closest('[data-shittim-crayon-host="1"]')) {
+                // 查找 Settings 主内容区：复用顶部解析出的可见设置面板
+                const settingsMain = settingsMainPanel;
+                const mainHost = settingsMain ? settingsMain.closest('[data-shittim-crayon-host="1"]') : null;
+                if (settingsMain && (!mainHost || mainHost === settingsMain)) {
                   decoratedThisPass.add(settingsMain);
                   mountCrayonStickers(
                     settingsMain,
@@ -5981,15 +6041,24 @@ function setupBackgroundController(win) {
                   );
 
                   // 为首个安全设置分区/卡片加 1 枚压边探头主角贴纸
+                  const mainRect = settingsMain.getBoundingClientRect();
                   const cardCandidates = settingsMain.querySelectorAll('section, [class*="rounded-xl"], [class*="rounded-lg"], [class~="bg-card"]');
                   for (let i = 0; i < cardCandidates.length; i += 1) {
                     const card = cardCandidates[i];
-                    if (isPopupClosedOrEmpty(card) || card.closest('[data-shittim-crayon-host="1"]') !== settingsMain && card.closest('[data-shittim-crayon-host="1"]')) {
+                    const cardHost = card.closest('[data-shittim-crayon-host="1"]');
+                    if (isPopupClosedOrEmpty(card) || (cardHost && cardHost !== settingsMain && cardHost !== card)) {
                       continue;
                     }
                     const cr = card.getBoundingClientRect();
                     const cCs = getComputedStyle(card);
-                    if (cr.width >= 300 && cr.height >= 90 && cr.top >= 48 && cCs.overflow !== "hidden" && cCs.overflowY !== "hidden") {
+                    if (
+                      cr.width >= 300 &&
+                      cr.height >= 90 &&
+                      cr.top >= 48 &&
+                      cr.top - mainRect.top >= 22 &&
+                      cCs.overflow !== "hidden" &&
+                      cCs.overflowY !== "hidden"
+                    ) {
                       decoratedThisPass.add(card);
                       mountCrayonStickers(
                         card,
@@ -6072,6 +6141,389 @@ function setupBackgroundController(win) {
                 attributeFilter: ["data-state", "aria-expanded", "hidden"]
               });
             };
+
+            const resolveSettingsContentPanel = () => {
+              const settingsSidebar = document.querySelector('[data-testid="settings-sidebar"]');
+              if (!settingsSidebar || isPopupClosedOrEmpty(settingsSidebar)) return null;
+              const vw = window.innerWidth || 1;
+              const vh = window.innerHeight || 1;
+              const hasSettingsContent = (el) =>
+                Boolean(el && el.querySelector('h1, h2, h3, button, input, select, [role="switch"], [role="radiogroup"]'));
+
+              const drillToVisibleBox = (root) => {
+                let cur = root;
+                for (let depth = 0; depth < 6 && cur; depth += 1) {
+                  const r = cur.getBoundingClientRect();
+                  const cs = getComputedStyle(cur);
+                  const bg = parseRgba(cs.backgroundColor);
+                  const borderW = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
+                  const isFull = r.width >= vw * 0.90 && r.height >= vh * 0.90;
+                  const isTransparent = (!bg || bg.a < 0.08) && borderW === 0;
+                  if (!isFull && !isTransparent) break;
+
+                  const children = Array.from(cur.children).filter((ch) => {
+                    if (ch === settingsSidebar || ch.contains(settingsSidebar) || isPopupClosedOrEmpty(ch)) return false;
+                    const cr = ch.getBoundingClientRect();
+                    return cr.width >= 320 && cr.height >= 240 && hasSettingsContent(ch);
+                  });
+                  if (children.length !== 1) break;
+                  const ch = children[0];
+                  const cr = ch.getBoundingClientRect();
+                  const cCs = getComputedStyle(ch);
+                  const cBg = parseRgba(cCs.backgroundColor);
+                  const cBorder = (parseFloat(cCs.borderTopWidth) || 0) + (parseFloat(cCs.borderLeftWidth) || 0);
+                  const cRadius = parseFloat(cCs.borderTopLeftRadius) || 0;
+                  const isSmaller = cr.width < r.width - 12 || cr.height < r.height - 12;
+                  const hasSurface = (cBg && cBg.a >= 0.25) || cBorder > 0 || cRadius >= 6;
+                  if (!isFull && !isSmaller && !hasSurface) break;
+                  cur = ch;
+                }
+                return cur;
+              };
+
+              const candidates = [];
+              if (settingsSidebar.parentElement) {
+                Array.from(settingsSidebar.parentElement.children).forEach((sib) => {
+                  if (sib !== settingsSidebar && !isPopupClosedOrEmpty(sib)) {
+                    candidates.push(sib);
+                  }
+                });
+              }
+              document.querySelectorAll('[role="dialog"]:not([data-state="closed"]):not([hidden])').forEach((dlg) => {
+                if (!isPopupClosedOrEmpty(dlg)) candidates.push(dlg);
+              });
+              const mainCand = document.querySelector('[data-main-content-body]');
+              if (mainCand && !isPopupClosedOrEmpty(mainCand)) {
+                candidates.push(mainCand);
+              }
+
+              for (let i = 0; i < candidates.length; i += 1) {
+                const cand = candidates[i];
+                const cr = cand.getBoundingClientRect();
+                if (cr.width < 320 || cr.height < 240 || !hasSettingsContent(cand)) continue;
+                const box = drillToVisibleBox(cand);
+                if (!box) continue;
+                const br = box.getBoundingClientRect();
+                const bCs = getComputedStyle(box);
+                const bBg = parseRgba(bCs.backgroundColor);
+                const isTransparentFull = br.width >= vw * 0.94 && br.height >= vh * 0.94 && (!bBg || bBg.a < 0.1);
+                if (!isTransparentFull && br.width >= 320 && br.height >= 240 && hasSettingsContent(box)) {
+                  return box;
+                }
+              }
+              return null;
+            };
+
+            const syncSettingsModalShell = () => {
+              const vw = window.innerWidth || 1;
+              const vh = window.innerHeight || 1;
+              const backdropSet = new Set();
+              const modalSet = new Set();
+              const settingsPanel = resolveSettingsContentPanel();
+
+              document.querySelectorAll('[role="dialog"], [role="alertdialog"]').forEach((dlg) => {
+                if (isPopupClosedOrEmpty(dlg)) return;
+                const dr = dlg.getBoundingClientRect();
+                const isFullViewport = dr.width >= vw * 0.88 && dr.height >= vh * 0.88;
+                const wrapsSettingsPanel = Boolean(settingsPanel && dlg !== settingsPanel && dlg.contains(settingsPanel));
+                if (isFullViewport || wrapsSettingsPanel) {
+                  backdropSet.add(dlg);
+                }
+              });
+
+              if (settingsPanel) {
+                modalSet.add(settingsPanel);
+              }
+
+              document.querySelectorAll("[data-shittim-dialog-backdrop='1']").forEach((el) => {
+                if (!backdropSet.has(el)) el.removeAttribute("data-shittim-dialog-backdrop");
+              });
+              backdropSet.forEach((el) => {
+                if (el.getAttribute("data-shittim-dialog-backdrop") !== "1") {
+                  el.setAttribute("data-shittim-dialog-backdrop", "1");
+                }
+              });
+              document.querySelectorAll("[data-shittim-settings-modal='1']").forEach((el) => {
+                if (!modalSet.has(el)) el.removeAttribute("data-shittim-settings-modal");
+              });
+              modalSet.forEach((el) => {
+                if (el.getAttribute("data-shittim-settings-modal") !== "1") {
+                  el.setAttribute("data-shittim-settings-modal", "1");
+                }
+              });
+            };
+
+            const clearSettingsCapsuleTags = () => {
+              document.querySelectorAll("[data-shittim-settings-main='1']").forEach((el) => el.removeAttribute("data-shittim-settings-main"));
+              document.querySelectorAll("[data-shittim-capsule-track='1']").forEach((el) => {
+                el.removeAttribute("data-shittim-capsule-track");
+                el.removeAttribute("data-shittim-capsule-has-thumb");
+              });
+              document.querySelectorAll("[data-shittim-capsule-item='1']").forEach((el) => {
+                el.removeAttribute("data-shittim-capsule-item");
+                el.removeAttribute("data-shittim-capsule-active");
+              });
+              document.querySelectorAll("[data-shittim-capsule-thumb='1']").forEach((el) => el.removeAttribute("data-shittim-capsule-thumb"));
+            };
+
+            const syncSettingsCapsuleToggles = (enabled) => {
+              if (!enabled) {
+                clearSettingsCapsuleTags();
+                return;
+              }
+              syncSettingsModalShell();
+              const roots = [];
+              const settingsMain = resolveSettingsContentPanel();
+              if (settingsMain) {
+                settingsMain.setAttribute("data-shittim-settings-main", "1");
+                roots.push(settingsMain);
+              }
+              document.querySelectorAll('[role="dialog"]:not([data-state="closed"]):not([hidden])').forEach((dlg) => {
+                if (!roots.some((r) => r === dlg || r.contains(dlg))) {
+                  const dr = dlg.getBoundingClientRect();
+                  if (dr.width >= 320 && dr.height >= 200) roots.push(dlg);
+                }
+              });
+              if (roots.length === 0) return;
+
+              const trackedSet = new Set();
+              const itemSet = new Set();
+              const activeSet = new Set();
+              const thumbSet = new Set();
+              const hasThumbSet = new Set();
+
+              const attachSettingsObserver = (root) => {
+                if (!root || root.dataset.shittimSettingsObserved === "1" || typeof MutationObserver !== "function") return;
+                root.dataset.shittimSettingsObserved = "1";
+                let sRaf = 0;
+                // 仅监听结构与交互状态属性，绝不监听 data-shittim-* 或 style 防止自触发循环
+                const sObs = new MutationObserver(() => {
+                  if (sRaf) return;
+                  sRaf = requestAnimationFrame(() => {
+                    sRaf = 0;
+                    syncSettingsCapsuleToggles(resolveFolderThemeActive());
+                  });
+                });
+                sObs.observe(root, {
+                  childList: true,
+                  subtree: true,
+                  attributes: true,
+                  attributeFilter: ["class", "aria-checked", "aria-selected", "aria-pressed", "data-state", "data-selected", "data-active", "data-checked"]
+                });
+              };
+
+              const resolveActiveCapsuleOption = (trackEl, btns) => {
+                for (let i = 0; i < btns.length; i += 1) {
+                  const b = btns[i];
+                  const ds = b.getAttribute("data-state");
+                  if (
+                    b.getAttribute("aria-checked") === "true" ||
+                    b.getAttribute("aria-selected") === "true" ||
+                    b.getAttribute("aria-pressed") === "true" ||
+                    ds === "active" ||
+                    ds === "checked" ||
+                    ds === "on" ||
+                    b.getAttribute("data-selected") === "true" ||
+                    b.getAttribute("data-active") === "true" ||
+                    (b.hasAttribute("data-checked") && b.getAttribute("data-checked") !== "false")
+                  ) {
+                    return { activeBtn: b, thumbEl: null };
+                  }
+                }
+
+                // 若使用绝对定位滑动胶囊指示器，按水平中心最近原则匹配当前选中项
+                const childEls = Array.from(trackEl.children);
+                for (let i = 0; i < childEls.length; i += 1) {
+                  const ch = childEls[i];
+                  if (ch.matches('button, [role="radio"], [role="tab"]') || ch.querySelector('button, [role="radio"], [role="tab"]')) {
+                    continue;
+                  }
+                  const chCs = getComputedStyle(ch);
+                  const chRect = ch.getBoundingClientRect();
+                  const chBg = parseRgba(chCs.backgroundColor);
+                  if (
+                    chCs.position === "absolute" &&
+                    chRect.width >= 16 &&
+                    chRect.height >= 16 &&
+                    ((chBg && chBg.a > 0.05) || (chCs.boxShadow && chCs.boxShadow !== "none"))
+                  ) {
+                    const thumbCx = (chRect.left + chRect.right) / 2;
+                    let bestBtn = null;
+                    let bestDist = Infinity;
+                    for (let j = 0; j < btns.length; j += 1) {
+                      const br = btns[j].getBoundingClientRect();
+                      const dist = Math.abs((br.left + br.right) / 2 - thumbCx);
+                      if (dist < bestDist) {
+                        bestDist = dist;
+                        bestBtn = btns[j];
+                      }
+                    }
+                    return { activeBtn: bestBtn, thumbEl: ch };
+                  }
+                }
+
+                // 纯 React + Tailwind 胶囊按钮：暂时剥离本插件属性以读取原生背景与阴影差异
+                const prevStates = btns.map((b) => ({
+                  btn: b,
+                  hadItem: b.hasAttribute("data-shittim-capsule-item"),
+                  hadActive: b.hasAttribute("data-shittim-capsule-active")
+                }));
+                prevStates.forEach((s) => {
+                  if (s.hadItem) s.btn.removeAttribute("data-shittim-capsule-item");
+                  if (s.hadActive) s.btn.removeAttribute("data-shittim-capsule-active");
+                });
+
+                let bestScore = -1;
+                let bestBtn = null;
+                const scores = btns.map((b) => {
+                  const bCs = getComputedStyle(b);
+                  const bg = parseRgba(bCs.backgroundColor);
+                  let score = 0;
+                  if (bg && bg.a > 0.04) {
+                    score += bg.a * 100;
+                    const lum = (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b) / 255;
+                    score += lum * 12;
+                  }
+                  if (bCs.boxShadow && bCs.boxShadow !== "none") {
+                    score += 30;
+                  }
+                  const cls = typeof b.className === "string" ? b.className : "";
+                  if (/\\b(bg-card|bg-background|bg-popover|bg-accent|bg-secondary|bg-primary|shadow-sm|shadow)\\b/.test(cls) && !/\\bbg-transparent\\b/.test(cls)) {
+                    score += 20;
+                  }
+                  return score;
+                });
+
+                prevStates.forEach((s) => {
+                  if (s.hadItem) s.btn.setAttribute("data-shittim-capsule-item", "1");
+                  if (s.hadActive) s.btn.setAttribute("data-shittim-capsule-active", "1");
+                });
+
+                const minScore = Math.min(...scores);
+                const maxScore = Math.max(...scores);
+                if (maxScore > minScore + 2) {
+                  for (let i = 0; i < scores.length; i += 1) {
+                    if (scores[i] > bestScore) {
+                      bestScore = scores[i];
+                      bestBtn = btns[i];
+                    }
+                  }
+                }
+                return { activeBtn: bestBtn, thumbEl: null };
+              };
+
+              roots.forEach((root) => {
+                attachSettingsObserver(root);
+                const candidates = root.querySelectorAll('[role="radiogroup"], [role="tablist"], div');
+                for (let i = 0; i < candidates.length; i += 1) {
+                  const el = candidates[i];
+                  if (el.closest('[data-shittim-topbar="1"], [data-shittim-sidebar="1"], [data-testid="settings-sidebar"], [data-testid="conversation-list-sidebar"], [data-shittim-sidebar-actions="1"], [data-testid="agent-input-box"], [data-testid="conversation-view"], [role="menu"], [role="listbox"]')) {
+                    continue;
+                  }
+                  const rect = el.getBoundingClientRect();
+                  if (rect.width < 60 || rect.width > 540 || rect.height < 22 || rect.height > 48) continue;
+
+                  const cs = getComputedStyle(el);
+                  const disp = cs.display;
+                  if (disp !== "flex" && disp !== "inline-flex" && disp !== "grid" && disp !== "inline-grid") continue;
+
+                  const radiusPx = parseFloat(cs.borderTopLeftRadius) || 0;
+                  const cls = typeof el.className === "string" ? el.className : "";
+                  if (radiusPx < 12 && !/\\brounded-full\\b/.test(cls)) continue;
+
+                  const rawBtns = Array.from(el.querySelectorAll('button, [role="radio"], [role="tab"]')).filter((b) => {
+                    const br = b.getBoundingClientRect();
+                    return br.width >= 16 && br.height >= 18;
+                  });
+                  if (rawBtns.length < 2 || rawBtns.length > 6) continue;
+
+                  // 确保当前节点是最内层包裹这组按钮的胶囊轨道，避免外层容器误打标
+                  const childHasAll = Array.from(el.children).some((ch) =>
+                    rawBtns.every((b) => ch === b || ch.contains(b))
+                  );
+                  if (childHasAll) continue;
+
+                  let minTop = Infinity;
+                  let maxTop = -Infinity;
+                  let validBtns = true;
+                  const btnRects = [];
+                  for (let j = 0; j < rawBtns.length; j += 1) {
+                    const b = rawBtns[j];
+                    const br = b.getBoundingClientRect();
+                    if (br.height > 44 || br.height < rect.height * 0.5) {
+                      validBtns = false;
+                      break;
+                    }
+                    if (((b.textContent || "").trim()).length > 45) {
+                      validBtns = false;
+                      break;
+                    }
+                    if (br.top < minTop) minTop = br.top;
+                    if (br.top > maxTop) maxTop = br.top;
+                    btnRects.push(br);
+                  }
+                  if (!validBtns || maxTop - minTop > 8) continue;
+                  if (btnRects[1].left < btnRects[0].right - 6) continue;
+
+                  trackedSet.add(el);
+                  rawBtns.forEach((b) => itemSet.add(b));
+                  const { activeBtn, thumbEl } = resolveActiveCapsuleOption(el, rawBtns);
+                  if (activeBtn) activeSet.add(activeBtn);
+                  if (thumbEl) {
+                    thumbSet.add(thumbEl);
+                    hasThumbSet.add(el);
+                  }
+                }
+              });
+
+              document.querySelectorAll("[data-shittim-capsule-track='1']").forEach((el) => {
+                if (!trackedSet.has(el)) {
+                  el.removeAttribute("data-shittim-capsule-track");
+                  el.removeAttribute("data-shittim-capsule-has-thumb");
+                }
+              });
+              document.querySelectorAll("[data-shittim-capsule-item='1']").forEach((el) => {
+                if (!itemSet.has(el)) {
+                  el.removeAttribute("data-shittim-capsule-item");
+                  el.removeAttribute("data-shittim-capsule-active");
+                }
+              });
+              document.querySelectorAll("[data-shittim-capsule-active='1']").forEach((el) => {
+                if (!activeSet.has(el)) el.removeAttribute("data-shittim-capsule-active");
+              });
+              document.querySelectorAll("[data-shittim-capsule-thumb='1']").forEach((el) => {
+                if (!thumbSet.has(el)) el.removeAttribute("data-shittim-capsule-thumb");
+              });
+
+              trackedSet.forEach((el) => {
+                if (el.getAttribute("data-shittim-capsule-track") !== "1") {
+                  el.setAttribute("data-shittim-capsule-track", "1");
+                }
+                if (hasThumbSet.has(el)) {
+                  if (el.getAttribute("data-shittim-capsule-has-thumb") !== "1") {
+                    el.setAttribute("data-shittim-capsule-has-thumb", "1");
+                  }
+                } else if (el.hasAttribute("data-shittim-capsule-has-thumb")) {
+                  el.removeAttribute("data-shittim-capsule-has-thumb");
+                }
+              });
+              itemSet.forEach((el) => {
+                if (el.getAttribute("data-shittim-capsule-item") !== "1") {
+                  el.setAttribute("data-shittim-capsule-item", "1");
+                }
+              });
+              activeSet.forEach((el) => {
+                if (el.getAttribute("data-shittim-capsule-active") !== "1") {
+                  el.setAttribute("data-shittim-capsule-active", "1");
+                }
+              });
+              thumbSet.forEach((el) => {
+                if (el.getAttribute("data-shittim-capsule-thumb") !== "1") {
+                  el.setAttribute("data-shittim-capsule-thumb", "1");
+                }
+              });
+            };
+            window.__shittimSyncSettingsCapsules = () => syncSettingsCapsuleToggles(resolveFolderThemeActive());
 
             const clearSidebarFolderTags = () => {
               document.querySelectorAll("[data-shittim-section-header='1']").forEach((el) => el.removeAttribute("data-shittim-section-header"));
@@ -7912,7 +8364,12 @@ function setupBackgroundController(win) {
               };
 
               if (document.body && typeof MutationObserver === "function") {
-                const portalObs = new MutationObserver(scheduleSanitizeFloatingPopups);
+                const portalObs = new MutationObserver(() => {
+                  scheduleSanitizeFloatingPopups();
+                  if (typeof window.__shittimSyncSettingsCapsules === "function") {
+                    requestAnimationFrame(() => window.__shittimSyncSettingsCapsules());
+                  }
+                });
                 portalObs.observe(document.body, { childList: true });
               }
 
@@ -8025,6 +8482,9 @@ function setupBackgroundController(win) {
                   if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
                     window.__shittimSyncMenuCrayonDoodles();
                   }
+                  if (typeof window.__shittimSyncSettingsCapsules === "function") {
+                    window.__shittimSyncSettingsCapsules();
+                  }
                 });
                 setTimeout(() => {
                   if (typeof window.__shittimSyncTopbarControls === "function") {
@@ -8032,6 +8492,9 @@ function setupBackgroundController(win) {
                   }
                   if (typeof window.__shittimSyncMenuCrayonDoodles === "function") {
                     window.__shittimSyncMenuCrayonDoodles();
+                  }
+                  if (typeof window.__shittimSyncSettingsCapsules === "function") {
+                    window.__shittimSyncSettingsCapsules();
                   }
                 }, 80);
                 scheduleDebouncedRescan();
