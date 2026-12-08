@@ -121,9 +121,20 @@ pub fn handle_watch_update(
 ) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(timeout_secs.max(30));
     let mut consecutive_valid = 0u8;
+    let mut last_unchanged_meta: Option<(u64, Option<std::time::SystemTime>)> = None;
 
     while Instant::now() < deadline {
         thread::sleep(Duration::from_millis(500));
+
+        let Ok(meta) = fs::metadata(asar_path) else {
+            consecutive_valid = 0;
+            last_unchanged_meta = None;
+            continue;
+        };
+        let meta_sig = (meta.len(), meta.modified().ok());
+        if consecutive_valid == 0 && last_unchanged_meta.as_ref() == Some(&meta_sig) {
+            continue;
+        }
 
         let Ok(raw) = fs::read(asar_path) else {
             consecutive_valid = 0;
@@ -132,9 +143,15 @@ pub fn handle_watch_update(
         let cur_hash = sha256_bytes(&raw);
         if cur_hash == old_hash {
             consecutive_valid = 0;
+            last_unchanged_meta = Some(meta_sig);
             continue;
         }
-        if AsarArchive::parse(&raw).is_err() {
+        last_unchanged_meta = None;
+        let Ok(archive) = AsarArchive::parse(&raw) else {
+            consecutive_valid = 0;
+            continue;
+        };
+        if archive.validate_all_bounds().is_err() {
             consecutive_valid = 0;
             continue;
         }
@@ -248,14 +265,18 @@ pub fn handle_deferred_swap(
     // 3. 若仅升级了二进制而无 staged ASAR，使用新二进制执行一次 repair
     if repair_after_bin_swap {
         if let Some(bin) = swapped_bin_path {
-            let _ = Command::new(bin)
-                .args([
-                    "repair",
-                    "--asar",
-                    &target_asar.to_string_lossy(),
-                    "--json",
-                ])
-                .status();
+            let mut cmd = Command::new(bin);
+            cmd.args([
+                "repair",
+                "--asar",
+                &target_asar.to_string_lossy(),
+                "--json",
+            ]);
+            #[cfg(windows)]
+            {
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+            let _ = cmd.status();
         }
     }
 

@@ -4,7 +4,7 @@ title Shittim Chest OS - 开发者本地热加载一键安装工具
 cd /d "%~dp0.."
 
 echo ============================================================
-echo   [Shittim Chest OS] 开发者本地热加载一键安装工具 (v1.8.1)
+echo   [Shittim Chest OS] 开发者本地热加载一键安装工具 (v1.8.3)
 echo ============================================================
 echo.
 
@@ -24,8 +24,16 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+set "NEED_BUILD=0"
 if not exist "installer\target\release\ag-shittim-chest.exe" (
-    echo [编译] 未检测到 Release 二进制，正在执行 cargo build --release ...
+    set "NEED_BUILD=1"
+) else (
+    powershell -NoProfile -Command "$exe=(Get-Item 'installer\target\release\ag-shittim-chest.exe').LastWriteTimeUtc; $newer=@(Get-ChildItem 'installer\src\*.rs','installer\Cargo.toml','installer\build.rs','installer\embedded\shittim-runtime.zip' | Where-Object { $_.LastWriteTimeUtc -gt $exe }); if ($newer.Count -gt 0) { exit 10 }"
+    if %errorlevel% equ 10 set "NEED_BUILD=1"
+)
+
+if "%NEED_BUILD%"=="1" (
+    echo [编译] 检测到未编译或源码/运行时已更新，正在执行 cargo build --release ...
     cargo build --release --manifest-path "installer\Cargo.toml"
     if %errorlevel% neq 0 (
         echo [错误] Rust 编译失败，请确认已安装 Rust 与 MSVC 构建工具。

@@ -8,16 +8,14 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 
-/** 运行时实际引用的 26 个图片素材（不打包冗余原图以最小化增量更新体积） */
+/** 运行时实际引用的 24 个图片素材（不打包冗余原图以最小化增量更新体积） */
 const RUNTIME_ASSETS = [
   "BG_AronaRoom.jpg",
   "BG_AronaRoom_Night.jpg",
   "A.R.O.N.A-Arona-avatar.png",
   "A.R.O.N.A-Plana-avatar.png",
   "schale-mark.png",
-  "arona-halo.png",
   "Image_Attend_Event20Days_1015.png",
-  "Field_Campaign_Result_Bg.png",
   "Emblem_BG_BattlePass_1.png",
   "Emblem_BG_BattlePass_2.png",
   "Img_ClueSearch_BgComplete_Deco_857.png",
@@ -150,12 +148,20 @@ function readVersionMeta() {
 function packageRuntime(outDir) {
   const meta = readVersionMeta();
   const loadingJsPath = path.join(PROJECT_ROOT, "src", "loadingOverlay.patch.js");
+  const coreJsPath = path.join(PROJECT_ROOT, "src", "shittim-core.js");
+  const rendererThemeJsPath = path.join(PROJECT_ROOT, "src", "renderer-theme.js");
   const cursorFxJsPath = path.join(PROJECT_ROOT, "src", "cursor-fx.runtime.js");
   const htmlPath = path.join(PROJECT_ROOT, "src", "shittim-chest.html");
   const sidecarHtmlPath = path.join(PROJECT_ROOT, "src", "sidecar-panel.html");
 
   if (!fs.existsSync(loadingJsPath)) {
     throw new Error(`找不到运行时主脚本: ${loadingJsPath}`);
+  }
+  if (!fs.existsSync(coreJsPath)) {
+    throw new Error(`找不到核心公共模块: ${coreJsPath}`);
+  }
+  if (!fs.existsSync(rendererThemeJsPath)) {
+    throw new Error(`找不到渲染进程主题脚本: ${rendererThemeJsPath}`);
   }
   if (!fs.existsSync(cursorFxJsPath)) {
     throw new Error(`找不到光标特效运行时脚本: ${cursorFxJsPath}`);
@@ -169,6 +175,8 @@ function packageRuntime(outDir) {
 
   const entries = [
     { name: "loadingOverlay.js", data: fs.readFileSync(loadingJsPath) },
+    { name: "shittim-core.js", data: fs.readFileSync(coreJsPath) },
+    { name: "renderer-theme.js", data: fs.readFileSync(rendererThemeJsPath) },
     { name: "cursor-fx.runtime.js", data: fs.readFileSync(cursorFxJsPath) },
     { name: "shittim-chest.html", data: fs.readFileSync(htmlPath) },
     { name: "sidecar-panel.html", data: fs.readFileSync(sidecarHtmlPath) },
@@ -179,7 +187,6 @@ function packageRuntime(outDir) {
           {
             version: meta.version,
             loaderVersion: meta.loaderVersion,
-            builtAt: new Date().toISOString(),
           },
           null,
           2

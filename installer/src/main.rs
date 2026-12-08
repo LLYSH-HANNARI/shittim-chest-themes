@@ -559,6 +559,11 @@ fn main() {
             }
         }) {
             Ok(val) => {
+                if val.get("selfInsidePluginDir").and_then(|v| v.as_bool()) == Some(true) {
+                    if let Some(p) = val.get("pluginRoot").and_then(|v| v.as_str()) {
+                        schedule_self_cleanup_on_exit(Path::new(p));
+                    }
+                }
                 if json {
                     println!("{val}");
                 }
@@ -583,6 +588,11 @@ fn main() {
             }
         }) {
             Ok(val) => {
+                if val.get("selfInsidePluginDir").and_then(|v| v.as_bool()) == Some(true) {
+                    if let Some(p) = val.get("pluginRoot").and_then(|v| v.as_str()) {
+                        schedule_self_cleanup_on_exit(Path::new(p));
+                    }
+                }
                 if json {
                     println!("{val}");
                 }

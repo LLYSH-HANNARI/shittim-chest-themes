@@ -13,7 +13,6 @@
       --row-border: rgba(18, 138, 250, 0.22);
       --accent: #128AFA;
       --accent-strong: #0B6ED6;
-      --accent-light: #4DC2FF;
       --accent-sub: #FF88BC;
       --accent-soft: rgba(18, 138, 250, 0.12);
       --text-primary: #132844;
@@ -32,7 +31,6 @@
       --row-border: rgba(194, 168, 255, 0.24);
       --accent: #C2A8FF;
       --accent-strong: #E1D4FF;
-      --accent-light: #A98BFF;
       --accent-sub: #6EE7FF;
       --accent-soft: rgba(194, 168, 255, 0.16);
       --text-primary: #F3EEFF;
@@ -411,7 +409,6 @@
       color: var(--text-secondary);
     }
   </style>
-  <script src="/cursor-fx.runtime.js" defer></script>
 </head>
 <body>
   <div class="panel" id="panelCard">
@@ -424,7 +421,7 @@
           <div class="schale-icon" id="schaleIcon"></div>
           <div class="title">SHITTIM CHEST OS // 控制面板</div>
         </div>
-        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.1</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.3</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
       </div>
     </div>
 
@@ -610,7 +607,7 @@
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.1</span></div>
+            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.3</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
@@ -674,7 +671,7 @@
         cursorFxOpacity: 0.90,
       };
       let updateState = {
-        version: "1.8.1",
+        version: "1.8.3",
         autoUpdate: true,
         checkIntervalHours: 12,
         mirrorPrefix: "",
@@ -735,8 +732,8 @@
           const clueUrl = showDecor ? (isNight ? panelAssetBank.clueBrNight : panelAssetBank.clueBrDay) : "";
           if (clueUrl) {
             panelEl.style.backgroundImage = 'url("' + clueUrl + '")';
-          } else if (!isNight) {
-            panelEl.style.backgroundImage = "none";
+          } else {
+            panelEl.style.removeProperty("background-image");
           }
         }
       };
@@ -757,24 +754,6 @@
           img.onerror = () => { if (onErr) onErr(); };
           img.src = url;
         };
-        const loadFallbackDayBanner = () => {
-          loadImg("/assets/Field_Campaign_Result_Bg.png", (img) => {
-            if (panelAssetBank.bannerDay) return;
-            try {
-              const cvs = document.createElement("canvas");
-              cvs.width = 760;
-              cvs.height = 242;
-              const ctx = cvs.getContext("2d");
-              if (!ctx) return;
-              const iw = img.naturalWidth || img.width;
-              const ih = img.naturalHeight || img.height;
-              const exact = iw >= 2048 && ih >= 600;
-              ctx.drawImage(img, exact ? 420 : 0, exact ? 80 : 0, exact ? 1628 : iw, exact ? 520 : ih, 0, 0, 760, 242);
-              panelAssetBank.bannerDay = cvs.toDataURL("image/jpeg", 0.88);
-              syncPanelVisualAssets();
-            } catch (_) {}
-          });
-        };
         loadImg("/assets/Emblem_BG_BattlePass_2.png", (img) => {
           try {
             const cvs = document.createElement("canvas");
@@ -788,10 +767,8 @@
             ctx.drawImage(img, exact ? 16 : 0, exact ? 18 : 0, exact ? 524 : iw, exact ? 70 : ih, 0, 0, 524, 70);
             panelAssetBank.bannerDay = cvs.toDataURL("image/png");
             syncPanelVisualAssets();
-          } catch (_) {
-            loadFallbackDayBanner();
-          }
-        }, loadFallbackDayBanner);
+          } catch (_) {}
+        });
         loadImg("/assets/Emblem_BG_BattlePass_1.png", (img) => {
           try {
             const cvs = document.createElement("canvas");
@@ -845,7 +822,7 @@
       };
 
       const renderUpdateSection = () => {
-        const ver = updateState && updateState.version ? String(updateState.version) : "1.8.1";
+        const ver = updateState && updateState.version ? String(updateState.version) : "1.8.3";
         document.getElementById("headerVersionLabel").textContent = "v" + ver;
         document.getElementById("currentVersionText").textContent = "v" + ver;
         document.getElementById("devModeBadge").style.display = updateState && updateState.isDevMode ? "inline-block" : "none";
@@ -1022,8 +999,25 @@
         renderUpdateSection();
       };
 
+      let cursorFxScriptLoading = false;
+      const ensureSidecarCursorFxLoaded = () => {
+        if (window.__shittimCursorFx) return true;
+        if (cursorFxScriptLoading || state.cursorFxEnabled === false) return false;
+        cursorFxScriptLoading = true;
+        const s = document.createElement("script");
+        s.src = "/cursor-fx.runtime.js";
+        s.defer = true;
+        s.onload = () => {
+          cursorFxScriptLoading = false;
+          syncSidecarCursorFx();
+        };
+        s.onerror = () => { cursorFxScriptLoading = false; };
+        document.head.appendChild(s);
+        return false;
+      };
+
       const syncSidecarCursorFx = () => {
-        if (!window.__shittimCursorFx) return;
+        if (!ensureSidecarCursorFxLoaded()) return;
         window.__shittimCursorFx.apply({
           enabled: state.cursorFxEnabled !== false,
           clickEnabled: state.cursorFxClickEnabled !== false,
@@ -1076,12 +1070,16 @@
         }, 42);
       }
 
+      let lastPulledStateJson = "";
       async function pullState() {
         if (isDraggingRange) return;
         try {
           const res = await apiFetch("/api/state", { method: "GET" });
           if (!res.ok) return;
-          const data = await res.json();
+          const rawText = await res.text();
+          if (rawText === lastPulledStateJson) return;
+          lastPulledStateJson = rawText;
+          const data = JSON.parse(rawText);
           if (data && data.config) state = Object.assign({}, state, data.config);
           if (data && data.customAvatar) customAvatar = Object.assign({}, customAvatar, data.customAvatar);
           if (data && data.quotaWidget) quotaWidget = Object.assign({}, quotaWidget, data.quotaWidget);
@@ -1188,10 +1186,16 @@
           void pushConfig({ cursorFxColorMode: btn.dataset.fxColor || "auto" });
         });
       });
+      const releaseDraggingRange = () => { isDraggingRange = false; };
+      window.addEventListener("pointerup", releaseDraggingRange, { passive: true });
+      window.addEventListener("pointercancel", releaseDraggingRange, { passive: true });
+      window.addEventListener("blur", releaseDraggingRange);
+
       const cursorCustomColorInput = document.getElementById("cursorCustomColorInput");
       cursorCustomColorInput.addEventListener("pointerdown", () => { isDraggingRange = true; });
       cursorCustomColorInput.addEventListener("change", () => { isDraggingRange = false; });
       cursorCustomColorInput.addEventListener("input", () => {
+        isDraggingRange = false;
         const hex = String(cursorCustomColorInput.value || "#4ca7ff").toLowerCase();
         document.getElementById("cursorCustomColorHex").textContent = hex;
         scheduleSliderPush({ cursorFxCustomColor: hex });
@@ -1295,7 +1299,7 @@
           } else if (data.result && (data.result.status === "updated" || data.result.status === "updated_staged")) {
             updateStatusHint = "新版本 v" + data.result.version + " 已下载并校验完成，请点击「立即重启生效」";
           } else {
-            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.8.1") + ")";
+            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.8.3") + ")";
           }
         } catch (err) {
           updateStatusHint = "检查失败：" + (err && err.message ? err.message : "网络异常");
@@ -1347,7 +1351,7 @@
         if (document.visibilityState === "visible") void pullState();
       });
       setInterval(() => {
-        if (document.visibilityState === "visible") void pullState();
+        if (!document.hidden && document.visibilityState === "visible") void pullState();
       }, 2500);
 
       initDecorAssets();

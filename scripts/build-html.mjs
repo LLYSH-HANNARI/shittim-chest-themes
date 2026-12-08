@@ -414,28 +414,35 @@ const html = `<!DOCTYPE html>
         return \`M\${cx + h / 2},\${cy - size / 2} L\${cx - h / 2},\${cy} L\${cx + h / 2},\${cy + size / 2} Z\`;
       }
 
-      function makeScatterTiers(seed, cellSize, perCell, sizeRange, opacityTiers) {
-        const rand = makeRand(seed);
-        const cellShapes = Array.from({ length: perCell }, () => ({
-          cx: rand() * cellSize,
-          cy: rand() * cellSize,
-          size: sizeRange[0] + rand() * (sizeRange[1] - sizeRange[0]),
+      function makePatternTile(g, idx) {
+        const rand = makeRand(g.seed);
+        const cellShapes = Array.from({ length: g.perCell }, () => ({
+          cx: rand() * g.cellSize,
+          cy: rand() * g.cellSize,
+          size: g.sizeRange[0] + rand() * (g.sizeRange[1] - g.sizeRange[0]),
           dir: Math.floor(rand() * 4),
-          tier: Math.floor(rand() * opacityTiers.length),
+          tier: Math.floor(rand() * g.tiers.length),
         }));
-        const span = Math.ceil(OVERSIZE / cellSize) + 1;
-        const result = opacityTiers.map(() => "");
-        for (let row = 0; row < span; row++) {
-          for (let col = 0; col < span; col++) {
-            const offX = col * cellSize;
-            const offY = row * cellSize;
-            for (let k = 0; k < cellShapes.length; k++) {
-              const shape = cellShapes[k];
-              result[shape.tier] += triPath(shape.cx + offX, shape.cy + offY, shape.size, shape.dir) + " ";
+        const tierPaths = g.tiers.map(() => "");
+        for (let k = 0; k < cellShapes.length; k++) {
+          const shape = cellShapes[k];
+          const half = shape.size * 0.6;
+          const dxList = [0];
+          const dyList = [0];
+          if (shape.cx - half < 0) dxList.push(g.cellSize);
+          if (shape.cx + half > g.cellSize) dxList.push(-g.cellSize);
+          if (shape.cy - half < 0) dyList.push(g.cellSize);
+          if (shape.cy + half > g.cellSize) dyList.push(-g.cellSize);
+          for (let xi = 0; xi < dxList.length; xi++) {
+            for (let yi = 0; yi < dyList.length; yi++) {
+              tierPaths[shape.tier] += triPath(shape.cx + dxList[xi], shape.cy + dyList[yi], shape.size, shape.dir) + " ";
             }
           }
         }
-        return result;
+        const pathsHtml = tierPaths
+          .map((d, tIdx) => d ? \`<path d="\${d}" fill="#ffffff" fill-opacity="\${g.tiers[tIdx]}" />\` : "")
+          .join("");
+        return \`<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="triPat\${idx}" width="\${g.cellSize}" height="\${g.cellSize}" patternUnits="userSpaceOnUse">\${pathsHtml}</pattern></defs><rect x="0" y="0" width="100%" height="100%" fill="url(#triPat\${idx})" /></svg>\`;
       }
 
       const GROUPS = [
@@ -446,42 +453,46 @@ const html = `<!DOCTYPE html>
 
       function initBackgroundDom() {
         const bgGradient = document.getElementById("bgGradient");
-        applyOversizeBox(bgGradient);
+        bgGradient.style.inset = "0";
+        bgGradient.style.width = "100%";
+        bgGradient.style.height = "100%";
 
         GROUPS.forEach((g, i) => {
           const wrap = document.getElementById("triWrap" + i);
           applyOversizeBox(wrap);
-          const tierPaths = makeScatterTiers(g.seed, g.cellSize, g.perCell, g.sizeRange, g.tiers);
-          const pathsHtml = tierPaths
-            .map((d, tIdx) => \`<path d="\${d}" fill="#ffffff" fill-opacity="\${g.tiers[tIdx]}" />\`)
-            .join("");
-          wrap.innerHTML = \`<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">\${pathsHtml}</svg>\`;
+          wrap.innerHTML = makePatternTile(g, i);
         });
 
         const starWrap = document.getElementById("starWrap");
-        applyOversizeBox(starWrap);
+        starWrap.style.inset = "0";
+        starWrap.style.width = "100%";
+        starWrap.style.height = "100%";
+        const viewW = Math.max(window.innerWidth || 1400, 1400);
+        const viewH = Math.max(window.innerHeight || 900, 900);
         const rand = makeRand(42);
         let starsHtml = "";
         for (let i = 0; i < STAR_COUNT; i++) {
-          const x = rand() * OVERSIZE;
-          const y = rand() * OVERSIZE;
+          const x = rand() * viewW;
+          const y = rand() * viewH;
           const r = 0.6 + rand() * 1.6;
           const op = 0.15 + rand() * 0.45;
           starsHtml += \`<circle cx="\${x}" cy="\${y}" r="\${r}" fill="#ffffff" fill-opacity="\${op}" />\`;
         }
-        starWrap.innerHTML = \`<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">\${starsHtml}</svg>\`;
+        starWrap.innerHTML = \`<svg width="100%" height="100%" viewBox="0 0 \${viewW} \${viewH}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">\${starsHtml}</svg>\`;
 
         const glowWrap = document.getElementById("glowWrap");
-        applyOversizeBox(glowWrap);
+        glowWrap.style.inset = "0";
+        glowWrap.style.width = "100%";
+        glowWrap.style.height = "100%";
         glowWrap.innerHTML = \`
-          <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
-              <radialGradient id="bg-glow" cx="15%" cy="83%" r="45%">
+              <radialGradient id="bg-glow" cx="150" cy="830" r="450" gradientUnits="userSpaceOnUse">
                 <stop offset="0" stop-color="#ffd9c2" stop-opacity="0.35" />
                 <stop offset="1" stop-color="#ffd9c2" stop-opacity="0" />
               </radialGradient>
             </defs>
-            <rect x="0" y="0" width="100%" height="100%" fill="url(#bg-glow)" />
+            <rect x="0" y="0" width="1000" height="1000" fill="url(#bg-glow)" />
           </svg>
         \`;
       }
@@ -678,6 +689,10 @@ const html = `<!DOCTYPE html>
       window.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
           cancelled = true;
+          if (glitchTimer) {
+            clearInterval(glitchTimer);
+            glitchTimer = null;
+          }
           document.title = "SHITTIM_FORCE_SKIP";
         }
       });

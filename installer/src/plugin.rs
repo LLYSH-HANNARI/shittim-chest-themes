@@ -10,7 +10,7 @@ use zip::ZipArchive;
 
 /// 编译期内嵌的离线运行时包（构建时由 package-runtime.mjs 生成）
 pub const EMBEDDED_RUNTIME_ZIP: &[u8] = include_bytes!(env!("SHITTIM_RUNTIME_ZIP_PATH"));
-pub const DEFAULT_VERSION: &str = "1.8.1";
+pub const DEFAULT_VERSION: &str = "1.8.3";
 pub const REPO_URL: &str = "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,11 +129,18 @@ pub fn extract_runtime_zip_atomic(zip_bytes: &[u8], plugin_root: &Path) -> Resul
     }
 
     // 校验核心运行时文件完整存在
-    if !staging_dir.join("loadingOverlay.js").exists()
-        || !staging_dir.join("shittim-chest.html").exists()
-    {
-        let _ = fs::remove_dir_all(&staging_dir);
-        bail!("runtime zip 缺少 loadingOverlay.js 或 shittim-chest.html");
+    for required in [
+        "loadingOverlay.js",
+        "shittim-core.js",
+        "renderer-theme.js",
+        "cursor-fx.runtime.js",
+        "shittim-chest.html",
+        "sidecar-panel.html",
+    ] {
+        if !staging_dir.join(required).exists() {
+            let _ = fs::remove_dir_all(&staging_dir);
+            bail!("runtime zip 缺少必需文件: {required}");
+        }
     }
 
     if runtime_dir.exists() {

@@ -32,6 +32,8 @@ pub struct AsarNode {
     pub link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integrity: Option<FileIntegrity>,
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 pub struct AsarArchive<'a> {
@@ -40,17 +42,16 @@ pub struct AsarArchive<'a> {
     pub data_base_offset: usize,
 }
 
-/// 计算字节流的 SHA256 与 4MB 块校验信息
+/// 计算字节流的 SHA256 与 4MB 块校验信息（<= 4MB 文件单次哈希避免重复计算）
 pub fn compute_integrity(data: &[u8]) -> FileIntegrity {
     let full_hash = hex::encode(Sha256::digest(data));
-    let mut blocks = Vec::new();
-    if data.is_empty() {
-        blocks.push(full_hash.clone());
+    let blocks = if data.len() <= ASAR_BLOCK_SIZE {
+        vec![full_hash.clone()]
     } else {
-        for chunk in data.chunks(ASAR_BLOCK_SIZE) {
-            blocks.push(hex::encode(Sha256::digest(chunk)));
-        }
-    }
+        data.chunks(ASAR_BLOCK_SIZE)
+            .map(|chunk| hex::encode(Sha256::digest(chunk)))
+            .collect()
+    };
     FileIntegrity {
         algorithm: "SHA256".to_string(),
         hash: full_hash,
@@ -140,18 +141,66 @@ impl<'a> AsarArchive<'a> {
         Ok(Some(self.raw[abs_start..abs_end].to_vec()))
     }
 
-    /// 就地替换指定路径文件并重新打包为标准 ASAR，原样保留其余所有节点与内容
-    pub fn repack(&self, replacements: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>> {
-        let mut data_chunks: Vec<Vec<u8>> = Vec::new();
-        let mut current_offset: u64 = 0;
-
-        fn clone_node(
+    /// 校验归档内所有打包文件节点的 offset + size 是否均在原始字节范围之内
+    pub fn validate_all_bounds(&self) -> Result<()> {
+        fn walk(
             node: &AsarNode,
             rel_path: &str,
-            original_raw: &[u8],
+            data_base: usize,
+            total_len: usize,
+        ) -> Result<()> {
+            if let Some(children) = &node.files {
+                for (name, child) in children {
+                    let child_path = if rel_path.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{rel_path}/{name}")
+                    };
+                    walk(child, &child_path, data_base, total_len)?;
+                }
+                return Ok(());
+            }
+            if node.unpacked == Some(true) || node.link.is_some() {
+                return Ok(());
+            }
+            let rel_offset: usize = node
+                .offset
+                .as_deref()
+                .with_context(|| format!("ASAR 节点 {rel_path} 缺少 offset"))?
+                .parse()
+                .with_context(|| format!("ASAR 节点 {rel_path} offset 格式非法"))?;
+            let size_usize = usize::try_from(
+                node.size
+                    .with_context(|| format!("ASAR 节点 {rel_path} 缺少 size"))?,
+            )
+            .context("ASAR 文件大小超出平台地址空间")?;
+            let abs_start = data_base
+                .checked_add(rel_offset)
+                .context("ASAR 节点起始偏移溢出")?;
+            let abs_end = abs_start
+                .checked_add(size_usize)
+                .context("ASAR 节点结束偏移溢出")?;
+            if abs_end > total_len {
+                bail!("ASAR 节点 {rel_path} 数据越界 ({abs_start}..{abs_end} > {total_len})");
+            }
+            Ok(())
+        }
+        walk(&self.header, "", self.data_base_offset, self.raw.len())
+    }
+
+    /// 就地替换指定路径文件并重新打包为标准 ASAR，原样保留其余所有节点、目录元数据与内容（零拷贝切片）
+    pub fn repack<'b>(&'b self, replacements: &'b BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>> {
+        self.validate_all_bounds()?;
+        let mut data_chunks: Vec<&'b [u8]> = Vec::new();
+        let mut current_offset: u64 = 0;
+
+        fn clone_node<'b>(
+            node: &AsarNode,
+            rel_path: &str,
+            original_raw: &'b [u8],
             old_data_base: usize,
-            replacements: &BTreeMap<String, Vec<u8>>,
-            data_chunks: &mut Vec<Vec<u8>>,
+            replacements: &'b BTreeMap<String, Vec<u8>>,
+            data_chunks: &mut Vec<&'b [u8]>,
             current_offset: &mut u64,
         ) -> Result<AsarNode> {
             if let Some(children) = &node.files {
@@ -177,10 +226,11 @@ impl<'a> AsarArchive<'a> {
                     files: Some(new_files),
                     size: None,
                     offset: None,
-                    unpacked: None,
+                    unpacked: node.unpacked,
                     executable: None,
                     link: None,
                     integrity: None,
+                    extra: node.extra.clone(),
                 });
             }
 
@@ -188,8 +238,8 @@ impl<'a> AsarArchive<'a> {
                 return Ok(node.clone());
             }
 
-            let file_bytes: Vec<u8> = if let Some(replaced) = replacements.get(rel_path) {
-                replaced.clone()
+            let file_slice: &'b [u8] = if let Some(replaced) = replacements.get(rel_path) {
+                replaced.as_slice()
             } else {
                 let old_off: usize = node
                     .offset
@@ -208,21 +258,22 @@ impl<'a> AsarArchive<'a> {
                 if end > original_raw.len() {
                     bail!("ASAR 节点 {rel_path} 越界");
                 }
-                original_raw[start..end].to_vec()
+                &original_raw[start..end]
             };
 
-            let integrity = compute_integrity(&file_bytes);
+            let integrity = compute_integrity(file_slice);
             let new_node = AsarNode {
                 files: None,
-                size: Some(file_bytes.len() as u64),
+                size: Some(file_slice.len() as u64),
                 offset: Some(current_offset.to_string()),
                 unpacked: node.unpacked,
                 executable: node.executable,
                 link: node.link.clone(),
                 integrity: Some(integrity),
+                extra: node.extra.clone(),
             };
-            *current_offset += file_bytes.len() as u64;
-            data_chunks.push(file_bytes);
+            *current_offset += file_slice.len() as u64;
+            data_chunks.push(file_slice);
             Ok(new_node)
         }
 
@@ -251,7 +302,7 @@ impl<'a> AsarArchive<'a> {
         out.resize(out.len() + padding_bytes, 0u8);
 
         for chunk in data_chunks {
-            out.extend_from_slice(&chunk);
+            out.extend_from_slice(chunk);
         }
 
         // 回读校验所有被替换节点的长度一致性
@@ -293,6 +344,7 @@ pub mod tests {
                 executable: None,
                 link: None,
                 integrity: Some(integrity),
+                extra: BTreeMap::new(),
             };
             offset += data.len();
             chunks.push(*data);
@@ -314,6 +366,7 @@ pub mod tests {
                     executable: None,
                     link: None,
                     integrity: None,
+                    extra: BTreeMap::new(),
                 },
             );
         }
@@ -328,6 +381,7 @@ pub mod tests {
                 executable: None,
                 link: None,
                 integrity: None,
+                extra: BTreeMap::new(),
             },
         );
 
@@ -339,6 +393,7 @@ pub mod tests {
             executable: None,
             link: None,
             integrity: None,
+            extra: BTreeMap::new(),
         };
         let header_json = serde_json::to_vec(&root).unwrap();
         let str_len = header_json.len();
@@ -392,5 +447,64 @@ pub mod tests {
                 .unpacked,
             Some(true)
         );
+    }
+
+    #[test]
+    fn repack_preserves_extra_metadata_and_dir_unpacked() {
+        let mut raw = build_test_asar(&[("package.json", br#"{"v":1}"#)]);
+        let mut parsed = AsarArchive::parse(&raw).unwrap();
+        let dir_node = AsarNode {
+            files: Some(BTreeMap::new()),
+            size: None,
+            offset: None,
+            unpacked: Some(true),
+            executable: None,
+            link: None,
+            integrity: None,
+            extra: BTreeMap::from([("customFlag".to_string(), serde_json::json!(42))]),
+        };
+        parsed
+            .header
+            .files
+            .as_mut()
+            .unwrap()
+            .insert("unpacked_dir".to_string(), dir_node);
+        let repacked = parsed.repack(&BTreeMap::new()).unwrap();
+        let verified = AsarArchive::parse(&repacked).unwrap();
+        let dir = verified
+            .header
+            .files
+            .as_ref()
+            .unwrap()
+            .get("unpacked_dir")
+            .unwrap();
+        assert_eq!(dir.unpacked, Some(true));
+        assert_eq!(dir.extra.get("customFlag"), Some(&serde_json::json!(42)));
+        let _ = &mut raw;
+    }
+
+    #[test]
+    fn validate_all_bounds_rejects_oob_and_overflow() {
+        let raw = build_test_asar(&[("package.json", br#"{"v":1}"#)]);
+        let mut parsed = AsarArchive::parse(&raw).unwrap();
+        assert!(parsed.validate_all_bounds().is_ok());
+        parsed
+            .header
+            .files
+            .as_mut()
+            .unwrap()
+            .get_mut("package.json")
+            .unwrap()
+            .size = Some(999_999);
+        assert!(parsed.validate_all_bounds().is_err());
+        parsed
+            .header
+            .files
+            .as_mut()
+            .unwrap()
+            .get_mut("package.json")
+            .unwrap()
+            .offset = Some(usize::MAX.to_string());
+        assert!(parsed.validate_all_bounds().is_err());
     }
 }

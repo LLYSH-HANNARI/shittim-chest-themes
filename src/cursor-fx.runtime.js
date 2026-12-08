@@ -343,12 +343,16 @@
         return Math.round(linear * 255);
       }
 
-      const CIRCLE_TEXTURE_RGBA = decodeCircleTexture();
+      let _circleTextureRgba = null;
+      function getCircleTextureRgba() {
+        return _circleTextureRgba || (_circleTextureRgba = decodeCircleTexture());
+      }
 
       function createCircleTextureSources(createCanvas) {
         if (typeof createCanvas !== 'function') {
           return null;
         }
+        const CIRCLE_TEXTURE_RGBA = getCircleTextureRgba();
 
         const colorCanvas = createCanvas();
         const srgbColorCanvas = createCanvas();
@@ -427,7 +431,10 @@
 
       exports.createCircleTextureSources = createCircleTextureSources;
       exports.CIRCLE_TEXTURE_SIZE = CIRCLE_TEXTURE_SIZE;
-      exports.CIRCLE_TEXTURE_RGBA = CIRCLE_TEXTURE_RGBA;
+      Object.defineProperty(exports, 'CIRCLE_TEXTURE_RGBA', {
+        enumerable: true,
+        get: getCircleTextureRgba,
+      });
 
     },
     "./ring-mesh.js": function (exports, __r) {
@@ -899,9 +906,13 @@
         return Math.max(0, Math.min(maximum, value));
       }
 
-      const RING3_ALPHA = decodeRing3Alpha();
+      let _ring3Alpha = null;
+      function getRing3Alpha() {
+        return _ring3Alpha || (_ring3Alpha = decodeRing3Alpha());
+      }
 
       function sampleRing3Alpha(u, v) {
+        const RING3_ALPHA = getRing3Alpha();
         const sampleX =
           Math.max(0, Math.min(1, u)) * RING3_ALPHA_WIDTH - 0.5;
         const sampleY =
@@ -925,7 +936,10 @@
       }
 
 
-      exports.RING3_ALPHA = RING3_ALPHA;
+      Object.defineProperty(exports, 'RING3_ALPHA', {
+        enumerable: true,
+        get: getRing3Alpha,
+      });
       exports.RING3_ALPHA_HEIGHT = RING3_ALPHA_HEIGHT;
       exports.RING3_ALPHA_WIDTH = RING3_ALPHA_WIDTH;
       exports.sampleRing3Alpha = sampleRing3Alpha;
@@ -1225,17 +1239,27 @@
         return Math.round(linear * 255);
       }
 
-      const TRIANGLE_TEXTURE_RGBA = decodeTriangleTexture();
-      const TRIANGLE_TEXTURE_COVERAGE = decodeTriangleCoverage();
-      const TRIANGLE_TEXTURE_OVERLAY_RGBA = (() => {
-        const output = TRIANGLE_TEXTURE_RGBA.slice();
-
-        for (let index = 0; index < TRIANGLE_TEXTURE_COVERAGE.length; index++) {
-          output[index * 4 + 3] = TRIANGLE_TEXTURE_COVERAGE[index];
+      let _triangleTextureRgba = null;
+      let _triangleTextureCoverage = null;
+      let _triangleTextureOverlayRgba = null;
+      function getTriangleTextureRgba() {
+        return _triangleTextureRgba || (_triangleTextureRgba = decodeTriangleTexture());
+      }
+      function getTriangleTextureCoverage() {
+        return _triangleTextureCoverage || (_triangleTextureCoverage = decodeTriangleCoverage());
+      }
+      function getTriangleTextureOverlayRgba() {
+        if (!_triangleTextureOverlayRgba) {
+          const rgba = getTriangleTextureRgba();
+          const cov = getTriangleTextureCoverage();
+          const output = rgba.slice();
+          for (let index = 0; index < cov.length; index++) {
+            output[index * 4 + 3] = cov[index];
+          }
+          _triangleTextureOverlayRgba = output;
         }
-
-        return output;
-      })();
+        return _triangleTextureOverlayRgba;
+      }
 
       function resolveTriangleTextureFrame(textureFrame) {
         if (Number.isFinite(textureFrame)) {
@@ -1332,6 +1356,8 @@
           TRIANGLE_TEXTURE_SIZE,
         );
 
+        const TRIANGLE_TEXTURE_RGBA = getTriangleTextureRgba();
+        const TRIANGLE_TEXTURE_COVERAGE = getTriangleTextureCoverage();
         for (let offset = 0; offset < TRIANGLE_TEXTURE_RGBA.length; offset += 4) {
           // RGB 与 Alpha 分开保存；A=0 的 RGB 仍会参与 Unity 的双线性采样。
           colorImage.data[offset] = srgbByteToLinearByte(
@@ -1380,9 +1406,9 @@
       exports.resolveTriangleTextureFrame = resolveTriangleTextureFrame;
       exports.createTriangleTextureSources = createTriangleTextureSources;
       exports.TRIANGLE_TEXTURE_SIZE = TRIANGLE_TEXTURE_SIZE;
-      exports.TRIANGLE_TEXTURE_RGBA = TRIANGLE_TEXTURE_RGBA;
-      exports.TRIANGLE_TEXTURE_COVERAGE = TRIANGLE_TEXTURE_COVERAGE;
-      exports.TRIANGLE_TEXTURE_OVERLAY_RGBA = TRIANGLE_TEXTURE_OVERLAY_RGBA;
+      Object.defineProperty(exports, 'TRIANGLE_TEXTURE_RGBA', { enumerable: true, get: getTriangleTextureRgba });
+      Object.defineProperty(exports, 'TRIANGLE_TEXTURE_COVERAGE', { enumerable: true, get: getTriangleTextureCoverage });
+      Object.defineProperty(exports, 'TRIANGLE_TEXTURE_OVERLAY_RGBA', { enumerable: true, get: getTriangleTextureOverlayRgba });
 
     },
     "./trail-texture.js": function (exports, __r) {
@@ -3729,16 +3755,15 @@
         return output;
       }
 
-      const TRAIL_TEXTURE_RGB = decodePaethTexture(
-        PACKED_TRAIL_TEXTURE_RGB,
-        TRAIL_TEXTURE_RGB_LENGTH,
-        TRAIL_TEXTURE_CHANNELS,
-      );
-      const TRAIL_TEXTURE_COVERAGE = decodePaethTexture(
-        PACKED_TRAIL_TEXTURE_COVERAGE,
-        TRAIL_TEXTURE_COVERAGE_LENGTH,
-        1,
-      );
+      let _trailTextureCoverage = null;
+      let _trailTextureRgba = null;
+      function getTrailTextureCoverage() {
+        return _trailTextureCoverage || (_trailTextureCoverage = decodePaethTexture(
+          PACKED_TRAIL_TEXTURE_COVERAGE,
+          TRAIL_TEXTURE_COVERAGE_LENGTH,
+          1,
+        ));
+      }
 
       function createTrailTextureRgba(rgb, coverage) {
         const pixelCount = TRAIL_TEXTURE_WIDTH * TRAIL_TEXTURE_HEIGHT;
@@ -3756,20 +3781,27 @@
         return rgba;
       }
 
-      const TRAIL_TEXTURE_RGBA = createTrailTextureRgba(
-        TRAIL_TEXTURE_RGB,
-        TRAIL_TEXTURE_COVERAGE,
-      );
+      function getTrailTextureRgba() {
+        if (!_trailTextureRgba) {
+          const rgb = decodePaethTexture(
+            PACKED_TRAIL_TEXTURE_RGB,
+            TRAIL_TEXTURE_RGB_LENGTH,
+            TRAIL_TEXTURE_CHANNELS,
+          );
+          _trailTextureRgba = createTrailTextureRgba(rgb, getTrailTextureCoverage());
+        }
+        return _trailTextureRgba;
+      }
 
       exports.TRAIL_TEXTURE_WIDTH = TRAIL_TEXTURE_WIDTH;
       exports.TRAIL_TEXTURE_HEIGHT = TRAIL_TEXTURE_HEIGHT;
-      exports.TRAIL_TEXTURE_RGB = TRAIL_TEXTURE_RGB;
-      exports.TRAIL_TEXTURE_COVERAGE = TRAIL_TEXTURE_COVERAGE;
-      exports.TRAIL_TEXTURE_RGBA = TRAIL_TEXTURE_RGBA;
+      Object.defineProperty(exports, 'TRAIL_TEXTURE_COVERAGE', { enumerable: true, get: getTrailTextureCoverage });
+      Object.defineProperty(exports, 'TRAIL_TEXTURE_RGBA', { enumerable: true, get: getTrailTextureRgba });
 
     },
     "./trail-coverage.js": function (exports, __r) {
-      const { TRAIL_TEXTURE_COVERAGE, TRAIL_TEXTURE_HEIGHT, TRAIL_TEXTURE_WIDTH } = __r('./trail-texture.js');
+      const _trailTexMod = __r('./trail-texture.js');
+      const { TRAIL_TEXTURE_HEIGHT, TRAIL_TEXTURE_WIDTH } = _trailTexMod;
 
       const DEFAULT_PROFILE_SAMPLE_COUNT = 17;
 
@@ -3831,14 +3863,15 @@
         const y1 = Math.min(TRAIL_TEXTURE_HEIGHT - 1, y0 + 1);
         const tx = x - x0;
         const ty = y - y0;
+        const _cov = _trailTexMod.TRAIL_TEXTURE_COVERAGE;
         const top = lerp(
-          TRAIL_TEXTURE_COVERAGE[y0 * TRAIL_TEXTURE_WIDTH + x0],
-          TRAIL_TEXTURE_COVERAGE[y0 * TRAIL_TEXTURE_WIDTH + x1],
+          _cov[y0 * TRAIL_TEXTURE_WIDTH + x0],
+          _cov[y0 * TRAIL_TEXTURE_WIDTH + x1],
           tx,
         );
         const bottom = lerp(
-          TRAIL_TEXTURE_COVERAGE[y1 * TRAIL_TEXTURE_WIDTH + x0],
-          TRAIL_TEXTURE_COVERAGE[y1 * TRAIL_TEXTURE_WIDTH + x1],
+          _cov[y1 * TRAIL_TEXTURE_WIDTH + x0],
+          _cov[y1 * TRAIL_TEXTURE_WIDTH + x1],
           tx,
         );
 
@@ -7424,8 +7457,10 @@
       const { clamp, clamp01, createCanvas } = __r('./engine-shared.js');
       const { linearToSrgb } = __r('./bloom-color-space.js');
       const { BRIGHT_CORE_CHANNEL_MIX } = __r('./overlay-compositing.js');
-      const { CIRCLE_TEXTURE_SIZE, CIRCLE_TEXTURE_RGBA, createCircleTextureSources } = __r('./circle-texture.js');
-      const { TRIANGLE_TEXTURE_COVERAGE, TRIANGLE_TEXTURE_SIZE, TRIANGLE_TEXTURE_RGBA, createRoundedTriangleCoverage, createTriangleTextureSources, getRoundedTriangleTextureDivisor, mapRoundedTriangleTextureUv } = __r('./triangle-texture.js');
+      const _circleTexMod = __r('./circle-texture.js');
+      const { CIRCLE_TEXTURE_SIZE, createCircleTextureSources } = _circleTexMod;
+      const _triTexMod = __r('./triangle-texture.js');
+      const { TRIANGLE_TEXTURE_SIZE, createRoundedTriangleCoverage, createTriangleTextureSources, getRoundedTriangleTextureDivisor, mapRoundedTriangleTextureUv } = _triTexMod;
       const { BUILD_CANVAS } = __r('./build-capabilities.js');
       const { srgbToLinearChannel } = __r('./engine-materials.js');
 
@@ -7543,8 +7578,8 @@
           ...sources,
           canvas,
           context,
-          linearTextureRgba: TRIANGLE_TEXTURE_RGBA,
-          linearTextureCoverage: TRIANGLE_TEXTURE_COVERAGE,
+          linearTextureRgba: _triTexMod.TRIANGLE_TEXTURE_RGBA,
+          linearTextureCoverage: _triTexMod.TRIANGLE_TEXTURE_COVERAGE,
           linearTextureCoverageFromSrgbRed: false,
           linearTextureRgb: null,
           linearTextureEnergyRgb: null,
@@ -7593,7 +7628,7 @@
           tintContext,
           outputCanvas,
           outputContext,
-          linearTextureRgba: CIRCLE_TEXTURE_RGBA,
+          linearTextureRgba: _circleTexMod.CIRCLE_TEXTURE_RGBA,
           linearTextureCoverage: null,
           linearTextureCoverageFromSrgbRed: true,
           linearTextureRgb: null,
@@ -8210,7 +8245,8 @@
       const { clamp01, lerp } = __r('./engine-shared.js');
       const { UNITY_FX_TOUCH } = __r('./config.js');
       const { sampleRing3Alpha } = __r('./ring3-alpha.js');
-      const { CIRCLE_TEXTURE_SIZE, CIRCLE_TEXTURE_RGBA } = __r('./circle-texture.js');
+      const _circlePrimMod = __r('./circle-texture.js');
+      const { CIRCLE_TEXTURE_SIZE } = _circlePrimMod;
       const { TRIANGLE_TEXTURE_SIZE } = __r('./triangle-texture.js');
       const { traceRoundedTrianglePath } = __r('./triangle-path.js');
       const __rs = __r('./engine-render-state.js');
@@ -8233,9 +8269,10 @@
               const v = (y + 0.5) / count;
               const offset = (Math.floor(v * CIRCLE_TEXTURE_SIZE) *
                 CIRCLE_TEXTURE_SIZE + Math.floor(u * CIRCLE_TEXTURE_SIZE)) * 4;
-              samples[destination++] = srgbToLinearChannel(CIRCLE_TEXTURE_RGBA[offset]);
-              samples[destination++] = srgbToLinearChannel(CIRCLE_TEXTURE_RGBA[offset + 1]);
-              samples[destination++] = srgbToLinearChannel(CIRCLE_TEXTURE_RGBA[offset + 2]);
+              const circleRgba = _circlePrimMod.CIRCLE_TEXTURE_RGBA;
+              samples[destination++] = srgbToLinearChannel(circleRgba[offset]);
+              samples[destination++] = srgbToLinearChannel(circleRgba[offset + 1]);
+              samples[destination++] = srgbToLinearChannel(circleRgba[offset + 2]);
               samples[destination++] = (u * 2 - 1) ** 2 + (v * 2 - 1) ** 2;
             }
           }
@@ -11021,10 +11058,14 @@
       const { BUILD_TRAIL, BUILD_CLICK, BUILD_SHARDS, BUILD_BLOOM, BUILD_REFERENCE } = __r('./build-capabilities.js');
       const { EffectGeometry, calculatePyramidSettings } = __r('./effect-geometry.js');
       (() => { const __re = __r('./effect-geometry.js'); exports.calculatePyramidSettings = __re.calculatePyramidSettings; })();
-      const { TRIANGLE_TEXTURE_OVERLAY_RGBA, TRIANGLE_TEXTURE_RGBA, TRIANGLE_TEXTURE_SIZE } = __r('./triangle-texture.js');
-      const { CIRCLE_TEXTURE_RGBA, CIRCLE_TEXTURE_SIZE } = __r('./circle-texture.js');
-      const { RING3_ALPHA, RING3_ALPHA_HEIGHT, RING3_ALPHA_WIDTH } = __r('./ring3-alpha.js');
-      const { TRAIL_TEXTURE_HEIGHT, TRAIL_TEXTURE_RGBA, TRAIL_TEXTURE_WIDTH } = __r('./trail-texture.js');
+      const _wglTriMod = __r('./triangle-texture.js');
+      const { TRIANGLE_TEXTURE_SIZE } = _wglTriMod;
+      const _wglCircleMod = __r('./circle-texture.js');
+      const { CIRCLE_TEXTURE_SIZE } = _wglCircleMod;
+      const _wglRing3Mod = __r('./ring3-alpha.js');
+      const { RING3_ALPHA_HEIGHT, RING3_ALPHA_WIDTH } = _wglRing3Mod;
+      const _wglTrailMod = __r('./trail-texture.js');
+      const { TRAIL_TEXTURE_HEIGHT, TRAIL_TEXTURE_WIDTH } = _wglTrailMod;
       const { gammaToLinear, resolveUnityBloomClamp, resolveUnityBloomIntensity } = __r('./bloom-color-space.js');
       const { isIndependentHostCompositing } = __r('./config.js');
 
@@ -11950,7 +11991,6 @@ void main()
                 stencil: false,
                 premultipliedAlpha: true,
                 preserveDrawingBuffer: false,
-                powerPreference: 'high-performance',
               },
             );
 
@@ -12231,7 +12271,7 @@ void main()
                 0,
                 gl.RED,
                 gl.UNSIGNED_BYTE,
-                RING3_ALPHA,
+                _wglRing3Mod.RING3_ALPHA,
               );
 
               // 解包纹理禁用 Mipmap，并沿用 Unity importer 的 Bilinear + Clamp。
@@ -12251,7 +12291,7 @@ void main()
                 0,
                 gl.RGBA,
                 gl.UNSIGNED_BYTE,
-                TRIANGLE_TEXTURE_RGBA,
+                _wglTriMod.TRIANGLE_TEXTURE_RGBA,
               );
 
               // 透明宿主使用固定的独立 Coverage；RGB 字节与 Scene 纹理完全相同。
@@ -12269,7 +12309,7 @@ void main()
                 0,
                 gl.RGBA,
                 gl.UNSIGNED_BYTE,
-                TRIANGLE_TEXTURE_OVERLAY_RGBA,
+                _wglTriMod.TRIANGLE_TEXTURE_OVERLAY_RGBA,
               );
 
               // Trail_03 的 Importer 使用 sRGB、Bilinear、Repeat 且关闭 Mipmap。
@@ -12290,7 +12330,7 @@ void main()
                 0,
                 gl.RGBA,
                 gl.UNSIGNED_BYTE,
-                TRAIL_TEXTURE_RGBA,
+                _wglTrailMod.TRAIL_TEXTURE_RGBA,
               );
 
               // Circle_01 使用 Repeat；完整 Quad 在片元阶段采样才能保留二维边缘。
@@ -12310,7 +12350,7 @@ void main()
                 0,
                 gl.RGBA,
                 gl.UNSIGNED_BYTE,
-                CIRCLE_TEXTURE_RGBA,
+                _wglCircleMod.CIRCLE_TEXTURE_RGBA,
               );
             }
             gl.bindTexture(gl.TEXTURE_2D, null);
@@ -13549,12 +13589,6 @@ void main()
               }
             }
 
-            const error = gl.getError();
-
-            if (error !== gl.NO_ERROR) {
-              throw new Error(`WebGL2 错误码 ${error}`);
-            }
-
             this.sceneFrameReady = true;
             return true;
           }
@@ -13956,12 +13990,6 @@ void main()
             this.stats.ringVertexCount = this.ringIndexCount;
             this.stats.triangleVertexCount = this.triangleVertexCount;
             this.stats.trailVertexCount = this.trailVertexCount;
-
-            const error = gl.getError();
-
-            if (error !== gl.NO_ERROR) {
-              throw new Error(`WebGL2 错误码 ${error}`);
-            }
 
             return true;
           }
@@ -17051,6 +17079,11 @@ void main()
         }
 
         _getCanvasRect() {
+          if (this.ownsCanvas && !this.host && typeof window !== 'undefined') {
+            const w = window.innerWidth || this.width || 0;
+            const h = window.innerHeight || this.height || 0;
+            return { left: 0, top: 0, width: w, height: h };
+          }
           // 使用画布自身的绘图内容区，宿主或画布的 border/padding 都不参与绘制。
           if (typeof this.canvas?.getBoundingClientRect === 'function') {
             const rect = this.canvas.getBoundingClientRect();
@@ -18066,6 +18099,10 @@ void main()
 
           const canvas = this.ownsCanvas ? createCanvas() : this.canvas;
 
+          if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
           if (this.ownsCanvas) {
             setOverlayStyle(
               canvas,
@@ -18413,7 +18450,11 @@ void main()
             if (!renderer.available) {
               this.webglEffectUnavailable = true;
               renderer.destroy();
-              if (this.ownsCanvas) {
+              if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
+          if (this.ownsCanvas) {
                 canvas.remove();
               }
               return false;
@@ -18431,7 +18472,11 @@ void main()
                 // 候选 Renderer 未接入规范背景时不能宣称 Scene 已就绪。
                 this.webglEffectUnavailable = true;
                 renderer.destroy();
-                if (this.ownsCanvas) {
+                if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
+          if (this.ownsCanvas) {
                   canvas.remove();
                 }
                 return false;
@@ -18442,7 +18487,11 @@ void main()
             console.warn('[BAClickFX] 纯 WebGL2 创建失败:', error);
             this.webglEffectUnavailable = true;
             renderer?.destroy();
-            if (this.ownsCanvas) {
+            if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
+          if (this.ownsCanvas) {
               canvas.remove();
             }
             return false;
@@ -18550,6 +18599,10 @@ void main()
             this._onWebGLEffectContextRestored,
           );
           this.webglEffectRenderer?.destroy?.();
+          if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
           if (this.ownsCanvas) {
             this.webglEffectCanvas?.remove?.();
           }
@@ -18627,6 +18680,10 @@ void main()
 
           const canvas = createCanvas();
 
+          if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
           if (this.ownsCanvas) {
             setOverlayStyle(
               canvas,
@@ -19219,8 +19276,19 @@ void main()
           this.width = width;
           this.height = height;
           this.dpr = dpr;
+          const webglActive = Boolean(
+            this.ownsCanvas &&
+            this.config.effectBackend !== 'canvas2d' &&
+            !this.webglEffectUnavailable &&
+            (!this.webglEffectRenderer || this.webglEffectRenderer.available !== false)
+          );
           for (const [canvas, context] of layers) {
             if (!canvas) {
+              continue;
+            }
+            if (canvas === this.canvas && webglActive) {
+              if (canvas.width !== 0) canvas.width = 0;
+              if (canvas.height !== 0) canvas.height = 0;
               continue;
             }
             // 即使赋入相同值也会清空 Canvas；暂停时没有下一帧可以恢复像素。
@@ -19397,6 +19465,10 @@ void main()
 
           this.canvasNativeSceneAlphaSnapshot = null;
 
+          if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
           if (this.ownsCanvas) {
             this.webglBloomCanvas?.remove();
             this.contrastCanvas?.remove();
@@ -22516,7 +22588,7 @@ void main()
             this.config.isolatedCompositing = false;
           }
           this.canvas = isCanvas(this.host) ? this.host : createCanvas();
-          this.contrastCanvas = this.ownsCanvas ? createCanvas() : null;
+          this.contrastCanvas = null;
           this.webglBloomCanvas = null;
           this.webglBloomRenderer = null;
           this.webglBloomUnavailable = false;
@@ -22542,6 +22614,10 @@ void main()
             throw new Error('BAClickFX 找不到 target');
           }
 
+          if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._resizeRaf);
+            this._resizeRaf = 0;
+          }
           if (this.ownsCanvas) {
             const parent = this.host ?? document.body;
 
@@ -22551,7 +22627,9 @@ void main()
             // 粒子与 Bloom 已在各后端内部完成加色；最终覆盖层统一使用普通
             // source-over，避免 CSS plus-lighter 再次抬高桌面亮度。
             setOverlayStyle(this.canvas, false, '2147483646', '');
-            setOverlayStyle(this.contrastCanvas, false, '2147483647', 'darken');
+            if (this.contrastCanvas) {
+              setOverlayStyle(this.contrastCanvas, false, '2147483647', 'darken');
+            }
 
           }
           else {
@@ -22668,7 +22746,18 @@ void main()
           this.domPointerListenersAttached = false;
 
           // 浏览器事件和 ResizeObserver 都会传入参数，不能让它们进入公开尺寸覆盖值。
-          this._onResize = () => this._resize();
+          this._resizeRaf = 0;
+          this._onResize = () => {
+            if (typeof requestAnimationFrame === 'function') {
+              if (this._resizeRaf) return;
+              this._resizeRaf = requestAnimationFrame(() => {
+                this._resizeRaf = 0;
+                this._resize();
+              });
+            } else {
+              this._resize();
+            }
+          };
           if (BUILD_DOM) {
             this._onPointerDown = this._handlePointerDown.bind(this);
             this._onPointerMove = this._handlePointerMove.bind(this);
@@ -23450,6 +23539,7 @@ void main()
   function createShittimCursorController() {
     let fx = null;
     let currentCfg = null;
+    let lastApplied = null;
     let lazyAttached = false;
     let visibilityAttached = false;
 
@@ -23566,6 +23656,7 @@ void main()
         }
         fx = null;
       }
+      lastApplied = null;
     };
 
     const apply = (rawCfg) => {
@@ -23592,6 +23683,14 @@ void main()
         return;
       }
 
+      const themeColor = resolveThemeHex(nextCfg);
+      const scale = Math.min(1.8, Math.max(0.5, Number(nextCfg.scale) || 1.0));
+      const opacity = Math.min(1.0, Math.max(0.2, Number(nextCfg.opacity) || 0.9));
+      const clickEnabled = nextCfg.clickEnabled !== false;
+      const trailEnabled = nextCfg.trailEnabled !== false;
+      const trailAlways = Boolean(nextCfg.trailAlways);
+      const bloomIntensity = resolveBloomIntensity(nextCfg);
+
       if (!fx) {
         if (nextCfg.lazy !== false) {
           attachLazyListeners();
@@ -23599,22 +23698,49 @@ void main()
         }
         detachLazyListeners();
         mountInstance(nextCfg);
+        if (fx) {
+          lastApplied = { clickEnabled, trailEnabled, trailAlways, scale, opacity, themeColor, bloomIntensity };
+        }
+        return;
+      }
+
+      if (
+        lastApplied &&
+        lastApplied.clickEnabled === clickEnabled &&
+        lastApplied.trailEnabled === trailEnabled &&
+        lastApplied.trailAlways === trailAlways &&
+        lastApplied.scale === scale &&
+        lastApplied.opacity === opacity &&
+        lastApplied.themeColor === themeColor &&
+        lastApplied.bloomIntensity === bloomIntensity
+      ) {
         return;
       }
 
       try {
-        const themeColor = resolveThemeHex(nextCfg);
-        const scale = Math.min(1.8, Math.max(0.5, Number(nextCfg.scale) || 1.0));
-        const opacity = Math.min(1.0, Math.max(0.2, Number(nextCfg.opacity) || 0.9));
-        fx.updateConfig({
-          clickEnabled: nextCfg.clickEnabled !== false,
-          trailEnabled: nextCfg.trailEnabled !== false,
-          trailAlways: Boolean(nextCfg.trailAlways),
-          scale,
-          opacity,
-        });
-        fx.setThemeColor(themeColor);
-        fx.setFxParam('bloom.intensity', resolveBloomIntensity(nextCfg));
+        if (
+          !lastApplied ||
+          lastApplied.clickEnabled !== clickEnabled ||
+          lastApplied.trailEnabled !== trailEnabled ||
+          lastApplied.trailAlways !== trailAlways ||
+          lastApplied.scale !== scale ||
+          lastApplied.opacity !== opacity
+        ) {
+          fx.updateConfig({
+            clickEnabled,
+            trailEnabled,
+            trailAlways,
+            scale,
+            opacity,
+          });
+        }
+        if (!lastApplied || lastApplied.themeColor !== themeColor) {
+          fx.setThemeColor(themeColor);
+        }
+        if (!lastApplied || lastApplied.bloomIntensity !== bloomIntensity) {
+          fx.setFxParam('bloom.intensity', bloomIntensity);
+        }
+        lastApplied = { clickEnabled, trailEnabled, trailAlways, scale, opacity, themeColor, bloomIntensity };
       } catch (err) {
         console.warn('[ShittimCursorFX] Failed to update config:', err);
       }

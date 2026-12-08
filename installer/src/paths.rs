@@ -156,10 +156,31 @@ pub fn custom_avatar_config_path() -> Result<PathBuf> {
 
 /// 卸载路径硬校验：仅允许删除插件专属目录，绝不误删父级 plugins/ 或其他插件目录
 pub fn is_safe_plugin_dir_to_delete(dir: &Path) -> bool {
+    use std::path::Component;
+    if dir.as_os_str().is_empty() || dir.parent().is_none() {
+        return false;
+    }
+    let mut normal_count = 0usize;
+    for comp in dir.components() {
+        match comp {
+            Component::ParentDir => return false,
+            Component::Normal(_) => normal_count += 1,
+            _ => {}
+        }
+    }
+    if normal_count < 2 {
+        return false;
+    }
+    if dirs::home_dir().as_deref() == Some(dir) {
+        return false;
+    }
     let Some(name) = dir.file_name().and_then(|s| s.to_str()) else {
         return false;
     };
-    if name.eq_ignore_ascii_case("plugins") || name.eq_ignore_ascii_case("config") {
+    if matches!(
+        name.to_ascii_lowercase().as_str(),
+        "plugins" | "config" | "users" | "windows" | "system32" | "program files" | "programdata"
+    ) {
         return false;
     }
     if name == PLUGIN_ID {
@@ -291,7 +312,7 @@ pub fn spawn_detached_executable(exe: &Path) -> Result<()> {
             .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
             .spawn()
             .with_context(|| format!("启动 {} 失败", exe.display()))?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -353,7 +374,7 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
         std::thread::sleep(std::time::Duration::from_millis(800));
         log(&format!("[重启] 正在后台独立启动 {}", exe.display()));
         spawn_detached_executable(&exe)?;
-        return Ok(true);
+        Ok(true)
     }
 
     #[cfg(target_os = "macos")]
@@ -381,13 +402,32 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
             .status();
         std::thread::sleep(std::time::Duration::from_millis(800));
         spawn_detached_executable(&exe)?;
-        return Ok(true);
+        Ok(true)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn safe_plugin_dir_guard_rejects_roots_and_traversal() {
+        assert!(!is_safe_plugin_dir_to_delete(Path::new("")));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new("/")));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new("C:\\")));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new(
+            "C:\\Users\\test\\.gemini\\config\\plugins"
+        )));
+        assert!(!is_safe_plugin_dir_to_delete(Path::new(
+            "C:\\Users\\test\\.gemini\\config\\plugins\\..\\antigravity-shittim-chest"
+        )));
+        if let Some(home) = dirs::home_dir() {
+            assert!(!is_safe_plugin_dir_to_delete(&home));
+        }
+        assert!(is_safe_plugin_dir_to_delete(Path::new(
+            "C:\\Users\\test\\.gemini\\config\\plugins\\antigravity-shittim-chest"
+        )));
+    }
 
     #[test]
     fn delete_guard_blocks_parent_and_other_plugins() {

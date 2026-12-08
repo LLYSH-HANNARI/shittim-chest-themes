@@ -22,7 +22,7 @@ const os = require("os");
 const crypto = require("crypto");
 const { execFile, spawn } = require("child_process");
 const electronMod = require("electron");
-const { app, BrowserWindow, Notification } = electronMod;
+const { app, Notification } = electronMod;
 
 const PLUGIN_ID = "antigravity-shittim-chest";
 const LOADER_VERSION = 1;
@@ -32,8 +32,10 @@ const INITIAL_UPDATE_CHECK_DELAY_MS = 8000;
 const updateListeners = new Set();
 let cachedOrigOverlayExports = null;
 let cachedRuntimeMod = null;
-let cachedRuntimeActive = false;
 let checkInFlight = null;
+let cachedPluginEnabled = null;
+let cachedPluginEnabledAt = 0;
+let cachedPluginConfigMtime = -1;
 
 /**
  * 获取配置根目录（~/.gemini/config 或 AG_SHITTIM_CONFIG_DIR 测试覆盖）
@@ -74,7 +76,7 @@ function getStatePath() {
  */
 function readStateSafe() {
     const fallback = {
-        version: "1.8.1",
+        version: "1.8.3",
         loaderVersion: LOADER_VERSION,
         autoUpdate: true,
         checkIntervalHours: 12,
@@ -85,7 +87,6 @@ function readStateSafe() {
         pendingLoaderUpgrade: false,
         devRepoRoot: null,
         isDevMode: false,
-        canRelaunch: true,
     };
     try {
         const statePath = getStatePath();
@@ -97,7 +98,7 @@ function readStateSafe() {
             ? parsed.devRepoRoot.trim()
             : null;
         return {
-            version: typeof parsed.version === "string" && parsed.version ? parsed.version : "1.8.1",
+            version: typeof parsed.version === "string" && parsed.version ? parsed.version : "1.8.3",
             loaderVersion: Number(parsed.loaderVersion || LOADER_VERSION),
             autoUpdate: parsed.autoUpdate !== false,
             checkIntervalHours: Number(parsed.checkIntervalHours || 12),
@@ -108,7 +109,6 @@ function readStateSafe() {
             pendingLoaderUpgrade: Boolean(parsed.pendingLoaderUpgrade),
             devRepoRoot,
             isDevMode: Boolean(devRepoRoot),
-            canRelaunch: true,
         };
     }
     catch (_) {
@@ -117,24 +117,42 @@ function readStateSafe() {
 }
 
 /**
- * 检查插件目录是否存在且未在 Antigravity config.json 中被禁用
+ * 检查插件目录是否存在且未在 Antigravity config.json 中被禁用（带 2s TTL + mtimeMs 缓存）
  */
 function isPluginEnabledAndInstalled() {
+    const now = Date.now();
+    if (cachedPluginEnabled !== null && now - cachedPluginEnabledAt < 2000) {
+        return cachedPluginEnabled;
+    }
     try {
         const pluginRoot = getPluginRoot();
         if (!fs.existsSync(pluginRoot)) {
+            cachedPluginEnabled = false;
+            cachedPluginEnabledAt = now;
             return false;
         }
         const configPath = path.join(getGeminiConfigDir(), "config.json");
         if (fs.existsSync(configPath)) {
+            const st = fs.statSync(configPath);
+            if (cachedPluginEnabled !== null && st.mtimeMs === cachedPluginConfigMtime) {
+                cachedPluginEnabledAt = now;
+                return cachedPluginEnabled;
+            }
             const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+            cachedPluginConfigMtime = st.mtimeMs;
             if (parsed && parsed.plugins && parsed.plugins[PLUGIN_ID] && parsed.plugins[PLUGIN_ID].enabled === false) {
+                cachedPluginEnabled = false;
+                cachedPluginEnabledAt = now;
                 return false;
             }
         }
+        cachedPluginEnabled = true;
+        cachedPluginEnabledAt = now;
         return true;
     }
     catch (_) {
+        cachedPluginEnabled = true;
+        cachedPluginEnabledAt = now;
         return true;
     }
 }
@@ -150,7 +168,7 @@ function loadOriginalOverlayModule() {
         attachLoadingOverlay() {},
     };
     try {
-        if (!__SHITTIM_ORIG_OVERLAY_B64__ || __SHITTIM_ORIG_OVERLAY_B64__.includes("__SHITTIM_ORIG_OVERLAY_B64_PLACEHOLDER__")) {
+        if (!__SHITTIM_ORIG_OVERLAY_B64__ || __SHITTIM_ORIG_OVERLAY_B64__.startsWith("__SHITTIM_ORIG_")) {
             cachedOrigOverlayExports = fallbackExports;
             return cachedOrigOverlayExports;
         }
@@ -383,11 +401,10 @@ const hostBridge = {
  */
 function resolveActiveRuntime() {
     if (!isPluginEnabledAndInstalled()) {
-        cachedRuntimeActive = false;
         cachedRuntimeMod = null;
         return null;
     }
-    if (cachedRuntimeMod && cachedRuntimeActive) {
+    if (cachedRuntimeMod) {
         return cachedRuntimeMod;
     }
 
@@ -453,7 +470,6 @@ function resolveActiveRuntime() {
                     });
                 }
                 cachedRuntimeMod = loaded;
-                cachedRuntimeActive = true;
                 return loaded;
             }
         }
@@ -462,7 +478,6 @@ function resolveActiveRuntime() {
         }
     }
 
-    cachedRuntimeActive = false;
     cachedRuntimeMod = null;
     return null;
 }
@@ -509,9 +524,10 @@ function ensureAutoUpdateScheduler() {
                         const reqPath = path.join(rootDir, ".relaunch-request");
                         if (!fs.existsSync(reqPath)) return;
                         try {
-                            const rawTs = Number(fs.readFileSync(reqPath, "utf8").trim() || "0");
+                            const rawTs = Number(fs.readFileSync(reqPath, "utf8").trim());
                             fs.unlinkSync(reqPath);
-                            if (!rawTs || Math.abs(Date.now() - rawTs) < 15000) {
+                            const now = Date.now();
+                            if (Number.isFinite(rawTs) && rawTs > 0 && rawTs <= now + 5000 && now - rawTs < 15000) {
                                 triggerRelaunch();
                             }
                         }
@@ -520,6 +536,9 @@ function ensureAutoUpdateScheduler() {
                         }
                     }, 80);
                 });
+                if (typeof watcher.on === "function") {
+                    watcher.on("error", () => {});
+                }
                 if (typeof watcher.unref === "function") {
                     watcher.unref();
                 }

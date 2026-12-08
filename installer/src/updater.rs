@@ -52,25 +52,64 @@ pub fn now_millis() -> u64 {
 }
 
 /// 解析规范化语义版本元组 (major, minor, patch)
-pub fn parse_semver(ver: &str) -> Option<(u64, u64, u64)> {
+pub fn parse_semver(ver: &str) -> Option<(u64, u64, u64, Vec<String>)> {
     let clean = ver.trim().trim_start_matches(['v', 'V']);
-    let core = clean.split(['-', '+']).next()?;
+    let without_build = clean.split('+').next()?;
+    let (core, pre_str) = match without_build.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (without_build, None),
+    };
     let mut parts = core.split('.');
     let major = parts.next()?.parse::<u64>().ok()?;
     let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
     let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
-    Some((major, minor, patch))
+    let pre = pre_str
+        .map(|p| {
+            p.split('.')
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    Some((major, minor, patch, pre))
+}
+
+fn compare_prerelease(r_pre: &[String], l_pre: &[String]) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (r_pre.is_empty(), l_pre.is_empty()) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Greater, // 正式版 > 预发布版
+        (false, true) => return Ordering::Less,
+        (false, false) => {}
+    }
+    for (a, b) in r_pre.iter().zip(l_pre.iter()) {
+        let ord = match (a.parse::<u64>(), b.parse::<u64>()) {
+            (Ok(na), Ok(nb)) => na.cmp(&nb),
+            (Ok(_), Err(_)) => Ordering::Less,
+            (Err(_), Ok(_)) => Ordering::Greater,
+            (Err(_), Err(_)) => a.cmp(b),
+        };
+        if ord != Ordering::Equal {
+            return ord;
+        }
+    }
+    r_pre.len().cmp(&l_pre.len())
 }
 
 pub fn is_newer_version(remote: &str, local: &str) -> bool {
     match (parse_semver(remote), parse_semver(local)) {
-        (Some(r), Some(l)) => r > l,
+        (Some((rm, rn, rp, rpre)), Some((lm, ln, lp, lpre))) => {
+            (rm, rn, rp)
+                .cmp(&(lm, ln, lp))
+                .then_with(|| compare_prerelease(&rpre, &lpre))
+                == std::cmp::Ordering::Greater
+        }
         _ => remote.trim() != local.trim() && !remote.trim().is_empty(),
     }
 }
 
 pub fn is_throttled(last_check_at: u64, check_interval_hours: u64, now_ms: u64) -> bool {
-    if last_check_at == 0 {
+    if last_check_at == 0 || now_ms < last_check_at {
         return false;
     }
     let interval_ms = check_interval_hours.max(1).saturating_mul(ONE_HOUR_MS);
@@ -139,7 +178,7 @@ fn build_http_agent() -> ureq::Agent {
     let mut builder = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(12))
         .timeout_read(Duration::from_secs(45))
-        .user_agent("ag-shittim-chest/1.8.1");
+        .user_agent("ag-shittim-chest/1.8.3");
 
     let env_proxy = env::var("HTTPS_PROXY")
         .or_else(|_| env::var("https_proxy"))
@@ -338,6 +377,15 @@ mod tests {
         assert!(!is_throttled(0, 12, 1_000_000));
         assert!(is_throttled(1_000_000, 12, 1_000_000 + 11 * ONE_HOUR_MS));
         assert!(!is_throttled(1_000_000, 12, 1_000_000 + 12 * ONE_HOUR_MS));
+        // 时钟回拨不应触发误节流
+        assert!(!is_throttled(2_000_000, 12, 1_000_000));
+
+        // SemVer 2.0.0 预发布比较
+        assert!(is_newer_version("1.8.2", "1.8.2-rc.1"));
+        assert!(!is_newer_version("1.8.2-rc.1", "1.8.2"));
+        assert!(is_newer_version("1.8.2-beta.10", "1.8.2-beta.2"));
+        assert!(is_newer_version("1.8.2-beta", "1.8.2-alpha"));
+        assert!(is_newer_version("1.8.2-alpha", "1.8.2-1"));
     }
 
     #[test]

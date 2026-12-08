@@ -13,15 +13,45 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
+const MAX_CONCURRENT_CONNS: usize = 32;
 const CUSTOM_AVATAR_RELEASE_URL: &str =
     "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest";
 const QUOTA_WIDGET_RELEASE_URL: &str =
     "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest";
+
+#[derive(Clone)]
+struct CachedAsset {
+    len: u64,
+    mtime_nanos: u128,
+    etag: String,
+    bytes: Arc<Vec<u8>>,
+    content_type: &'static str,
+}
+
+static ASSET_CACHE: OnceLock<RwLock<HashMap<PathBuf, CachedAsset>>> = OnceLock::new();
+static CONFIG_WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn asset_cache() -> &'static RwLock<HashMap<PathBuf, CachedAsset>> {
+    ASSET_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn config_write_lock() -> &'static Mutex<()> {
+    CONFIG_WRITE_LOCK.get_or_init(|| Mutex::new(()))
+}
+
+struct ConnGuard(Arc<AtomicUsize>);
+
+impl Drop for ConnGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 fn read_quota_widget_status() -> Value {
     let installed = quota_widget_plugin_root()
@@ -188,15 +218,21 @@ fn write_custom_avatar_enabled(enabled: bool) -> Result<()> {
 }
 
 fn open_external_url(url: &str) -> Result<()> {
-    if !url.starts_with("https://github.com/LLYSH-HANNARI/") {
+    if !url.starts_with("https://github.com/LLYSH-HANNARI/")
+        || url.chars().any(|c| {
+            c.is_control()
+                || c.is_whitespace()
+                || matches!(c, '&' | '|' | ';' | '<' | '>' | '"' | '\'' | '`' | '$' | '^' | '%')
+        })
+    {
         anyhow::bail!("不支持的外部链接");
     }
     #[cfg(target_os = "windows")]
     {
         use crate::paths::CREATE_NO_WINDOW;
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()?;
     }
@@ -351,6 +387,7 @@ fn read_shittim_config() -> Value {
 }
 
 fn write_merged_shittim_config(partial: &Map<String, Value>) -> Result<Value> {
+    let _lock = config_write_lock().lock().unwrap_or_else(|e| e.into_inner());
     let mut cur = read_shittim_config();
     if let Some(obj) = cur.as_object_mut() {
         for (k, v) in partial {
@@ -362,7 +399,10 @@ fn write_merged_shittim_config(partial: &Map<String, Value>) -> Result<Value> {
     if let Some(parent) = cfg_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(&cfg_path, serde_json::to_string_pretty(&normalized)?)?;
+    let serialized = serde_json::to_string_pretty(&normalized)?;
+    let tmp_path = cfg_path.with_extension("json.tmp");
+    fs::write(&tmp_path, &serialized)?;
+    fs::rename(&tmp_path, &cfg_path).or_else(|_| fs::write(&cfg_path, &serialized))?;
     Ok(normalized)
 }
 
@@ -407,7 +447,41 @@ fn resolve_sidecar_html(root: &Path) -> Result<Vec<u8>> {
     Ok(b"<!DOCTYPE html><html><body style=\"font-family:sans-serif;padding:16px;\">Shittim Chest Sidecar HTML not found.</body></html>".to_vec())
 }
 
-fn resolve_cursor_fx_runtime_js(root: &Path) -> Option<Vec<u8>> {
+fn read_cached_asset(path: &Path, content_type: &'static str) -> Result<CachedAsset> {
+    let meta = fs::metadata(path)?;
+    let len = meta.len();
+    let mtime_nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    if let Ok(cache) = asset_cache().read() {
+        if let Some(entry) = cache.get(path) {
+            if entry.len == len && entry.mtime_nanos == mtime_nanos && entry.content_type == content_type {
+                return Ok(entry.clone());
+            }
+        }
+    }
+    let data = Arc::new(fs::read(path)?);
+    let etag = format!("\"{len:x}-{mtime_nanos:x}\"");
+    let entry = CachedAsset {
+        len,
+        mtime_nanos,
+        etag,
+        bytes: data,
+        content_type,
+    };
+    if let Ok(mut cache) = asset_cache().write() {
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert(path.to_path_buf(), entry.clone());
+    }
+    Ok(entry)
+}
+
+fn resolve_cursor_fx_runtime_js(root: &Path) -> Option<CachedAsset> {
     let state = read_state(root);
     let mut candidates = Vec::new();
     if let Some(dev_repo) = state.dev_repo_root.as_deref() {
@@ -419,9 +493,9 @@ fn resolve_cursor_fx_runtime_js(root: &Path) -> Option<Vec<u8>> {
     candidates.push(root.join("backup").join("cursor-fx.runtime.js"));
 
     for p in candidates {
-        if p.exists() {
-            if let Ok(bytes) = fs::read(&p) {
-                return Some(bytes);
+        if p.exists() && p.is_file() {
+            if let Ok(asset) = read_cached_asset(&p, "application/javascript; charset=utf-8") {
+                return Some(asset);
             }
         }
     }
@@ -460,14 +534,50 @@ fn percent_decode(input: &str) -> Result<String> {
     String::from_utf8(out).context("文件名不是合法 UTF-8")
 }
 
-fn resolve_asset_bytes(root: &Path, encoded_name: &str) -> Result<Option<(Vec<u8>, &'static str)>> {
-    let name = percent_decode(encoded_name)?;
+fn is_safe_asset_name(name: &str) -> bool {
     if name.is_empty()
         || name.contains('/')
         || name.contains('\\')
         || name.contains("..")
         || name.contains('\0')
+        || name.contains(':')
+        || name.starts_with('.')
+        || name.ends_with('.')
+        || name.trim() != name
     {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    !matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn resolve_asset_bytes(root: &Path, encoded_name: &str) -> Result<Option<CachedAsset>> {
+    let name = percent_decode(encoded_name)?;
+    if !is_safe_asset_name(&name) {
         anyhow::bail!("非法素材路径");
     }
 
@@ -493,10 +603,37 @@ fn resolve_asset_bytes(root: &Path, encoded_name: &str) -> Result<Option<(Vec<u8
     for dir in dirs {
         let p = dir.join(&name);
         if p.exists() && p.is_file() {
-            return Ok(Some((fs::read(p)?, mime)));
+            return Ok(Some(read_cached_asset(&p, mime)?));
         }
     }
     Ok(None)
+}
+
+fn send_cacheable_response(
+    stream: &mut TcpStream,
+    req_headers: &HashMap<String, String>,
+    asset: &CachedAsset,
+) {
+    if let Some(inm) = req_headers.get("if-none-match") {
+        if inm.trim() == asset.etag {
+            let header = format!(
+                "HTTP/1.1 304 Not Modified\r\nETag: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                asset.etag
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.flush();
+            return;
+        }
+    }
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nETag: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        asset.content_type,
+        asset.bytes.len(),
+        asset.etag
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(&asset.bytes);
+    let _ = stream.flush();
 }
 
 fn send_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
@@ -620,13 +757,13 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js);
         }
         ("GET", "/cursor-fx.runtime.js") => match resolve_cursor_fx_runtime_js(&root) {
-            Some(js) => send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js),
+            Some(asset) => send_cacheable_response(&mut stream, &headers, &asset),
             None => send_response(&mut stream, "404 Not Found", "text/plain", b"Not found"),
         },
         ("GET", p) if p.starts_with("/assets/") => {
             let name = &p["/assets/".len()..];
             match resolve_asset_bytes(&root, name) {
-                Ok(Some((bytes, mime))) => send_response(&mut stream, "200 OK", mime, &bytes),
+                Ok(Some(asset)) => send_cacheable_response(&mut stream, &headers, &asset),
                 Ok(None) => send_response(&mut stream, "404 Not Found", "text/plain", b"Not found"),
                 Err(_) => send_response(&mut stream, "400 Bad Request", "text/plain", b"Bad request"),
             }
@@ -827,11 +964,25 @@ pub fn run_sidecar_server(port_override: Option<u16>, token_override: Option<Str
     let _ = std::io::stdout().flush();
 
     let cfg = Arc::new(SidecarConfig { token });
-    for incoming in listener.incoming() {
-        if let Ok(stream) = incoming {
-            let cfg_clone = Arc::clone(&cfg);
-            thread::spawn(move || handle_client(stream, cfg_clone));
+    let active_conns = Arc::new(AtomicUsize::new(0));
+    for mut stream in listener.incoming().flatten() {
+        let cur = active_conns.fetch_add(1, Ordering::AcqRel);
+        if cur >= MAX_CONCURRENT_CONNS {
+            active_conns.fetch_sub(1, Ordering::AcqRel);
+            send_response(
+                &mut stream,
+                "503 Service Unavailable",
+                "text/plain",
+                b"Too many concurrent connections",
+            );
+            continue;
         }
+        let cfg_clone = Arc::clone(&cfg);
+        let guard = ConnGuard(Arc::clone(&active_conns));
+        thread::spawn(move || {
+            let _guard = guard;
+            handle_client(stream, cfg_clone);
+        });
     }
     Ok(())
 }
@@ -874,11 +1025,9 @@ mod tests {
             token: Some("secret-tok".to_string()),
         });
         thread::spawn(move || {
-            for inc in listener.incoming().take(5) {
-                if let Ok(s) = inc {
-                    let c = Arc::clone(&cfg);
-                    thread::spawn(move || handle_client(s, c));
-                }
+            for s in listener.incoming().flatten().take(6) {
+                let c = Arc::clone(&cfg);
+                thread::spawn(move || handle_client(s, c));
             }
         });
 
@@ -886,10 +1035,20 @@ mod tests {
         let r1 = send_raw_http(port, "GET /api/state HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert!(r1.starts_with("HTTP/1.1 401"));
 
-        // 2. 带 token 访问 /assets/schale-mark.png -> 200
+        // 2. 带 token 访问 /assets/schale-mark.png -> 200 + ETag
         let r2 = send_raw_http(port, "GET /assets/schale-mark.png HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert!(r2.starts_with("HTTP/1.1 200"));
         assert!(r2.ends_with("PNGDATA"));
+        let etag_line = r2
+            .lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("etag:"))
+            .unwrap();
+        let etag_val = etag_line.split_once(':').unwrap().1.trim();
+        let r2_304 = send_raw_http(
+            port,
+            &format!("GET /assets/schale-mark.png HTTP/1.1\r\nHost: localhost\r\nIf-None-Match: {etag_val}\r\n\r\n"),
+        );
+        assert!(r2_304.starts_with("HTTP/1.1 304"));
 
         // 3. 路径穿越拦截 -> 400
         let r3 = send_raw_http(port, "GET /assets/..%2Fsecret HTTP/1.1\r\nHost: localhost\r\n\r\n");
@@ -951,11 +1110,9 @@ mod tests {
             token: Some("tok".to_string()),
         });
         thread::spawn(move || {
-            for inc in listener.incoming().take(4) {
-                if let Ok(s) = inc {
-                    let c = Arc::clone(&cfg);
-                    thread::spawn(move || handle_client(s, c));
-                }
+            for s in listener.incoming().take(4).flatten() {
+                let c = Arc::clone(&cfg);
+                thread::spawn(move || handle_client(s, c));
             }
         });
 
@@ -1008,8 +1165,14 @@ mod tests {
         assert!(r3.contains(r#""showGeminiAvatar":true"#));
         assert!(r3.contains(r#""enabled":false"#));
 
-        // 4. 非白名单 URL 必须拒绝
+        // 4. 非白名单 URL 与含壳层元字符 URL 必须拒绝
         assert!(open_external_url("https://evil.example.com").is_err());
+        assert!(open_external_url("https://github.com/LLYSH-HANNARI/foo&calc").is_err());
+        assert!(is_safe_asset_name("schale-mark.png"));
+        assert!(!is_safe_asset_name("CON.png"));
+        assert!(!is_safe_asset_name("NUL"));
+        assert!(!is_safe_asset_name("C:foo.png"));
+        assert!(!is_safe_asset_name("../secret"));
 
         env::remove_var("AG_GEMINICHAT_USER_DATA_DIR");
         env::remove_var("AG_GEMINICHAT_PLUGIN_ROOT");
@@ -1045,11 +1208,9 @@ mod tests {
             token: Some("tok".to_string()),
         });
         thread::spawn(move || {
-            for inc in listener.incoming().take(3) {
-                if let Ok(s) = inc {
-                    let c = Arc::clone(&cfg);
-                    thread::spawn(move || handle_client(s, c));
-                }
+            for s in listener.incoming().flatten().take(3) {
+                let c = Arc::clone(&cfg);
+                thread::spawn(move || handle_client(s, c));
             }
         });
 

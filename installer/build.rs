@@ -2,7 +2,6 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
-    println!("cargo:rerun-if-changed=../version.json");
     println!("cargo:rerun-if-changed=../src/loader-shim.js");
     println!("cargo:rerun-if-changed=embedded/shittim-runtime.zip");
 

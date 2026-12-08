@@ -1,6 +1,6 @@
 [package]
 name = "ag-shittim-chest"
-version = "1.8.1"
+version = "1.8.3"
 edition = "2021"
 description = "Antigravity 2.0 Shittim Chest installer, ASAR patcher, auto-updater and self-healer"
 
@@ -13,7 +13,7 @@ hex = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-ureq = { version = "2", features = ["json", "tls"] }
+ureq = { version = "2", features = ["tls"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]

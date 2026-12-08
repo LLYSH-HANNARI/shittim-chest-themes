@@ -188,18 +188,18 @@ fn apply_marked_rules(original_text: &str, rules: &[TextRule]) -> Result<(Option
 fn extract_original_overlay_bytes(current_overlay: &[u8]) -> Result<Vec<u8>> {
     let text = String::from_utf8_lossy(current_overlay);
     if text.contains(LOADER_START_MARKER) {
-        if let (Some(s), Some(e)) = (
-            text.find(ORIG_B64_START_MARKER),
-            text.find(ORIG_B64_END_MARKER),
-        ) {
-            let section = &text[s..e];
-            if let Some(q1) = section.find('"') {
-                if let Some(q2) = section[q1 + 1..].find('"') {
-                    let b64 = &section[q1 + 1..q1 + 1 + q2];
-                    if !b64.is_empty() && b64 != ORIG_B64_PLACEHOLDER {
-                        return B64
-                            .decode(b64)
-                            .context("解码垫片内嵌的原版 loadingOverlay.js 失败");
+        if let Some(s) = text.find(ORIG_B64_START_MARKER) {
+            let after_start = s + ORIG_B64_START_MARKER.len();
+            if let Some(rel_e) = text[after_start..].find(ORIG_B64_END_MARKER) {
+                let section = &text[after_start..after_start + rel_e];
+                if let Some(q1) = section.find('"') {
+                    if let Some(q2) = section[q1 + 1..].find('"') {
+                        let b64 = &section[q1 + 1..q1 + 1 + q2];
+                        if !b64.is_empty() && b64 != ORIG_B64_PLACEHOLDER {
+                            return B64
+                                .decode(b64)
+                                .context("解码垫片内嵌的原版 loadingOverlay.js 失败");
+                        }
                     }
                 }
             }
@@ -214,7 +214,7 @@ fn build_shim_bytes(original_overlay: &[u8]) -> Result<Vec<u8>> {
         bail!("loader-shim.js 缺少原版 Base64 占位符");
     }
     let b64 = B64.encode(original_overlay);
-    let rendered = LOADER_SHIM_TEMPLATE.replace(ORIG_B64_PLACEHOLDER, &b64);
+    let rendered = LOADER_SHIM_TEMPLATE.replacen(ORIG_B64_PLACEHOLDER, &b64, 1);
     Ok(rendered.into_bytes())
 }
 
@@ -464,5 +464,21 @@ mod tests {
         assert_eq!(u_arc.read_file("dist/updater.js").unwrap().unwrap(), SAMPLE_UPDATER);
         assert_eq!(u_arc.read_file("dist/main.js").unwrap().unwrap(), SAMPLE_MAIN_WITH_SLIDER);
         assert_eq!(u_arc.read_file("dist/preload.js").unwrap().unwrap(), SAMPLE_PRELOAD_WITH_SLIDER);
+    }
+
+    #[test]
+    fn extract_overlay_handles_end_marker_before_start_without_panic() {
+        let malformed = format!(
+            "{LOADER_START_MARKER}\n{ORIG_B64_END_MARKER}\n{ORIG_B64_START_MARKER}\n\"abc\"\n"
+        );
+        assert!(extract_original_overlay_bytes(malformed.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn build_shim_replaces_only_first_placeholder() {
+        let orig = format!("console.log('{ORIG_B64_PLACEHOLDER}');");
+        let shim = build_shim_bytes(orig.as_bytes()).unwrap();
+        let extracted = extract_original_overlay_bytes(&shim).unwrap();
+        assert_eq!(extracted, orig.as_bytes());
     }
 }
