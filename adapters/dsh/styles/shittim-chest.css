@@ -40,6 +40,13 @@ body[data-dsh-shittim-chest] {
   --shittim-bubble-highlight: #c9e8ff;
   --shittim-card: rgb(250 253 255 / 0.9);
   --shittim-card-hover: rgb(240 248 255 / 0.95);
+  --shittim-folder-tint: rgb(18 138 250 / 0.06);
+  --shittim-folder-tint-open: rgb(18 138 250 / 0.12);
+  --shittim-folder-edge: rgb(18 138 250 / 0.3);
+  --shittim-selected-start: rgb(18 138 250 / 0.18);
+  --shittim-selected-end: rgb(110 231 255 / 0.04);
+  --shittim-capsule-bg: rgb(18 138 250 / 0.1);
+  --shittim-capsule-hover: rgb(18 138 250 / 0.2);
   --shittim-shadow: 0 18px 44px rgb(18 72 138 / 0.2);
 }
 
@@ -74,6 +81,13 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-bubble-highlight: #6a50c8;
   --shittim-card: rgb(29 22 64 / 0.9);
   --shittim-card-hover: rgb(36 28 78 / 0.94);
+  --shittim-folder-tint: rgb(194 168 255 / 0.06);
+  --shittim-folder-tint-open: rgb(194 168 255 / 0.12);
+  --shittim-folder-edge: rgb(194 168 255 / 0.34);
+  --shittim-selected-start: rgb(194 168 255 / 0.24);
+  --shittim-selected-end: rgb(110 231 255 / 0.06);
+  --shittim-capsule-bg: rgb(194 168 255 / 0.12);
+  --shittim-capsule-hover: rgb(194 168 255 / 0.22);
   --shittim-shadow: 0 18px 44px rgb(4 2 16 / 0.55);
 }
 
@@ -114,6 +128,84 @@ body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarC
   animation: none;
 }
 
+/* ---------------------------------------------------------------------------
+ * Sidebar tree, adapted from the Antigravity look: slanted folder tint with a
+ * right-edge shard lattice, selected conversation gradient with a brand bar and
+ * a triangle accent, and capsule row actions. `data-row-key` is the tree's own
+ * stable identity key, so this rides the DOM contract rather than hashed class
+ * names.
+ * ------------------------------------------------------------------------- */
+
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"] {
+  font-weight: 600;
+  border-radius: 8px;
+  background-image:
+    linear-gradient(90deg, var(--shittim-folder-edge) 0 2px, transparent 2px),
+    linear-gradient(105deg, transparent 0 6px, var(--shittim-folder-tint) 6px calc(100% - 4px), transparent calc(100% - 4px)),
+    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0);
+  background-repeat: no-repeat, no-repeat, repeat-y;
+  background-size: 100% 100%, 100% 100%, 7px 7px;
+  background-position: 0 0, 0 0, right 5px center;
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"][aria-expanded="true"] {
+  background-image:
+    linear-gradient(90deg, var(--shittim-brand) 0 2px, transparent 2px),
+    linear-gradient(105deg, transparent 0 6px, var(--shittim-folder-tint-open) 6px calc(100% - 4px), transparent calc(100% - 4px)),
+    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"] > :first-child {
+  color: var(--shittim-brand);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="session:"] {
+  border-radius: 8px;
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="session:"][aria-selected="true"] {
+  background-image:
+    linear-gradient(90deg, var(--shittim-selected-start), var(--shittim-selected-end)),
+    conic-gradient(from 90deg at 50% 50%, var(--shittim-folder-edge) 0 25%, transparent 0);
+  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 7px 7px;
+  background-position: 0 0, right 10px center;
+  box-shadow: inset 3px 0 0 var(--shittim-brand), inset 0 0 0 1px var(--shittim-border-l1);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="session:"] button,
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"] button {
+  border-radius: 999px;
+  background-color: var(--shittim-capsule-bg);
+  box-shadow: inset 0 0 0 1px var(--shittim-border-l1);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="session:"] button:hover,
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"] button:hover,
+body[data-dsh-shittim-chest] [data-row-key^="session:"][aria-selected="true"] button:hover,
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"][aria-expanded="true"] button:hover {
+  background-color: var(--shittim-capsule-hover);
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="session:"][aria-selected="true"] button,
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"][aria-expanded="true"] button {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+body[data-dsh-shittim-chest] [data-row-key^="session:"][aria-selected="true"] button:hover,
+body[data-dsh-shittim-chest] [data-row-key^="workspace:"][aria-expanded="true"] button:hover {
+  background-color: var(--shittim-capsule-hover);
+  box-shadow: inset 0 0 0 1px var(--shittim-border-l1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-dsh-shittim-chest] [data-row-key^="session:"] button,
+  body[data-dsh-shittim-chest] [data-row-key^="workspace:"] button {
+    transition: none;
+  }
+}
+
 /* Opaque modal surfaces: the wallpaper must not show through settings,
  * approval, and menu panels. Only the mask behind them stays translucent. */
 body[data-dsh-shittim-chest] :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [data-menu-material], [data-radix-popper-content-wrapper] > *) {
@@ -128,7 +220,7 @@ body[data-dsh-shittim-chest] :is(dialog, [role="dialog"], [role="alertdialog"], 
 }
 
 body[data-dsh-shittim-chest][data-ds-dark-theme] :is(dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [data-menu-material], [data-radix-popper-content-wrapper] > *) {
-  --dsw-alias-bg-base: #14102e;
+  --dsw-alias-bg-base: rgb(28, 22, 64);
   --dsw-alias-bg-layer-1: #1c1640;
   --dsw-alias-bg-layer-2: #241d50;
   --dsw-alias-bg-layer-3: #2c2460;
@@ -145,7 +237,7 @@ body[data-dsh-shittim-chest] :is(dialog, [role="dialog"], [role="alertdialog"]) 
 }
 
 body[data-dsh-shittim-chest][data-ds-dark-theme] :is(dialog, [role="dialog"], [role="alertdialog"]) {
-  background-color: #14102e;
+  background-color: rgb(28, 22, 64);
 }
 
 /* The user's own surfaces stay opaque regardless of the panel-opacity slider:
@@ -172,7 +264,7 @@ body[data-dsh-shittim-chest] [data-composer-card] {
 }
 
 body[data-dsh-shittim-chest][data-ds-dark-theme] [data-composer-card] {
-  background-color: #14102e;
+  background-color: rgb(28, 22, 64);
 }
 
 /* ---------------------------------------------------------------------------
