@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.2.5'
+    const VERSION = '0.2.6'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -472,12 +472,105 @@ window.__ModuleLoader__.load({
         }))
     }
 
-    function ComposerDoodles() {
-      const settings = useSettings()
-      if (!settings.showComposerDoodles) return null
-      return h('div', { className: 'dsh-sc-doodles', 'aria-hidden': 'true' },
-        h('img', { src: assetUrl('deco-cat-smile.png'), alt: '', style: { height: '22px', width: 'auto' } }),
-        h('img', { src: assetUrl('deco-cat-love.png'), alt: '', style: { height: '22px', width: 'auto' } }))
+    const DOODLE_SHEET_WIDTH = 1662
+    const DOODLE_SHEET_HEIGHT = 929
+
+    /* The 15 crayon sprites laid around the composer card in the Antigravity
+     * skin: sheet rect, display height, card-relative position, and the width
+     * tier below which the sprite is hidden. */
+    const COMPOSER_DOODLES = [
+      { id: 'popperL', sx: 38, sy: 0, sw: 236, sh: 178, h: 34, pos: 'top:-17px;left:-12px;', tier: '' },
+      { id: 'topFlowers', sx: 284, sy: 72, sw: 152, sh: 94, h: 19, pos: 'top:-9px;left:46px;', tier: 'sm' },
+      { id: 'topHearts', sx: 888, sy: 108, sw: 96, sh: 76, h: 18, pos: 'top:-10px;left:50%;transform:translateX(-50%);', tier: 'xs' },
+      { id: 'topStars', sx: 1240, sy: 108, sw: 120, sh: 68, h: 17, pos: 'top:-8px;right:48px;', tier: 'sm' },
+      { id: 'popperR', sx: 1408, sy: 0, sw: 236, sh: 176, h: 34, pos: 'top:-17px;right:-12px;', tier: '' },
+      { id: 'shootingStar', sx: 16, sy: 440, sw: 136, sh: 276, h: 40, pos: 'top:50%;left:-20px;transform:translateY(-50%);', tier: 'short' },
+      { id: 'rightHearts', sx: 1612, sy: 328, sw: 50, sh: 88, h: 20, pos: 'bottom:-11px;right:-14px;', tier: 'short' },
+      { id: 'plana', sx: 1448, sy: 556, sw: 214, sh: 216, h: 42, pos: 'top:18px;right:-22px;', tier: '' },
+      { id: 'gun', sx: 64, sy: 740, sw: 178, sh: 178, h: 30, pos: 'bottom:-13px;left:-16px;', tier: 'sm' },
+      { id: 'peroro', sx: 252, sy: 808, sw: 108, sh: 120, h: 24, pos: 'bottom:-12px;left:30%;', tier: 'md' },
+      { id: 'peach', sx: 384, sy: 824, sw: 104, sh: 105, h: 21, pos: 'bottom:-11px;left:37%;', tier: 'lg' },
+      { id: 'notes', sx: 536, sy: 788, sw: 160, sh: 132, h: 24, pos: 'bottom:-12px;left:43%;', tier: 'md' },
+      { id: 'botFlowers', sx: 848, sy: 824, sw: 148, sh: 88, h: 17, pos: 'bottom:-10px;left:51%;', tier: 'md' },
+      { id: 'arona', sx: 1080, sy: 736, sw: 216, sh: 193, h: 38, pos: 'bottom:-12px;right:196px;', tier: '' },
+      { id: 'whale', sx: 1364, sy: 772, sw: 180, sh: 124, h: 24, pos: 'bottom:-12px;left:59%;', tier: 'lg' },
+    ]
+
+    function installComposerDoodles() {
+      const cards = new Map()
+      let observer = null
+
+      const widthTier = (width) => width < 360 ? 'xs' : width < 480 ? 'sm' : width < 620 ? 'md' : width < 760 ? 'lg' : 'xl'
+
+      const syncTier = (card) => {
+        if (typeof card.getBoundingClientRect !== 'function') return
+        const rect = card.getBoundingClientRect()
+        const width = widthTier(rect.width)
+        const height = rect.height < 96 ? 'short' : 'tall'
+        if (card.getAttribute('data-dsh-doodle-w') !== width) card.setAttribute('data-dsh-doodle-w', width)
+        if (card.getAttribute('data-dsh-doodle-h') !== height) card.setAttribute('data-dsh-doodle-h', height)
+      }
+
+      const attach = (card) => {
+        if (!card.isConnected || cards.has(card)) return
+        if (card.querySelector(':scope > .dsh-sc-doodles') !== null) return
+        const layer = document.createElement('div')
+        layer.className = 'dsh-sc-doodles'
+        layer.setAttribute('aria-hidden', 'true')
+        const spriteUrl = assetUrl('composer-doodles.png')
+        for (const spec of COMPOSER_DOODLES) {
+          const scale = spec.h / spec.sh
+          const width = Math.max(8, Math.round(spec.sw * scale))
+          const item = document.createElement('div')
+          item.className = 'dsh-sc-doodle-item dsh-sc-doodle-' + spec.id
+            + (spec.tier === '' ? '' : ' dsh-sc-doodle-tier-' + spec.tier)
+          item.style.cssText = spec.pos
+            + 'width:' + width + 'px;height:' + spec.h + 'px;'
+            + 'background-image:url("' + spriteUrl + '");'
+            + 'background-size:' + (DOODLE_SHEET_WIDTH * scale).toFixed(2) + 'px ' + (DOODLE_SHEET_HEIGHT * scale).toFixed(2) + 'px;'
+            + 'background-position:' + (-spec.sx * scale).toFixed(2) + 'px ' + (-spec.sy * scale).toFixed(2) + 'px;'
+          layer.appendChild(item)
+        }
+        const previousPosition = card.style.position
+        if (previousPosition === ''
+          && typeof getComputedStyle === 'function'
+          && getComputedStyle(card).position === 'static') {
+          card.style.position = 'relative'
+        }
+        card.appendChild(layer)
+        const resizeObserver = typeof ResizeObserver === 'function'
+          ? new ResizeObserver(() => syncTier(card))
+          : null
+        if (resizeObserver !== null) resizeObserver.observe(card)
+        syncTier(card)
+        cards.set(card, () => {
+          if (resizeObserver !== null) resizeObserver.disconnect()
+          layer.remove()
+          card.removeAttribute('data-dsh-doodle-w')
+          card.removeAttribute('data-dsh-doodle-h')
+          if (card.style.position !== previousPosition) card.style.position = previousPosition
+        })
+      }
+
+      const scan = () => {
+        for (const [card, cleanup] of Array.from(cards)) {
+          if (!card.isConnected || card.querySelector(':scope > .dsh-sc-doodles') === null) {
+            cleanup()
+            cards.delete(card)
+          }
+        }
+        document.querySelectorAll('[data-composer-card]').forEach(attach)
+      }
+
+      scan()
+      observer = new MutationObserver(scan)
+      observer.observe(document.body, { childList: true, subtree: true })
+
+      return () => {
+        if (observer !== null) observer.disconnect()
+        for (const cleanup of cards.values()) cleanup()
+        cards.clear()
+      }
     }
 
     function SettingsIcon(props) {
@@ -1087,7 +1180,6 @@ window.__ModuleLoader__.load({
       register('sidebar.brand.mark', {}, BrandMark)
       register('sidebar.brand.name', {}, BrandName)
       register('conversation.hero.brand.mark', {}, HeroMark)
-      register('conversation.composer.dock', { id: 'shittim-composer-doodles', order: 40 }, ComposerDoodles)
       register('settings.section', {
         id: 'shittim-chest',
         order: 60,
@@ -1195,6 +1287,7 @@ window.__ModuleLoader__.load({
       }, 'dsh-skin-shittim-chest: stylesheet')
 
       ctx.effect(() => installCursorFx(), 'dsh-skin-shittim-chest: cursor effects')
+      ctx.effect(() => installComposerDoodles(), 'dsh-skin-shittim-chest: composer doodles')
       ctx.effect(() => installWindowsMenuDecoration(), 'dsh-skin-shittim-chest: Windows caption menu')
       ctx.effect(() => registerSlots(ctx), 'dsh-skin-shittim-chest: slot occupants')
     }

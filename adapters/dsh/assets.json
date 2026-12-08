@@ -35,6 +35,12 @@
     "type": "image/png",
     "cache": "immutable"
   },
+  "composer-doodles.png": {
+    "source": "core",
+    "path": "assets/Image_Attend_Event20Days_1015.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
   "halo.png": {
     "source": "core",
     "path": "assets/arona-halo.png",

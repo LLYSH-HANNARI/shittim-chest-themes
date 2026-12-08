@@ -245,7 +245,6 @@ test('registers every slot with the expected id and order', async () => {
   assert.deepEqual(
     injected.sort(),
     [
-      'conversation.composer.dock',
       'conversation.hero.brand.mark',
       'settings.section',
       'settings.section.icon',
@@ -258,8 +257,6 @@ test('registers every slot with the expected id and order', async () => {
   assert.equal(byName.get('settings.section').order, 60)
   assert.equal(byName.get('settings.section').label(), 'Shittim Chest')
   assert.equal(byName.get('settings.section.icon').id, 'shittim-chest')
-  assert.equal(byName.get('conversation.composer.dock').id, 'shittim-composer-doodles')
-  assert.equal(byName.get('conversation.composer.dock').order, 40)
   for (const entry of registered) assert.equal(typeof entry.component, 'function')
 })
 

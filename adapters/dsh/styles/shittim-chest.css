@@ -437,22 +437,56 @@ body[data-dsh-shittim-chest][data-shittim-decor-off] .dsh-sc-hero {
   display: none;
 }
 
+/* Composer doodles: the Antigravity 15-sprite crayon sheet. The client injects
+ * the layer into the composer card; sprites are cropped from the sheet with
+ * background-size/position and hidden by card width/height tiers. */
+body[data-dsh-shittim-chest] [data-composer-card] {
+  overflow: visible;
+}
+
 body[data-dsh-shittim-chest] .dsh-sc-doodles {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 14px;
-  height: 22px;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+  opacity: 0.78;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-doodle-item {
+  position: absolute;
+  background-repeat: no-repeat;
   pointer-events: none;
   user-select: none;
 }
 
-body[data-dsh-shittim-chest] .dsh-sc-doodles img {
-  display: block;
-  width: auto;
-  height: 22px;
-  opacity: 0.82;
-  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.18));
+body[data-dsh-shittim-chest][data-ds-dark-theme] .dsh-sc-doodles {
+  filter: saturate(1.35) contrast(1.12) drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+}
+
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="xs"] .dsh-sc-doodle-tier-xs,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="xs"] .dsh-sc-doodle-tier-sm,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="xs"] .dsh-sc-doodle-tier-md,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="xs"] .dsh-sc-doodle-tier-lg,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="sm"] .dsh-sc-doodle-tier-sm,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="sm"] .dsh-sc-doodle-tier-md,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="sm"] .dsh-sc-doodle-tier-lg,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="md"] .dsh-sc-doodle-tier-md,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="md"] .dsh-sc-doodle-tier-lg,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="lg"] .dsh-sc-doodle-tier-lg {
+  display: none;
+}
+
+body[data-dsh-shittim-chest] [data-dsh-doodle-h="short"] .dsh-sc-doodle-tier-short {
+  display: none;
+}
+
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="xs"] .dsh-sc-doodle-arona,
+body[data-dsh-shittim-chest] [data-dsh-doodle-w="sm"] .dsh-sc-doodle-arona {
+  left: 52%;
+  right: auto;
+  transform: translateX(-50%);
 }
 
 body[data-dsh-shittim-chest][data-shittim-doodles-off] .dsh-sc-doodles {
