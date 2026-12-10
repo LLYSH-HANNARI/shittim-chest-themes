@@ -1,6 +1,7 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 最后整理：2026-12-10 · 插件版本 `0.3.10` · 分支 `dsh`
+> 交接日期：2026-12-10 · 插件版本 `0.3.10` · 分支 `dsh`
+> 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
 ---
@@ -51,7 +52,7 @@ node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters
 | `test/host-route.test.mjs` | Host 资源路由、配置 clamp、路径安全 |
 | `test/client-contract.test.mjs` | 客户端 Slot 注册、body 状态、缓存默认值、主题联动、清理 |
 | `README.md` | 面向用户：特性、安装、设置、限制、排障 |
-| `HANDOVER.md` | 本文件 |
+| `docs/dsh-handover.md` | 本文件（交接文档，已从 `adapters/dsh/HANDOVER.md` 移入 `docs/`） |
 
 ---
 
@@ -276,7 +277,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 13. 维护者约定
 
-- 只改 `adapters/dsh` 与必要的 `README`/`HANDOVER`；不要动 `core/` 与 `adapters/antigravity/`（除非同步上游 Antigravity 版）。
+- 只改 `adapters/dsh` 与必要的 `README`/`docs/dsh-handover.md`；不要动 `core/` 与 `adapters/antigravity/`（除非同步上游 Antigravity 版）。
 - 改任何影响客户端/资源的改动：bump 版本 + 测试 + 重启 DSH + 设置页确认状态。
 - 提交信息建议：`feat(dsh): ...` / `fix(dsh): ...` / `style(dsh): ...` / `docs(dsh): ...`。
 - 用户用中文交流；视觉描述常给截图或“参考 Antigravity 的某段代码”。优先按原实现移植，不要凭空发明。

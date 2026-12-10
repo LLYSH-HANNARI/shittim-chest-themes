@@ -2,7 +2,7 @@
 
 为 DeepSeek Harness（DSH）Web 客户端提供什亭之匣主题的**原生插件适配**：昼夜教室背景、Schale/阿罗娜品牌位、圆角悬浮侧边栏与顶部光条、15 枚蜡笔输入框涂鸦、原生设置页，以及复用自本仓库 `core/fx` 的光标特效。
 
-> 交接文档见 [HANDOVER.md](HANDOVER.md)（架构、版本/缓存流程、已知限制与调试步骤）。
+> 交接文档见 [docs/dsh-handover.md](../../docs/dsh-handover.md)（架构、版本/缓存流程、已知限制与调试步骤）。
 
 > **与 Antigravity 版的边界**：本适配器**不修改 `app.asar`**，不走 Electron 主进程注入、不使用 Rust 安装器、不参与 Antigravity 的自动更新与 Release 产物。Antigravity 的安装包、`shittim-runtime.zip`、侧边栏、开机动画全部保持原样。
 >
