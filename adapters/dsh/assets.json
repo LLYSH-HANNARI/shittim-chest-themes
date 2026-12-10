@@ -23,6 +23,54 @@
     "type": "image/png",
     "cache": "immutable"
   },
+  "avatar-plana.png": {
+    "source": "core",
+    "path": "assets/A.R.O.N.A-Plana-avatar.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-cat-wink.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-cat-wink.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-cat-smile.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-cat-smile.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-cat-happy.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-cat-happy.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-cat-love.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-cat-love.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-cat-sleep.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-cat-sleep.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-chick-notes.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-chick-notes.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "crayon-cherry-cone.png": {
+    "source": "core",
+    "path": "assets/crayon-deco-cherry-cone.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
   "new-session-night.png": {
     "source": "core",
     "path": "assets/Emblem_BG_BattlePass_1.png",

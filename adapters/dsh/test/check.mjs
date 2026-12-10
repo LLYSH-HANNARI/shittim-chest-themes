@@ -84,7 +84,8 @@ check(!/app\.asar|loadingOverlay|loader-shim|sidecar/i.test(patch), 'patch menti
 
 const EXPECTED_KEYS = [
   'backgroundMode', 'backgroundOpacity', 'uiPanelOpacity', 'glassLevel',
-  'showThemeDecorations', 'showComposerDoodles', 'sidebarAnimation',
+  'showThemeDecorations', 'showComposerDoodles', 'showMessageAvatars', 'showMenuDecorations',
+  'sidebarAnimation',
   'cursorFxEnabled', 'cursorFxClickEnabled', 'cursorFxTrailEnabled', 'cursorFxTrailAlways',
   'cursorFxColorMode', 'cursorFxCustomColor', 'cursorFxScale', 'cursorFxOpacity',
 ]

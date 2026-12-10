@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.3.10'
+    const VERSION = '0.4.0'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -33,6 +33,8 @@ window.__ModuleLoader__.load({
       glassLevel: 'standard',
       showThemeDecorations: true,
       showComposerDoodles: true,
+      showMessageAvatars: true,
+      showMenuDecorations: true,
       sidebarAnimation: 'full',
       cursorFxEnabled: true,
       cursorFxClickEnabled: true,
@@ -51,6 +53,8 @@ window.__ModuleLoader__.load({
     const BOOLEAN_KEYS = [
       'showThemeDecorations',
       'showComposerDoodles',
+      'showMessageAvatars',
+      'showMenuDecorations',
       'cursorFxEnabled',
       'cursorFxClickEnabled',
       'cursorFxTrailEnabled',
@@ -68,6 +72,7 @@ window.__ModuleLoader__.load({
     const BODY_PROPERTIES = [
       '--shittim-chrome-alpha',
       '--shittim-brand-art',
+      '--shittim-avatar-art',
       '--shittim-new-session-art',
       'background-image',
       'background-size',
@@ -98,6 +103,10 @@ window.__ModuleLoader__.load({
         'decor.hint': 'Small hand-drawn artwork rendered through DSH slots.',
         'decor.theme': 'Theme decorations',
         'decor.composer': 'Composer decorations',
+        'decor.avatars': 'Message avatars',
+        'decor.avatarsHint': 'Arona by day, Plana at night, beside each answer.',
+        'decor.menus': 'Menu stickers',
+        'decor.menusHint': 'Crayon stickers on menus and dialogs.',
         'sidebar.anim': 'Sidebar animation',
         'sidebar.animHint': 'Lite keeps the shards still; Full drifts them slowly.',
         'sidebar.lite': 'Lite',
@@ -150,6 +159,10 @@ window.__ModuleLoader__.load({
         'decor.hint': '通过 DSH 槽位渲染的小型手绘装饰。',
         'decor.theme': '主题装饰',
         'decor.composer': '输入框装饰',
+        'decor.avatars': '对话头像',
+        'decor.avatarsHint': '每条回答旁显示阿罗娜（白天）/ 普拉娜（夜晚）。',
+        'decor.menus': '菜单贴纸',
+        'decor.menusHint': '给菜单与弹窗加上蜡笔贴纸。',
         'sidebar.anim': '侧边栏动画',
         'sidebar.animHint': '精简模式保持小三角静止；完整动画会缓慢漂移。',
         'sidebar.lite': '精简',
@@ -573,6 +586,338 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Composer / chat decorations                                         */
+    /* ------------------------------------------------------------------ */
+
+    /** Current composer model id, used by the assistant-turn header. */
+    function currentModelLabel() {
+      const model = document.querySelector('[data-composer-card] [data-model-id]')
+      const id = model === null ? '' : (model.getAttribute('data-model-id') ?? '').trim()
+      if (id !== '') return id.toUpperCase()
+      const trigger = document.querySelector('[data-composer-card] [aria-haspopup="menu"][title]')
+      const title = trigger === null ? '' : (trigger.getAttribute('title') ?? '').trim()
+      const label = title.split('·')[0].trim()
+      return label === '' ? 'DSH' : label.toUpperCase()
+    }
+
+    /**
+     * Add the Antigravity-style assistant header (avatar + speaker + model) to
+     * each Turn's response row. The row's stable data attributes come from the
+     * host chat renderer; the header itself is painted by CSS pseudo-elements,
+     * so React reconciliation never removes an injected DOM subtree.
+     */
+    function installMessageAvatars() {
+      const settingsStore = activeSettings
+      const decorated = new Set()
+      let observer = null
+      let themeObserver = null
+      let timer = null
+      let enabled = false
+
+      const labelFor = (row, currentModel) => {
+        const stored = row.getAttribute('data-dsh-sc-model')
+        const missing = stored === null || stored === '' || stored === 'DSH'
+        const model = missing ? currentModel : stored
+        if (missing && stored !== model) row.setAttribute('data-dsh-sc-model', model)
+        const persona = document.body.hasAttribute('data-ds-dark-theme') ? 'PLANA' : 'ARONA'
+        return JSON.stringify(`${persona} · ${model}`)
+      }
+
+      const decorate = (row, currentModel) => {
+        if (!row.isConnected) return
+        row.setAttribute('data-dsh-sc-head', '1')
+        row.style.setProperty('--dsh-sc-head-label', labelFor(row, currentModel))
+        decorated.add(row)
+      }
+
+      const clearRow = (row) => {
+        row.removeAttribute('data-dsh-sc-head')
+        row.removeAttribute('data-dsh-sc-model')
+        row.style.removeProperty('--dsh-sc-head-label')
+        decorated.delete(row)
+      }
+
+      const clearAll = () => {
+        for (const row of decorated) clearRow(row)
+        decorated.clear()
+      }
+
+      const syncLabels = () => {
+        const currentModel = currentModelLabel()
+        for (const row of [...decorated]) {
+          if (!row.isConnected) {
+            clearRow(row)
+            continue
+          }
+          row.style.setProperty('--dsh-sc-head-label', labelFor(row, currentModel))
+        }
+      }
+
+      const scan = () => {
+        timer = null
+        if (!enabled) return
+        const currentModel = currentModelLabel()
+        const seen = new Map()
+        for (const row of document.querySelectorAll('[data-chat-group-part="response"]')) {
+          if (!row.isConnected) continue
+          const kind = row.getAttribute('data-chat-flow-kind')
+          if (kind !== null && kind !== 'assistant-step') continue
+          const root = row.closest('[data-chat-flow]') ?? document.body
+          let turns = seen.get(root)
+          if (turns === undefined) {
+            turns = new Set()
+            seen.set(root, turns)
+          }
+          const turn = row.getAttribute('data-chat-turn') ?? row.getAttribute('data-chat-node-key') ?? ''
+          if (turns.has(turn)) {
+            clearRow(row)
+            continue
+          }
+          turns.add(turn)
+          decorate(row, currentModel)
+        }
+        for (const row of [...decorated]) {
+          if (!row.isConnected || row.getAttribute('data-chat-group-part') !== 'response') clearRow(row)
+        }
+      }
+
+      const schedule = () => {
+        if (timer !== null || !enabled) return
+        timer = window.setTimeout(scan, 90)
+      }
+
+      const connect = () => {
+        if (observer !== null) return
+        observer = new MutationObserver(schedule)
+        observer.observe(document.body, { childList: true, subtree: true })
+        themeObserver = new MutationObserver(() => {
+          syncLabels()
+          schedule()
+        })
+        themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+      }
+
+      const disconnect = () => {
+        if (observer !== null) {
+          observer.disconnect()
+          observer = null
+        }
+        if (themeObserver !== null) {
+          themeObserver.disconnect()
+          themeObserver = null
+        }
+        if (timer !== null) {
+          window.clearTimeout(timer)
+          timer = null
+        }
+      }
+
+      const applyEnabled = (next) => {
+        if (next === enabled) return
+        enabled = next
+        if (enabled) {
+          connect()
+          scan()
+        } else {
+          disconnect()
+          clearAll()
+        }
+      }
+
+      const unsubscribe = settingsStore.subscribe(() => {
+        applyEnabled(settingsStore.getSnapshot().showMessageAvatars)
+      })
+      applyEnabled(settingsStore.getSnapshot().showMessageAvatars)
+
+      return () => {
+        unsubscribe()
+        disconnect()
+        clearAll()
+      }
+    }
+
+    /* Crayon stickers for menus and dialogs. The assets are the same crayon
+     * decorations used by the Antigravity skin; the host is a portalled menu or
+     * dialog, so every decoration is removed as soon as its surface closes. */
+    const MENU_CRAYON_STICKERS = [
+      'crayon-cat-wink.png',
+      'crayon-cat-smile.png',
+      'crayon-cat-happy.png',
+      'crayon-cat-love.png',
+      'crayon-cat-sleep.png',
+      'crayon-chick-notes.png',
+      'crayon-cherry-cone.png',
+    ]
+
+    function crayonHash(value) {
+      let hash = 5381
+      for (let index = 0; index < value.length; index += 1) {
+        hash = ((hash << 5) + hash + value.charCodeAt(index)) >>> 0
+      }
+      return hash
+    }
+
+    function menuSurfaceIsClosed(node) {
+      if (node.getAttribute('data-state') === 'closed' || node.hasAttribute('hidden')
+        || node.getAttribute('aria-hidden') === 'true' || node.hasAttribute('data-closed')) return true
+      if (typeof window.getComputedStyle !== 'function') return false
+      const style = window.getComputedStyle(node)
+      return style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) <= 0.02
+    }
+
+    function installMenuDecorations() {
+      const settingsStore = activeSettings
+      const decorated = new Map()
+      let observer = null
+      let timer = null
+      let enabled = false
+
+      const clearHost = (host) => {
+        const record = decorated.get(host)
+        if (record === undefined) return
+        record.layer.remove()
+        if (record.previousPosition === '') host.style.removeProperty('position')
+        else host.style.position = record.previousPosition
+        host.removeAttribute('data-dsh-sc-crayon-host')
+        decorated.delete(host)
+      }
+
+      const clearAll = () => {
+        for (const host of [...decorated.keys()]) clearHost(host)
+      }
+
+      const decorate = (host, large) => {
+        if (!host.isConnected) return
+        if (host.closest('[data-shortcut-modal="settings"]') !== null) {
+          clearHost(host)
+          return
+        }
+        if (host.parentElement !== null && host.parentElement.closest('[data-dsh-sc-crayon-host]') !== null) {
+          clearHost(host)
+          return
+        }
+        if (menuSurfaceIsClosed(host)) {
+          clearHost(host)
+          return
+        }
+        const rect = host.getBoundingClientRect()
+        if (rect.width < (large ? 240 : 140) || rect.height < (large ? 130 : 56)) {
+          clearHost(host)
+          return
+        }
+        if (large && rect.width >= (window.innerWidth || 1280) * 0.9
+          && rect.height >= (window.innerHeight || 800) * 0.85) {
+          clearHost(host)
+          return
+        }
+        if (host.querySelector(':scope > .dsh-sc-menu-crayon') !== null) return
+        if (host.hasAttribute('data-dsh-sc-crayon-host')) clearHost(host)
+        const style = window.getComputedStyle(host)
+        if (style.position === 'static') host.style.position = 'relative'
+        const previousPosition = style.position === 'static' ? '' : host.style.position
+        const seed = `${host.getAttribute('aria-label') ?? ''}|${(host.textContent ?? '').slice(0, 160)}`
+        const hash = crayonHash(seed === '|' ? 'shittim' : seed)
+        const layer = document.createElement('div')
+        layer.className = 'dsh-sc-menu-crayon'
+        layer.setAttribute('aria-hidden', 'true')
+        layer.setAttribute('data-scale', large ? 'large' : 'small')
+        layer.style.right = large ? 'auto' : '8px'
+        layer.style.left = large ? '12px' : 'auto'
+        layer.style.bottom = large ? '10px' : '6px'
+        layer.style.transform = `rotate(${(hash % 7) - 3}deg)`
+        const image = document.createElement('img')
+        image.alt = ''
+        image.draggable = false
+        image.src = assetUrl(MENU_CRAYON_STICKERS[hash % MENU_CRAYON_STICKERS.length])
+        layer.appendChild(image)
+        host.appendChild(layer)
+        host.setAttribute('data-dsh-sc-crayon-host', '')
+        decorated.set(host, { layer, previousPosition })
+      }
+
+      const isCandidate = (node) => {
+        if (node.nodeType !== 1) return false
+        if (node.matches('[role="tooltip"]')) return false
+        const isMenu = node.matches('[role="menu"], [role="listbox"], [data-menu-material]')
+        const isDialog = node.matches('[role="dialog"], [role="alertdialog"]')
+        if (!isMenu && !isDialog && node.querySelector('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]') !== null) {
+          return false
+        }
+        if (!isMenu && !isDialog) return false
+        if (isMenu && node.querySelector('[role="menuitem"], [role="option"], [role="menuitemradio"], [role="menuitemcheckbox"], button, a, input') === null) {
+          return false
+        }
+        return true
+      }
+
+      const scan = () => {
+        timer = null
+        if (!enabled) return
+        const current = new Set()
+        for (const node of document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-menu-material]')) {
+          if (!isCandidate(node)) continue
+          const large = node.matches('[role="dialog"], [role="alertdialog"]')
+          const before = decorated.size
+          decorate(node, large)
+          if (decorated.size !== before || node.hasAttribute('data-dsh-sc-crayon-host')) current.add(node)
+        }
+        for (const host of [...decorated.keys()]) {
+          if (!host.isConnected || !current.has(host)) clearHost(host)
+        }
+      }
+
+      const schedule = () => {
+        if (timer !== null || !enabled) return
+        timer = window.setTimeout(scan, 80)
+      }
+
+      const connect = () => {
+        if (observer !== null) return
+        observer = new MutationObserver(schedule)
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-state', 'aria-expanded', 'hidden', 'data-closed'],
+        })
+      }
+
+      const disconnect = () => {
+        if (observer !== null) {
+          observer.disconnect()
+          observer = null
+        }
+        if (timer !== null) {
+          window.clearTimeout(timer)
+          timer = null
+        }
+      }
+
+      const applyEnabled = (next) => {
+        if (next === enabled) return
+        enabled = next
+        if (enabled) {
+          connect()
+          scan()
+        } else {
+          disconnect()
+          clearAll()
+        }
+      }
+
+      const unsubscribe = settingsStore.subscribe(() => {
+        applyEnabled(settingsStore.getSnapshot().showMenuDecorations)
+      })
+      applyEnabled(settingsStore.getSnapshot().showMenuDecorations)
+
+      return () => {
+        unsubscribe()
+        disconnect()
+        clearAll()
+      }
+    }
+
     function SettingsIcon(props) {
       const size = isObject(props) && Number.isFinite(Number(props.size)) ? Number(props.size) : 18
       const active = isObject(props) && props.active === true
@@ -712,6 +1057,12 @@ window.__ModuleLoader__.load({
           row(t('decor.composer'), null, switchControl(
             t('decor.composer'), settings.showComposerDoodles, set('showComposerDoodles'),
           )),
+          row(t('decor.avatars'), t('decor.avatarsHint'), switchControl(
+            t('decor.avatars'), settings.showMessageAvatars, set('showMessageAvatars'),
+          )),
+          row(t('decor.menus'), t('decor.menusHint'), switchControl(
+            t('decor.menus'), settings.showMenuDecorations, set('showMenuDecorations'),
+          )),
           row(t('sidebar.anim'), t('sidebar.animHint'), segmentedControl(t('sidebar.anim'), [
             { value: 'lite', label: t('sidebar.lite') },
             { value: 'full', label: t('sidebar.full') },
@@ -795,6 +1146,7 @@ window.__ModuleLoader__.load({
       body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
 
       const isDark = body.hasAttribute('data-ds-dark-theme')
+      body.style.setProperty('--shittim-avatar-art', `url("${assetUrl(isDark ? 'avatar-plana.png' : 'avatar-arona.png')}")`)
       body.style.setProperty('--shittim-new-session-art', `url("${assetUrl(isDark ? 'new-session-night.png' : 'new-session-day.png')}")`)
       const useNightArt = settings.backgroundMode === 'night'
         || (settings.backgroundMode === 'auto' && isDark)
@@ -1288,6 +1640,8 @@ window.__ModuleLoader__.load({
 
       ctx.effect(() => installCursorFx(), 'dsh-skin-shittim-chest: cursor effects')
       ctx.effect(() => installComposerDoodles(), 'dsh-skin-shittim-chest: composer doodles')
+      ctx.effect(() => installMessageAvatars(), 'dsh-skin-shittim-chest: assistant turn avatars')
+      ctx.effect(() => installMenuDecorations(), 'dsh-skin-shittim-chest: menu crayon stickers')
       ctx.effect(() => installWindowsMenuDecoration(), 'dsh-skin-shittim-chest: Windows caption menu')
       ctx.effect(() => registerSlots(ctx), 'dsh-skin-shittim-chest: slot occupants')
     }

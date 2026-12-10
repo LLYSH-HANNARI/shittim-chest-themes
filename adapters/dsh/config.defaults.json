@@ -5,6 +5,8 @@
   "glassLevel": "standard",
   "showThemeDecorations": true,
   "showComposerDoodles": true,
+  "showMessageAvatars": true,
+  "showMenuDecorations": true,
   "sidebarAnimation": "full",
   "cursorFxEnabled": true,
   "cursorFxClickEnabled": true,

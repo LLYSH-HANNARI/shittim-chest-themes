@@ -38,6 +38,8 @@ const DEFAULTS = JSON.parse(readFileSync(new URL('./config.defaults.json', impor
 const BOOLEAN_KEYS = [
   'showThemeDecorations',
   'showComposerDoodles',
+  'showMessageAvatars',
+  'showMenuDecorations',
   'cursorFxEnabled',
   'cursorFxClickEnabled',
   'cursorFxTrailEnabled',
