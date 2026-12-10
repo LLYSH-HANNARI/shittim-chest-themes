@@ -48,6 +48,17 @@ body[data-dsh-shittim-chest] {
   --shittim-capsule-bg: rgb(18 138 250 / 0.1);
   --shittim-capsule-hover: rgb(18 138 250 / 0.2);
   --shittim-new-session-fill: #f2dcd4;
+  --shittim-module: rgb(232 244 255 / 0.9);
+  --shittim-card-highlight: rgb(255 255 255 / 0.72);
+  --shittim-card-shadow: 0 8px 22px rgb(18 72 138 / 0.12);
+  --shittim-brand-glow: rgb(18 138 250 / 0.35);
+  --shittim-success: #0f9d76;
+  --shittim-warning: #b45309;
+  --shittim-danger: #d64545;
+  --shittim-danger-soft: rgb(214 69 69 / 0.12);
+  --shittim-thumb-ring: #ffffff;
+  --shittim-switch-thumb: #ffffff;
+  --shittim-nav-active: rgb(18 138 250 / 0.16);
   --shittim-sidebar-shadow: 0 10px 28px rgb(18 72 138 / 0.16);
   --shittim-shadow: 0 18px 44px rgb(18 72 138 / 0.2);
 }
@@ -91,6 +102,17 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-capsule-bg: rgb(194 168 255 / 0.12);
   --shittim-capsule-hover: rgb(194 168 255 / 0.22);
   --shittim-new-session-fill: #141a3a;
+  --shittim-module: rgb(36 29 80 / 0.9);
+  --shittim-card-highlight: rgb(194 168 255 / 0.1);
+  --shittim-card-shadow: 0 8px 22px rgb(4 2 16 / 0.4);
+  --shittim-brand-glow: rgb(194 168 255 / 0.4);
+  --shittim-success: #6ee7c8;
+  --shittim-warning: #f7c96b;
+  --shittim-danger: #ff8fa3;
+  --shittim-danger-soft: rgb(255 143 163 / 0.16);
+  --shittim-thumb-ring: #140d2e;
+  --shittim-switch-thumb: #f3eeff;
+  --shittim-nav-active: rgb(194 168 255 / 0.2);
   --shittim-sidebar-shadow: 0 10px 28px rgb(4 2 16 / 0.3);
   --shittim-shadow: 0 18px 44px rgb(4 2 16 / 0.55);
 }
@@ -107,14 +129,18 @@ body[data-dsh-shittim-chest] #root {
 /* Windows desktop paints the whole app frame with the sidebar fill behind the
  * transparent centre; clear that ground so the wallpaper is not veiled by a
  * second 84%-opaque layer. The sidebar column and caption row keep their own
- * fills. */
-html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"] {
+ * fills.
+ *
+ * Only the shell frame qualifies: it is the one `*frame*` host element that
+ * wraps the sidebar column. Chat turn rails, right-panel frames, and dialogs
+ * carry their own `frame` module classes and must not inherit the caption. */
+html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"]:has(> [class*="sidebarCol"]) {
   background: transparent;
 }
 
 /* Windows caption band carries only the centered OS title; the band itself
  * keeps the host caption fill, and the title names Arona by day / Plana at night. */
-html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"]::after {
+html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"]:has(> [class*="sidebarCol"])::after {
   content: "◆  SHITTIM CHEST OS · ARONA  ◆";
   position: absolute;
   top: 0;
@@ -136,7 +162,7 @@ html[data-windows-titlebar] body[data-dsh-shittim-chest] [class*="frame"]::after
   z-index: 5;
 }
 
-html[data-windows-titlebar] body[data-dsh-shittim-chest][data-ds-dark-theme] [class*="frame"]::after {
+html[data-windows-titlebar] body[data-dsh-shittim-chest][data-ds-dark-theme] [class*="frame"]:has(> [class*="sidebarCol"])::after {
   content: "◆  SHITTIM CHEST OS · PLANA  ◆";
 }
 
@@ -395,14 +421,24 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] [data-composer-card] {
 
 /* ---------------------------------------------------------------------------
  * Alias-token mapping (light defaults + dark overrides).
+ *
+ * The host theme also writes `--dsw-alias-*` on `body` and on
+ * `body[data-ds-dark-theme]` (specificity 0,1,1). On a cold start the client
+ * module can append this sheet before `ui-theme` injects its token sheet, so a
+ * plain `body[data-dsh-shittim-chest]` selector ties the dark rule and loses on
+ * source order — leaving the skin's custom selectors but the stock palette.
+ * The extra `[data-shittim-bg]` attribute makes every alias declaration win by
+ * specificity, regardless of which sheet lands last.
  * ------------------------------------------------------------------------- */
 
-body[data-dsh-shittim-chest] {
+body[data-dsh-shittim-chest][data-shittim-bg] {
   --dsw-alias-bg-base: transparent;
   --dsw-alias-bg-layer-1: var(--shittim-layer-1);
   --dsw-alias-bg-layer-2: var(--shittim-layer-2);
   --dsw-alias-bg-layer-3: var(--shittim-layer-3);
   --dsw-alias-bg-overlay: var(--shittim-overlay);
+  --dsw-alias-bg-module-platform: var(--shittim-module);
+  --dsw-alias-bg-skeleton: var(--shittim-layer-3);
   --dsw-specific-sidebar-fill: var(--shittim-sidebar);
   --dsw-specific-input-major: var(--shittim-input);
   --dsw-specific-menu: var(--shittim-menu);
@@ -411,15 +447,25 @@ body[data-dsh-shittim-chest] {
   --dsw-alias-border-l1: var(--shittim-border-l1);
   --dsw-alias-border-l2: var(--shittim-border-l2);
   --dsw-alias-border-l3: var(--shittim-border-l3);
+  --dsw-alias-border-l4: var(--shittim-border-l1);
+  --dsw-alias-border-selected: var(--shittim-brand);
   --dsw-alias-label-primary: var(--shittim-label-primary);
   --dsw-alias-label-secondary: var(--shittim-label-secondary);
   --dsw-alias-label-tertiary: var(--shittim-label-tertiary);
+  --dsw-alias-label-caption: var(--shittim-label-tertiary);
+  --dsw-alias-label-dimmed: var(--shittim-label-tertiary);
+  --dsw-alias-label-primary-foreground: var(--shittim-text-on-accent);
   --dsw-alias-brand-primary: var(--shittim-brand);
   --dsw-alias-brand-primary-new-colorprimary-new-color: var(--shittim-brand-strong);
   --dsw-alias-state-business-primary: var(--shittim-business);
+  --dsw-alias-state-success-secondary: var(--shittim-success);
+  --dsw-alias-state-warn-label: var(--shittim-warning);
+  --dsw-alias-state-warn-primary: var(--shittim-warning);
+  --dsw-alias-state-warn-tertiary: var(--shittim-warning);
   --dsw-alias-interactive-bg-hover: var(--shittim-hover);
   --dsw-alias-interactive-bg-active: var(--shittim-active);
   --dsw-alias-interactive-bg-hover-solid: var(--shittim-hover-solid);
+  --dsw-alias-interactive-bg-hover-danger: var(--shittim-danger-soft);
   --dsw-alias-markdown-code-block: var(--shittim-code);
   --dsw-alias-markdown-inline-code: var(--shittim-inline-code);
   --dsw-specific-bubble: var(--shittim-bubble);
@@ -429,6 +475,10 @@ body[data-dsh-shittim-chest] {
   --dsw-alias-button-elevated-fill: var(--shittim-layer-2);
   --dsw-alias-button-floating-fill: var(--shittim-layer-1);
   --dsw-alias-button-floating-hover: var(--shittim-layer-2);
+  --dsw-alias-button-primary-fill: var(--shittim-brand);
+  --dsw-alias-button-primary-hover: var(--shittim-brand-strong);
+  --dsw-alias-switch-thumb: var(--shittim-switch-thumb);
+  --dsw-specific-sidebar-nav-item-active: var(--shittim-nav-active);
   --dsw-alias-scrollbar-bg-l1: var(--shittim-border-l1);
   --dsw-alias-scrollbar-bg-l2: var(--shittim-border-l2);
   --dsw-alias-scrollbar-hover-l1: var(--shittim-border-l2);
@@ -719,9 +769,58 @@ body[data-dsh-shittim-chest] .dsh-sc-seg-btn:disabled {
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-range {
+  -webkit-appearance: none;
+  appearance: none;
   width: 168px;
   max-width: 40vw;
-  accent-color: var(--dsw-alias-brand-primary);
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-range::-webkit-slider-runnable-track {
+  box-sizing: border-box;
+  height: 8px;
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, var(--shittim-hover), transparent 55%),
+    var(--shittim-layer-2);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  margin-top: -4px;
+  border: 1.5px solid var(--shittim-thumb-ring);
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--shittim-accent-strong) 0%, var(--shittim-brand) 58%, var(--shittim-accent-sub) 100%);
+  box-shadow: 0 0 10px var(--shittim-brand-glow), 0 1px 3px rgb(0 0 0 / 0.3);
+  cursor: pointer;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-range::-moz-range-track {
+  box-sizing: border-box;
+  height: 8px;
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 999px;
+  background: var(--shittim-layer-2);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--shittim-thumb-ring);
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--shittim-accent-strong) 0%, var(--shittim-brand) 58%, var(--shittim-accent-sub) 100%);
+  box-shadow: 0 0 10px var(--shittim-brand-glow);
   cursor: pointer;
 }
 
@@ -814,6 +913,380 @@ body[data-dsh-shittim-chest] .dsh-sc-settings-icon {
 
 body[data-dsh-shittim-chest] .dsh-sc-settings-icon[data-active="true"] {
   color: var(--dsw-alias-brand-primary);
+}
+
+/* ---------------------------------------------------------------------------
+ * Settings surface skin.
+ *
+ * The host renders Account, General, Models, Built-in plugins, and the Shittim
+ * Chest section inside one settings modal (`[data-shortcut-modal="settings"]`).
+ * Their cards, pills, sliders, and buttons keep DSH's default module chrome,
+ * so the skin restyles those shared controls here instead of leaving the page
+ * half themed. All selectors ride the host's stable semantic class fragments.
+ * ------------------------------------------------------------------------- */
+
+/* Cards, editor modules, and plugin inventory boxes share the glass material. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  [class*="rowCard"],
+  [class*="balanceCard"],
+  [data-plugin-entry],
+  [class*="presetSettings"]:not([class*="presetSettingsTitle"]),
+  [class*="groupBody"],
+  [class*="section"]:has([class*="balanceCard"]) > [class*="card"]
+) {
+  position: relative;
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, var(--shittim-card-highlight), transparent 46%),
+    linear-gradient(135deg, var(--shittim-hover), transparent 58%),
+    var(--shittim-card);
+  box-shadow: var(--shittim-card-shadow), inset 0 1px 0 var(--shittim-card-highlight);
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [data-plugin-entry] > [class*="cardContent"] {
+  border-radius: 13px;
+}
+
+/* Inventory and preset containers wrap their cards; give the glass shell its
+ * own inset so the cards do not butt against the border. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  [class*="groupBody"],
+  [class*="presetSettings"]:not([class*="presetSettingsTitle"])
+) {
+  padding: 10px;
+}
+
+/* Inline editors are inset modules inside a provider card. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="editor"]:not([class*="editorHeader"]):not([class*="editorTitle"]):not([class*="editorRoute"]):not([class*="editorActions"]) {
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 12px;
+  background: var(--shittim-layer-1);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
+}
+
+/* Account identity link and balance read as accent data, not stock copy. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="accountInfo"] {
+  color: var(--shittim-accent-strong);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="accountInfo"]:hover {
+  color: var(--shittim-brand);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="balanceCard"] [class*="amount"] {
+  color: var(--shittim-accent-strong);
+  text-shadow: 0 0 14px var(--shittim-brand-glow);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="balanceCard"] [class*="divider"] {
+  border-top-color: var(--shittim-border-l1);
+}
+
+/* One primary treatment for the account sign-in, provider Apply, and footer
+ * actions: the accent gradient with a thin light rim. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  :is(button, a)[class*="primary"],
+  [class*="primaryButton"],
+  [class*="signInButton"]
+) {
+  border: 1px solid var(--shittim-brand-strong);
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--shittim-brand), var(--shittim-accent-strong));
+  color: var(--shittim-text-on-accent);
+  font-weight: 600;
+  box-shadow: 0 4px 14px var(--shittim-brand-glow), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  transition: filter 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  :is(button, a)[class*="primary"],
+  [class*="primaryButton"],
+  [class*="signInButton"]
+):hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 18px var(--shittim-brand-glow), inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  :is(button, a)[class*="primary"],
+  [class*="primaryButton"],
+  [class*="signInButton"]
+):active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Outline actions, the preset switcher, and selector pills share the shard
+ * glass: a quiet module fill under a lit border. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  [class*="_outline_"],
+  [class*="secondaryButton"],
+  [class*="addButton"],
+  [class*="linkButton"]:not([class*="primary"]),
+  button[class*="groupToggle"],
+  button[class*="switcher"],
+  button[class*="selector"]
+) {
+  border: 1px solid var(--shittim-border-l2);
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--shittim-layer-2), var(--shittim-layer-1));
+  color: var(--shittim-label-primary);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  [class*="_outline_"],
+  [class*="secondaryButton"],
+  [class*="addButton"],
+  [class*="linkButton"]:not([class*="primary"]),
+  button[class*="groupToggle"],
+  button[class*="switcher"],
+  button[class*="selector"]
+):hover:not(:disabled) {
+  border-color: var(--shittim-brand);
+  background: var(--shittim-hover);
+  box-shadow: 0 0 14px var(--shittim-brand-glow), inset 0 1px 0 var(--shittim-card-highlight);
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] button[class*="switcher"] {
+  border-radius: 999px;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  [class*="dangerButton"],
+  [class*="_danger_"]
+) {
+  border: 1px solid var(--shittim-border-l2);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--shittim-danger);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  [class*="dangerButton"],
+  [class*="_danger_"]
+):hover:not(:disabled) {
+  border-color: var(--shittim-danger);
+  background: var(--shittim-danger-soft);
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="_ghost_"]:hover:not(:disabled) {
+  background: var(--shittim-hover);
+}
+
+/* Inputs and selects keep the compact host geometry but take the skin fill
+ * and the brand focus ring. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  input[type="text"],
+  input[type="password"],
+  input[type="search"],
+  input[type="url"],
+  input[type="number"],
+  textarea,
+  select
+) {
+  border: 1px solid var(--shittim-border-l2);
+  border-radius: 7px;
+  background-color: var(--shittim-input);
+  color: var(--shittim-label-primary);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.16);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] :is(
+  input[type="text"],
+  input[type="password"],
+  input[type="search"],
+  input[type="url"],
+  input[type="number"],
+  textarea,
+  select
+):focus {
+  border-color: var(--shittim-brand);
+  box-shadow: 0 0 0 2px var(--shittim-hover), inset 0 1px 2px rgb(0 0 0 / 0.16);
+  outline: none;
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] select {
+  color-scheme: light;
+}
+body[data-dsh-shittim-chest][data-ds-dark-theme] [data-shortcut-modal="settings"] select {
+  color-scheme: dark;
+}
+
+/* The inventory search wrapper owns its outline, so the inner field stays bare. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] label[class*="search"] {
+  border: 1px solid var(--shittim-border-l2);
+  border-radius: 8px;
+  background: var(--shittim-input);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] label[class*="search"] input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* General → Appearance cubes. Unselected cubes read as quiet modules; the
+ * selected one gets the accent rim, glow, and a small diagonal shard mark. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="themeCube"] {
+  position: relative;
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, var(--shittim-card-highlight), transparent 42%),
+    var(--shittim-layer-1);
+  color: var(--shittim-label-primary);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="themeCube"]:hover:not([aria-pressed="true"]) {
+  border-color: var(--shittim-border-l2);
+  background: var(--shittim-hover);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="themeCube"][aria-pressed="true"] {
+  border-color: var(--shittim-brand);
+  background:
+    linear-gradient(180deg, var(--shittim-card-highlight), transparent 45%),
+    linear-gradient(135deg, var(--shittim-hover), transparent 60%),
+    var(--shittim-layer-2);
+  color: var(--shittim-accent-strong);
+  box-shadow: inset 0 0 0 1px var(--shittim-brand), 0 0 18px var(--shittim-brand-glow);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="themeCube"][aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 16px;
+  height: 3px;
+  border-radius: 1px;
+  transform: skewX(-24deg);
+  background: linear-gradient(90deg, var(--shittim-brand), var(--shittim-accent-sub));
+  box-shadow: 0 0 8px var(--shittim-brand-glow);
+  pointer-events: none;
+}
+
+/* Font-size stepper and its disclosure button. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="stepper"] {
+  border: 1px solid var(--shittim-border-l2);
+  border-radius: 999px;
+  background: var(--shittim-layer-2);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="stepper"] [class*="arrow"] {
+  border-radius: 4px;
+  color: var(--shittim-label-secondary);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="stepper"] [class*="arrow"]:hover:not(:disabled) {
+  background: var(--shittim-hover);
+  color: var(--shittim-accent-strong);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="expander"] {
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 6px;
+  background: var(--shittim-layer-2);
+  color: var(--shittim-label-secondary);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="expander"]:hover {
+  border-color: var(--shittim-brand);
+  color: var(--shittim-accent-strong);
+}
+
+/* Plugin tabs and the settings rail selection. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [role="tablist"] {
+  border-bottom-color: var(--shittim-border-l1);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [role="tablist"] [role="tab"] {
+  color: var(--shittim-label-tertiary);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [role="tablist"] [role="tab"][data-active="true"] {
+  color: var(--shittim-accent-strong);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [role="tablist"] [role="tab"][data-active="true"]::after {
+  background: linear-gradient(90deg, var(--shittim-brand), var(--shittim-accent-sub));
+  box-shadow: 0 0 8px var(--shittim-brand-glow);
+}
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [class*="navCell"][aria-current="true"] {
+  background: linear-gradient(90deg, var(--shittim-hover), transparent 85%);
+  box-shadow: inset 3px 0 0 var(--shittim-brand);
+  color: var(--shittim-accent-strong);
+}
+
+/* Shittim Chest controls: the segmented buttons become skewed shard tabs, the
+ * switch and reset button pick up the same accent material. */
+body[data-dsh-shittim-chest] .dsh-sc-seg {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn {
+  position: relative;
+  isolation: isolate;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--shittim-label-secondary);
+  font-weight: 600;
+  transition: color 140ms ease;
+}
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  z-index: -1;
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 4px;
+  background: var(--shittim-layer-2);
+  transform: skewX(-12deg);
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn:hover {
+  color: var(--shittim-label-primary);
+}
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn:hover::before {
+  border-color: var(--shittim-border-l2);
+  background: var(--shittim-hover);
+}
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn[aria-pressed="true"] {
+  background: transparent;
+  color: var(--shittim-text-on-accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+body[data-dsh-shittim-chest] .dsh-sc-seg-btn[aria-pressed="true"]::before {
+  border-color: var(--shittim-brand-strong);
+  background: linear-gradient(100deg, var(--shittim-brand) 0 82%, var(--shittim-accent-sub) 82% 100%);
+  box-shadow: 0 3px 12px var(--shittim-brand-glow);
+}
+body[data-dsh-shittim-chest] .dsh-sc-switch[aria-checked="true"] {
+  border-color: var(--shittim-brand-strong);
+  background: linear-gradient(135deg, var(--shittim-brand), var(--shittim-accent-strong));
+  box-shadow: 0 0 10px var(--shittim-brand-glow);
+}
+body[data-dsh-shittim-chest] .dsh-sc-reset {
+  padding: 7px 16px;
+  border: 1px solid var(--shittim-brand-strong);
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--shittim-brand), var(--shittim-accent-strong));
+  color: var(--shittim-text-on-accent);
+  font-weight: 700;
+  box-shadow: 0 4px 14px var(--shittim-brand-glow), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  transition: filter 140ms ease, transform 140ms ease;
+}
+body[data-dsh-shittim-chest] .dsh-sc-reset:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--shittim-brand), var(--shittim-accent-strong));
+  filter: brightness(1.06);
+}
+body[data-dsh-shittim-chest] .dsh-sc-reset:active:not(:disabled) {
+  transform: translateY(1px);
+}
+body[data-dsh-shittim-chest] .dsh-sc-color {
+  border-color: var(--shittim-border-l2);
+  border-radius: 6px;
+  background: var(--shittim-layer-1);
+}
+body[data-dsh-shittim-chest] .dsh-sc-card {
+  border-color: var(--shittim-border-l1);
+  background:
+    linear-gradient(180deg, var(--shittim-card-highlight), transparent 36%),
+    var(--shittim-layer-1);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
 }
 
 @media (max-width: 520px) {

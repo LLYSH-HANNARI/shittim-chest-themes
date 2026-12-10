@@ -250,6 +250,26 @@ for (const token of usedTokens) {
   check(DSH_TOKENS.has(token), `CSS token exists in DSH 0.2.2-rc.5: ${token}`)
 }
 
+/* The host writes its palette on body (dark: body[data-ds-dark-theme]); both
+ * selectors tie the plain skin scope. The extra data attribute keeps the skin's
+ * aliases ahead of the host sheet regardless of injection order. */
+check(
+  /body\[data-dsh-shittim-chest\]\[data-shittim-bg\]\s*\{/.test(css),
+  'alias token mapping outranks the host body palette',
+)
+
+/* DSH renders several unrelated `*frame*` classes (chat view, turn rail,
+ * preview, dialogs). The caption belongs to the shell frame alone, which is the
+ * one that wraps the sidebar column. */
+const captionHeaders = [...css.matchAll(/html\[data-windows-titlebar\][^{]*::after\s*\{/g)].map((match) => match[0])
+check(captionHeaders.length > 0, 'caption pseudo rule exists')
+for (const header of captionHeaders) {
+  check(
+    header.includes(':has(> [class*="sidebarCol"])'),
+    `caption pseudo is scoped to the shell frame: ${header.slice(0, 80)}`,
+  )
+}
+
 /* -------------------------------------------------------------------------- */
 /* Result                                                                     */
 /* -------------------------------------------------------------------------- */

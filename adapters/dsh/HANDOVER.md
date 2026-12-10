@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 最后整理：2026-12-08 · 插件版本 `0.3.7` · 分支 `dsh`
+> 最后整理：2026-12-10 · 插件版本 `0.3.8` · 分支 `dsh`
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
 ---
@@ -116,7 +116,7 @@ body 状态：
 ### 3.5 标题与侧边栏
 
 - **Windows 标题栏**：preload 写死 `--dsh-windows-titlebar-height: 40px`，并绘制原生窗口按钮；插件只能改 Web 层的标题带/覆盖层。
-  - 居中标题：`[class*="frame"]::after`，白天 `ARONA`、黑夜 `PLANA`；
+  - 居中标题：`[class*="frame"]:has(> [class*="sidebarCol"])::after`，白天 `ARONA`、黑夜 `PLANA`；**只命中外壳 frame**。DSH 里聊天 turn rail、右侧面板、附件/问题框也各自有 `*frame*` 模块类，裸 `[class*="frame"]` 会把标题复制到这些位置（对话顶端两条 + 右侧一条），必须保留 `:has(> sidebarCol)` 约束；
   - **当前不带图片背景**（曾用 Battle Pass 图，已按用户要求移除）；标题带保留宿主默认底色；
   - 顶层「应用/编辑」菜单在 open shadow root 中，`installWindowsMenuDecoration()` 只加间距/圆角/悬停下划线和右下角小猫；**展开后的下拉是原生菜单，改不了**。
 - **侧边栏**：
@@ -129,7 +129,8 @@ body 状态：
 
 - 三组：背景与面板 / 装饰 / 光标特效；
 - 控件：背景模式（auto/day/night/off）、背景不透明度（0.05–1）、面板不透明度（0.6–1）、磨砂（standard/lite）、主题装饰、输入框装饰、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.3.7 · 样式已加载`），排障优先看这里。
+- 底部显示版本 + 样式状态（`v0.3.8 · 样式已加载`），排障优先看这里。
+- 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
 
@@ -145,6 +146,7 @@ body 状态：
 - 空白页 Hero 标题：`老师，欢迎回来！`（CSS `::after` 覆盖，原文案保留在 DOM）。
 - 输入框涂鸦：15 枚蜡笔精灵，默认开启；设置页可关。
 - 设置页顺序：背景与面板 / 装饰 / 光标特效。
+- 设置弹层内：账号/余额卡片、外观三选一、字体步进器、模型 provider 卡片与编辑按钮、内置插件预设下拉与卡片、什亭之匣滑条/分段按钮/重置按钮全部使用什亭之匣的玻璃面、斜切 shard 与品牌色描边。
 
 ---
 
@@ -205,7 +207,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **405 checks PASS**；Node 单测 **13 pass**。
+- 当前基线：`check.mjs` **532 checks PASS**；Node 单测 **13 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题联动、存储/宿主默认值、清理。
@@ -229,6 +231,8 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 - **原生 Windows 层**：菜单名（应用/编辑）、展开后的下拉、最小化/最大化/关闭按钮、真实标题栏高度（40px）都不能通过本插件改；改它们需要 Electron 主进程 / `app.asar`，属于明确禁区。
 - **选择器契约**：样式依赖 DSH 的 `[class*="sidebarCol"]`、`[data-composer-card]`、`[data-row-key]`、`[class*="titleGroup"]`、`[class*="frame"]` 等宿主结构。DSH 升级后若类名/属性变化，相关视觉会退化但不应白屏。
+- **`*frame*` 不是外壳专属**：聊天 turn rail（`SNx2jG_frame`）、聊天视图（`V4vHZW_frame`）、右侧预览、附件、提问框、设置弹层都有自己的 `*frame*` 类。标题伪元素必须写成 `[class*="frame"]:has(> [class*="sidebarCol"])`；否则会复制到对话顶端与右侧。
+- **样式表与宿主 token 的顺序**：`ui-theme` 把 `--dsw-alias-*` 写在 `body` / `body[data-ds-dark-theme]`（specificity 0,1,1）。冷启动时本插件的 `<link>` 可能先于它注入，裸 `body[data-dsh-shittim-chest]` 会与暗色规则同分并因顺序失败，表现就是「只有文件夹/新会话/替换文本生效，其余原版」。别名映射必须带 `[data-shittim-bg]`（0,2,1）——不要改回裸 body 选择器。
 - **mask 光条**：侧边栏顶部光条使用 `mask-composite: exclude` + `clip-path`。若个别 Electron 版本不支持，可能不显示或显示异常；稳妥回退是给侧边栏加 `border-top: 1.5px solid <亮色>`（会失去横向渐变）。
 - **资源清单启动读取**：新增 `assets.json` 条目必须重启；否则 404。
 - **全屏皮肤互斥**：两个同时开会背景叠加、令牌冲突。
@@ -262,7 +266,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.3.7`；测试：405 checks + 13 node tests 全绿。
+- 当前插件版本：`0.3.8`；测试：532 checks + 13 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 
