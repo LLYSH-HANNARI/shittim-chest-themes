@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.5.0'
+    const VERSION = '0.5.1'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -91,7 +91,7 @@ window.__ModuleLoader__.load({
         'appearance.title': 'Backdrop & panels',
         'appearance.hint': 'The page palette follows the active DSH theme; Day/Night also switches it. These controls tune the artwork and surface materials.',
         'boot.title': 'Startup animation',
-        'boot.hint': 'Plays once after the page loads; Esc or a click skips it.',
+        'boot.hint': 'Plays once after the page loads; press Esc to skip.',
         'boot.enabled': 'Play startup animation',
         'background.mode': 'Backdrop',
         'background.modeHint': 'Auto follows the DSH light/dark preference; Day/Night also switches the DSH theme.',
@@ -150,7 +150,7 @@ window.__ModuleLoader__.load({
         'appearance.title': '背景与面板',
         'appearance.hint': '页面配色跟随当前 DSH 主题；白天/黑夜会同时切换主题。这里调整背景插画与表面材质。',
         'boot.title': '启动动画',
-        'boot.hint': '页面加载后播放一次；按 Esc 或点击可跳过。',
+        'boot.hint': '页面加载后播放一次；按 Esc 跳过。',
         'boot.enabled': '播放启动动画',
         'background.mode': '背景模式',
         'background.modeHint': '「自动」跟随 DSH 的浅色/深色偏好；选择白天/黑夜会同时切换 DSH 主题。',
@@ -631,177 +631,329 @@ window.__ModuleLoader__.load({
       const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()
         : Date.now())
-
-      const overlay = document.createElement('div')
-      overlay.className = 'dsh-sc-boot'
-      overlay.setAttribute('aria-hidden', 'true')
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background-color:#0b1020;color:#f3eeff;'
-      const triangleGrid = encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="92" viewBox="0 0 160 92">'
-        + '<g fill="none" stroke="#c2a8ff" stroke-opacity="0.12" stroke-width="0.8">'
-        + '<path d="M0 92 40 0 80 92Z"/><path d="M80 92 120 0 160 92Z"/><path d="M40 0 80 92 120 0Z"/>'
-        + '</g></svg>',
-      )
-      overlay.style.setProperty('--dsh-sc-boot-grid', `url("data:image/svg+xml,${triangleGrid}")`)
-
-      const core = document.createElement('div')
-      core.className = 'dsh-sc-boot-core'
-      const mark = document.createElement('img')
-      mark.className = 'dsh-sc-boot-mark'
-      mark.src = assetUrl('brand-schale.png')
-      mark.alt = ''
-      mark.draggable = false
-      const title = document.createElement('div')
-      title.className = 'dsh-sc-boot-title'
-      title.textContent = 'SHITTIM CHEST'
-      const subtitle = document.createElement('div')
-      subtitle.className = 'dsh-sc-boot-subtitle'
-      subtitle.textContent = 'OS BOOT SEQUENCE'
-
-      const progress = document.createElement('div')
-      progress.className = 'dsh-sc-boot-progress'
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('viewBox', '0 0 132 132')
-      svg.setAttribute('aria-hidden', 'true')
-      const track = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
-      for (const [name, value] of Object.entries({ cx: '66', cy: '66', r: '56', fill: 'none' })) {
-        track.setAttribute(name, value)
+      const duration = milliseconds => (reducedMotion ? Math.round(milliseconds * 0.5) : milliseconds)
+      const make = (tagName, className) => {
+        const element = document.createElement(tagName)
+        if (className !== undefined) element.className = className
+        return element
       }
-      track.setAttribute('class', 'dsh-sc-boot-track')
-      const valueCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
-      for (const [name, value] of Object.entries({ cx: '66', cy: '66', r: '56', fill: 'none' })) {
-        valueCircle.setAttribute(name, value)
-      }
-      valueCircle.setAttribute('class', 'dsh-sc-boot-value')
-      const circumference = 2 * Math.PI * 56
-      valueCircle.setAttribute('stroke-dasharray', String(circumference))
-      valueCircle.setAttribute('stroke-dashoffset', String(circumference))
-      svg.append(track, valueCircle)
-
-      const avatar = document.createElement('img')
-      avatar.className = 'dsh-sc-boot-avatar'
-      avatar.src = assetUrl('boot-halo.png')
-      avatar.alt = ''
-      avatar.draggable = false
-      progress.append(svg, avatar)
-
-      const percent = document.createElement('div')
-      percent.className = 'dsh-sc-boot-percent'
-      percent.textContent = '0%'
-      const glitch = document.createElement('div')
-      glitch.className = 'dsh-sc-boot-glitch'
-      const line1 = document.createElement('span')
-      line1.textContent = 'WE THIRST FOR IMAGININGS'
-      const line2 = document.createElement('span')
-      line2.textContent = 'WE ARE THE KOAN OF JERICHO'
-      glitch.append(line1, line2)
-      const hint = document.createElement('div')
-      hint.className = 'dsh-sc-boot-hint'
-      hint.textContent = 'ESC / CLICK TO SKIP'
-
-      core.append(mark, title, subtitle, progress, percent, glitch, hint)
-      overlay.appendChild(core)
-      document.body.appendChild(overlay)
-
-      const originals = [line1.textContent, line2.textContent]
-      const glitchChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\<>_'
+      const makeSvg = tagName => document.createElementNS('http://www.w3.org/2000/svg', tagName)
+      const timerHandles = new Set()
+      const intervalHandles = new Set()
+      let cancelled = false
+      let exiting = false
       let glitchTimer = null
-      let glitchStart = null
-      let glitchStop = null
-      let progressTimer = null
-      let finished = false
-      const timers = new Set()
 
       const later = (callback, delay) => {
         const handle = window.setTimeout(() => {
-          timers.delete(handle)
+          timerHandles.delete(handle)
           callback()
         }, delay)
-        timers.add(handle)
+        timerHandles.add(handle)
         return handle
       }
 
+      const overlay = make('div', 'dsh-sc-boot')
+      overlay.setAttribute('aria-hidden', 'true')
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:900;background:#000;'
+
+      // GradientTriangleBackground: gradient, three triangle layers, stars, glow.
+      const bgLayer = make('div', 'dsh-sc-boot-bg')
+      const gradient = make('div', 'dsh-sc-boot-gradient')
+      bgLayer.appendChild(gradient)
+      const triWraps = []
+      for (let index = 0; index < 3; index += 1) {
+        const clip = make('div', 'dsh-sc-boot-clip')
+        const wrap = make('div', `dsh-sc-boot-oversize dsh-sc-boot-tri-${index}`)
+        clip.appendChild(wrap)
+        bgLayer.appendChild(clip)
+        triWraps.push(wrap)
+      }
+      const starWrap = make('div', 'dsh-sc-boot-oversize dsh-sc-boot-stars')
+      const glowWrap = make('div', 'dsh-sc-boot-oversize')
+      starWrap.style.inset = '0'
+      starWrap.style.width = '100%'
+      starWrap.style.height = '100%'
+      glowWrap.style.inset = '0'
+      glowWrap.style.width = '100%'
+      glowWrap.style.height = '100%'
+      bgLayer.append(starWrap, glowWrap)
+
+      const makeRand = seed => {
+        let value = seed
+        return () => {
+          value = (Math.imul(value, 1103515245) + 12345) & 0x7fffffff
+          return value / 0x7fffffff
+        }
+      }
+      const triPath = (cx, cy, size, dir) => {
+        const height = size * 0.866
+        if (dir === 0) return `M${cx - size / 2},${cy + height / 2} L${cx},${cy - height / 2} L${cx + size / 2},${cy + height / 2} Z`
+        if (dir === 2) return `M${cx - size / 2},${cy - height / 2} L${cx},${cy + height / 2} L${cx + size / 2},${cy - height / 2} Z`
+        if (dir === 1) return `M${cx - height / 2},${cy - size / 2} L${cx + height / 2},${cy} L${cx - height / 2},${cy + size / 2} Z`
+        return `M${cx + height / 2},${cy - size / 2} L${cx - height / 2},${cy} L${cx + height / 2},${cy + size / 2} Z`
+      }
+      const makePatternTile = (group, index) => {
+        const rand = makeRand(group.seed)
+        const shapes = Array.from({ length: group.perCell }, () => ({
+          cx: rand() * group.cellSize,
+          cy: rand() * group.cellSize,
+          size: group.sizeRange[0] + rand() * (group.sizeRange[1] - group.sizeRange[0]),
+          dir: Math.floor(rand() * 4),
+          tier: Math.floor(rand() * group.tiers.length),
+        }))
+        const tiers = group.tiers.map(() => '')
+        for (const shape of shapes) {
+          const half = shape.size * 0.6
+          const dx = [0]
+          const dy = [0]
+          if (shape.cx - half < 0) dx.push(group.cellSize)
+          if (shape.cx + half > group.cellSize) dx.push(-group.cellSize)
+          if (shape.cy - half < 0) dy.push(group.cellSize)
+          if (shape.cy + half > group.cellSize) dy.push(-group.cellSize)
+          for (const x of dx) {
+            for (const y of dy) {
+              tiers[shape.tier] += `${triPath(shape.cx + x, shape.cy + y, shape.size, shape.dir)} `
+            }
+          }
+        }
+        const paths = tiers
+          .map((path, tierIndex) => (path === '' ? '' : `<path d="${path}" fill="#ffffff" fill-opacity="${group.tiers[tierIndex]}" />`))
+          .join('')
+        return `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="dsh-sc-tri-${index}" width="${group.cellSize}" height="${group.cellSize}" patternUnits="userSpaceOnUse">${paths}</pattern></defs><rect x="0" y="0" width="100%" height="100%" fill="url(#dsh-sc-tri-${index})" /></svg>`
+      }
+      const triangleGroups = [
+        { seed: 7, cellSize: 480, perCell: 8, sizeRange: [60, 100], tiers: [0.04, 0.07, 0.11] },
+        { seed: 23, cellSize: 400, perCell: 7, sizeRange: [40, 68], tiers: [0.05, 0.08, 0.12] },
+        { seed: 61, cellSize: 320, perCell: 6, sizeRange: [26, 46], tiers: [0.06, 0.1, 0.15] },
+      ]
+
+      const screenWidth = (typeof window.screen === 'object' && window.screen !== null && window.screen.width) || 2560
+      const screenHeight = (typeof window.screen === 'object' && window.screen !== null && window.screen.height) || 1440
+      const initialWidth = Math.max(window.innerWidth || 1400, screenWidth, 2560)
+      const initialHeight = Math.max(window.innerHeight || 900, screenHeight, 1440)
+      const longestEdge = Math.max(initialWidth, initialHeight)
+      const oversize = longestEdge * 2
+      const offset = -longestEdge / 2
+      const applyOversize = element => {
+        element.style.top = `${offset}px`
+        element.style.left = `${offset}px`
+        element.style.width = `${oversize}px`
+        element.style.height = `${oversize}px`
+      }
+      triangleGroups.forEach((group, index) => {
+        applyOversize(triWraps[index])
+        triWraps[index].innerHTML = makePatternTile(group, index)
+      })
+      const viewWidth = Math.max(window.innerWidth || 1400, 1400)
+      const viewHeight = Math.max(window.innerHeight || 900, 900)
+      const starRand = makeRand(42)
+      let stars = ''
+      for (let index = 0; index < 36; index += 1) {
+        const x = starRand() * viewWidth
+        const y = starRand() * viewHeight
+        const radius = 0.6 + starRand() * 1.6
+        const opacity = 0.15 + starRand() * 0.45
+        stars += `<circle cx="${x}" cy="${y}" r="${radius}" fill="#ffffff" fill-opacity="${opacity}" />`
+      }
+      starWrap.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${viewWidth} ${viewHeight}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${stars}</svg>`
+      glowWrap.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="dsh-sc-boot-glow" cx="150" cy="830" r="450" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd9c2" stop-opacity="0.35" /><stop offset="1" stop-color="#ffd9c2" stop-opacity="0" /></radialGradient></defs><rect x="0" y="0" width="1000" height="1000" fill="url(#dsh-sc-boot-glow)" /></svg>'
+
+      // Loader group: 180px progress ring with Arona halo -> heart and Complete!
+      const loader = make('div', 'dsh-sc-boot-loader')
+      const iconGroup = make('div', 'dsh-sc-boot-icon')
+      const ring = make('div', 'dsh-sc-boot-ring')
+      const ringSvg = makeSvg('svg')
+      ringSvg.setAttribute('width', '180')
+      ringSvg.setAttribute('height', '180')
+      ringSvg.setAttribute('viewBox', '0 0 180 180')
+      const track = makeSvg('circle')
+      for (const [name, value] of Object.entries({ cx: '90', cy: '90', r: '86.5', 'stroke-width': '7', fill: 'none' })) track.setAttribute(name, value)
+      track.setAttribute('class', 'dsh-sc-boot-ring-track')
+      const progressGroup = makeSvg('g')
+      progressGroup.setAttribute('transform', 'rotate(-90 90 90)')
+      const progressCircle = makeSvg('circle')
+      for (const [name, value] of Object.entries({ cx: '90', cy: '90', r: '86.5', 'stroke-width': '7', fill: 'none', 'stroke-linecap': 'round' })) progressCircle.setAttribute(name, value)
+      progressCircle.setAttribute('class', 'dsh-sc-boot-ring-value')
+      const circumference = 2 * Math.PI * 86.5
+      progressCircle.setAttribute('stroke-dasharray', String(circumference))
+      progressCircle.setAttribute('stroke-dashoffset', String(circumference))
+      progressGroup.appendChild(progressCircle)
+      ringSvg.append(track, progressGroup)
+      const ringContent = make('div', 'dsh-sc-boot-ring-content')
+      const arona = make('img', 'dsh-sc-boot-arona')
+      arona.src = assetUrl('boot-halo.png')
+      arona.alt = ''
+      arona.draggable = false
+      const percent = make('div', 'dsh-sc-boot-percent')
+      percent.textContent = '0%'
+      const complete = make('div', 'dsh-sc-boot-complete')
+      complete.textContent = 'Complete!'
+      ringContent.append(arona, percent, complete)
+      ring.append(ringSvg, ringContent)
+      iconGroup.appendChild(ring)
+      loader.appendChild(iconGroup)
+
+      // Logo group: Schale mark, dual spin rings, glitch subtitles.
+      const logo = make('div', 'dsh-sc-boot-logo')
+      const logoStack = make('div', 'dsh-sc-boot-logo-stack')
+      const spinOuter = make('div', 'dsh-sc-boot-spin dsh-sc-boot-spin-outer')
+      const spinInner = make('div', 'dsh-sc-boot-spin dsh-sc-boot-spin-inner')
+      const schale = make('img', 'dsh-sc-boot-schale')
+      schale.src = assetUrl('brand-schale.png')
+      schale.alt = ''
+      schale.draggable = false
+      logoStack.append(spinOuter, spinInner, schale)
+      const subtitles = make('div', 'dsh-sc-boot-subtitles')
+      const subtitleOne = make('div', 'dsh-sc-boot-subtitle')
+      subtitleOne.textContent = 'WE THIRST FOR IMAGININGS'
+      const subtitleTwo = make('div', 'dsh-sc-boot-subtitle')
+      subtitleTwo.textContent = 'WE ARE THE KOAN OF JERICHO'
+      subtitles.append(subtitleOne, subtitleTwo)
+      logo.append(logoStack, subtitles)
+
+      const blackout = make('div', 'dsh-sc-boot-blackout')
+      const hint = make('div', 'dsh-sc-boot-hint')
+      hint.textContent = 'ESC TO SKIP'
+      overlay.append(bgLayer, loader, logo, blackout, hint)
+      document.body.appendChild(overlay)
+
+      const preloadHeart = new Image()
+      preloadHeart.src = assetUrl('boot-heart.png')
+
+      const setProgress = value => {
+        const clamped = Math.max(0, Math.min(100, value))
+        progressCircle.setAttribute('stroke-dashoffset', String(circumference * (1 - clamped / 100)))
+        percent.textContent = `${Math.round(clamped)}%`
+      }
+
+      const glitchCharacters = '/^¬↓♥⊳×∴⧗⌐░▒▓'
       const stopGlitch = () => {
         if (glitchTimer !== null) {
           window.clearInterval(glitchTimer)
           glitchTimer = null
         }
-        if (glitchStart !== null) {
-          window.clearTimeout(glitchStart)
-          glitchStart = null
-        }
-        if (glitchStop !== null) {
-          window.clearTimeout(glitchStop)
-          glitchStop = null
-        }
-        line1.textContent = originals[0]
-        line2.textContent = originals[1]
+        subtitleOne.textContent = 'WE THIRST FOR IMAGININGS'
+        subtitleTwo.textContent = 'WE ARE THE KOAN OF JERICHO'
       }
-
-      const setProgress = (value) => {
-        const clamped = Math.max(0, Math.min(100, value))
-        valueCircle.setAttribute('stroke-dashoffset', String(circumference * (1 - clamped / 100)))
-        percent.textContent = `${Math.round(clamped)}%`
+      const startGlitch = () => {
+        if (reducedMotion) return
+        const glitch = source => source.split('').map(char => (
+          char === ' ' ? char : (Math.random() < 0.08
+            ? glitchCharacters[Math.floor(Math.random() * glitchCharacters.length)]
+            : char)
+        )).join('')
+        glitchTimer = window.setInterval(() => {
+          subtitleOne.textContent = glitch('WE THIRST FOR IMAGININGS')
+          subtitleTwo.textContent = glitch('WE ARE THE KOAN OF JERICHO')
+        }, 130)
       }
 
       const remove = () => {
-        if (progressTimer !== null) {
-          window.clearInterval(progressTimer)
-          progressTimer = null
-        }
-        for (const handle of timers) window.clearTimeout(handle)
-        timers.clear()
+        for (const handle of intervalHandles) window.clearInterval(handle)
+        intervalHandles.clear()
+        for (const handle of timerHandles) window.clearTimeout(handle)
+        timerHandles.clear()
         stopGlitch()
         window.removeEventListener('keydown', onKey, true)
-        overlay.removeEventListener('pointerdown', onPointer)
         overlay.remove()
       }
 
-      const finish = (skipped) => {
-        if (finished) return
-        finished = true
-        setProgress(100)
-        avatar.src = assetUrl('boot-heart.png')
-        overlay.classList.add('is-complete')
+      const startFadeOut = () => {
+        if (exiting) return
+        exiting = true
         stopGlitch()
-        later(() => overlay.classList.add('is-leaving'), skipped ? 80 : 250)
-        later(remove, skipped ? 300 : 760)
+        overlay.classList.add('is-removing')
+        later(remove, 340)
       }
 
-      const onKey = (event) => {
+      const skip = () => {
+        if (cancelled) return
+        cancelled = true
+        stopGlitch()
+        startFadeOut()
+      }
+
+      const onKey = event => {
         if (event.key !== 'Escape') return
         event.preventDefault()
-        finish(true)
+        skip()
       }
-      const onPointer = () => finish(true)
 
-      const started = now()
-      const duration = reducedMotion ? 650 : 1500
-      const step = () => {
-        if (finished) return
-        const elapsed = Math.max(0, now() - started) / duration
-        const progressValue = Math.min(1, elapsed)
-        const eased = 1 - (1 - progressValue) ** 3
-        setProgress(eased * 100)
-        if (progressValue >= 1) finish(false)
-      }
+      const wait = milliseconds => new Promise(resolve => {
+        later(resolve, duration(milliseconds))
+      })
+
+      const animateValue = (from, to, milliseconds, onUpdate) => new Promise(resolve => {
+        const total = duration(milliseconds)
+        if (cancelled || total <= 0) {
+          onUpdate(to)
+          resolve()
+          return
+        }
+        const started = now()
+        let handle = null
+        const step = () => {
+          if (cancelled) {
+            if (handle !== null) window.clearInterval(handle)
+            resolve()
+            return
+          }
+          const raw = Math.min(1, (now() - started) / total)
+          const eased = 1 - (1 - raw) ** 3
+          onUpdate(from + (to - from) * eased)
+          if (raw >= 1) {
+            if (handle !== null) window.clearInterval(handle)
+            resolve()
+          }
+        }
+        handle = window.setInterval(step, 16)
+        intervalHandles.add(handle)
+        step()
+      })
 
       window.addEventListener('keydown', onKey, true)
-      overlay.addEventListener('pointerdown', onPointer, { passive: true })
-      if (!reducedMotion) {
-        glitchStart = window.setTimeout(() => {
-          glitchTimer = window.setInterval(() => {
-            for (const [element, original] of [[line1, originals[0]], [line2, originals[1]]]) {
-              element.textContent = original.replace(/[A-Z]/g, () => (
-                glitchChars[Math.floor(Math.random() * glitchChars.length)]
-              ))
-            }
-          }, 70)
-        }, 120)
-        glitchStop = window.setTimeout(stopGlitch, 820)
+
+      const runSequence = async () => {
+        await animateValue(0, 1, 280, value => { iconGroup.style.opacity = String(value) })
+        await wait(80)
+        if (cancelled) return
+
+        animateValue(0, 1, 550, value => { bgLayer.style.opacity = String(value) })
+        await animateValue(0, 20, 260, value => { setProgress(value) })
+        if (cancelled) return
+
+        await wait(220)
+        if (cancelled) return
+        await animateValue(20, 100, 220, value => { setProgress(value) })
+        if (cancelled) return
+
+        arona.src = assetUrl('boot-heart.png')
+        percent.style.display = 'none'
+        complete.style.display = 'block'
+        await animateValue(0, 1, 200, value => { complete.style.opacity = String(value) })
+        await wait(240)
+        if (cancelled) return
+
+        await animateValue(1, 0, 260, value => { loader.style.opacity = String(value) })
+        await wait(80)
+        if (cancelled) return
+
+        startGlitch()
+        await Promise.all([
+          animateValue(0, 1, 360, value => { logo.style.opacity = String(value) }),
+          animateValue(0.85, 1, 360, value => { logo.style.transform = `scale(${value})` }),
+          animateValue(0, 1, 360, value => { subtitles.style.opacity = String(value) }),
+        ])
+        if (cancelled) return
+
+        await wait(reducedMotion ? 250 : 700)
+        if (cancelled) return
+        await animateValue(0, 1, 280, value => { blackout.style.opacity = String(value) })
+        if (!cancelled) startFadeOut()
       }
-      progressTimer = window.setInterval(step, 50)
-      step()
+
+      runSequence()
 
       return remove
     }
