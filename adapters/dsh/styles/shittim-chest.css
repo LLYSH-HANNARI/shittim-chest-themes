@@ -720,8 +720,237 @@ body[data-dsh-shittim-chest] .dsh-sc-hero:hover .dsh-sc-hero-img {
   transform: translateY(-1px);
 }
 
+/* The blank-home avatar gets the Antigravity mark's slow breathing halo. */
+body[data-dsh-shittim-chest] .dsh-sc-hero::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid var(--shittim-brand);
+  border-radius: 16px;
+  box-shadow: 0 0 14px var(--shittim-brand-glow);
+  opacity: 0.18;
+  pointer-events: none;
+  animation: dsh-sc-hero-breathe 3.8s ease-in-out infinite;
+}
+
+@keyframes dsh-sc-hero-breathe {
+  0%, 100% {
+    opacity: 0.14;
+    box-shadow: 0 0 8px var(--shittim-brand-glow);
+  }
+  50% {
+    opacity: 0.9;
+    box-shadow: 0 0 20px var(--shittim-brand-glow), 0 0 0 1px var(--shittim-brand);
+  }
+}
+
 body[data-dsh-shittim-chest][data-shittim-decor-off] .dsh-sc-hero {
   display: none;
+}
+
+/* Web-layer startup animation: a one-shot overlay mounted after the client
+ * activates. It cannot run before the first app frame (that needs the Electron
+ * main process), but the layout, progress ring, glitch subtitles, and fade
+ * mirror the Antigravity boot screen closely enough for the Web client. */
+body[data-dsh-shittim-chest] .dsh-sc-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 42%, rgb(194 168 255 / 0.16), transparent 44%),
+    linear-gradient(160deg, #090d1e 0%, #1c1640 56%, #0d0a1e 100%);
+  color: #f3eeff;
+  opacity: 1;
+  transition: opacity 380ms ease;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot::before {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  z-index: -1;
+  background-image: var(--dsh-sc-boot-grid, none);
+  background-repeat: repeat;
+  background-size: 160px 92px;
+  opacity: 0.45;
+  pointer-events: none;
+  animation: dsh-sc-boot-grid-drift 22s linear infinite;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at center, transparent 42%, rgb(4 2 16 / 0.74) 100%);
+  pointer-events: none;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot.is-leaving {
+  opacity: 0;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-core {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-mark {
+  display: block;
+  width: 64px;
+  height: auto;
+  filter: drop-shadow(0 0 18px var(--shittim-brand-glow));
+  animation: dsh-sc-boot-mark-breathe 3.2s ease-in-out infinite;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-title {
+  color: var(--shittim-accent-strong);
+  font-family: var(--ds-font-family-code);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 6px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-subtitle {
+  color: var(--shittim-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 12px;
+  letter-spacing: 3.4px;
+  opacity: 0.72;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-progress {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  margin: 12px 0 2px;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-progress svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-track {
+  stroke: rgb(255 255 255 / 0.12);
+  stroke-width: 2;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-value {
+  stroke: var(--shittim-brand);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--shittim-brand-glow));
+  transition: stroke-dashoffset 80ms linear;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-avatar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: auto;
+  height: 70px;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 12px var(--shittim-brand-glow));
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-percent {
+  color: var(--shittim-accent-strong);
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot.is-complete .dsh-sc-boot-percent {
+  color: var(--shittim-success);
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-glitch {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--shittim-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 12px;
+  letter-spacing: 1.6px;
+  opacity: 0.72;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-hint {
+  margin-top: 10px;
+  color: var(--shittim-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 11px;
+  letter-spacing: 2px;
+  opacity: 0.52;
+}
+
+@keyframes dsh-sc-boot-grid-drift {
+  from { background-position: 0 0; }
+  to { background-position: 160px 92px; }
+}
+
+@keyframes dsh-sc-boot-mark-breathe {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@media (max-width: 560px) {
+  body[data-dsh-shittim-chest] .dsh-sc-boot-mark {
+    width: 52px;
+  }
+
+  body[data-dsh-shittim-chest] .dsh-sc-boot-title {
+    font-size: 12px;
+    letter-spacing: 4px;
+  }
+
+  body[data-dsh-shittim-chest] .dsh-sc-boot-progress {
+    width: 112px;
+    height: 112px;
+  }
+
+  body[data-dsh-shittim-chest] .dsh-sc-boot-avatar {
+    height: 58px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-dsh-shittim-chest] .dsh-sc-boot,
+  body[data-dsh-shittim-chest] .dsh-sc-boot-value {
+    transition: none;
+  }
+
+  body[data-dsh-shittim-chest] .dsh-sc-boot::before,
+  body[data-dsh-shittim-chest] .dsh-sc-boot-mark {
+    animation: none;
+  }
 }
 
 /* Composer doodles: the Antigravity 15-sprite crayon sheet. The client injects
@@ -1488,9 +1717,11 @@ body[data-dsh-shittim-chest] .dsh-sc-card {
 
 @media (prefers-reduced-motion: reduce) {
   body[data-dsh-shittim-chest] .dsh-sc-hero-img,
+  body[data-dsh-shittim-chest] .dsh-sc-hero::after,
   body[data-dsh-shittim-chest] .dsh-sc-switch,
   body[data-dsh-shittim-chest] .dsh-sc-switch-thumb {
     transition: none;
+    animation: none;
   }
 }
 

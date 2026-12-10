@@ -29,6 +29,18 @@
     "type": "image/png",
     "cache": "immutable"
   },
+  "boot-halo.png": {
+    "source": "core",
+    "path": "assets/arona-halo.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
+  "boot-heart.png": {
+    "source": "core",
+    "path": "assets/arona-heart.png",
+    "type": "image/png",
+    "cache": "immutable"
+  },
   "crayon-cat-wink.png": {
     "source": "core",
     "path": "assets/crayon-deco-cat-wink.png",

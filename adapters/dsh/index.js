@@ -36,6 +36,7 @@ export const ASSETS = buildAssets(
 const DEFAULTS = JSON.parse(readFileSync(new URL('./config.defaults.json', import.meta.url), 'utf8'))
 
 const BOOLEAN_KEYS = [
+  'bootEnabled',
   'showThemeDecorations',
   'showComposerDoodles',
   'showMessageAvatars',

@@ -83,6 +83,7 @@ check(!/app\.asar|loadingOverlay|loader-shim|sidecar/i.test(patch), 'patch menti
 /* -------------------------------------------------------------------------- */
 
 const EXPECTED_KEYS = [
+  'bootEnabled',
   'backgroundMode', 'backgroundOpacity', 'uiPanelOpacity', 'glassLevel',
   'showThemeDecorations', 'showComposerDoodles', 'showMessageAvatars', 'showMenuDecorations',
   'sidebarAnimation',

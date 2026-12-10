@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.4.0'
+    const VERSION = '0.5.0'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
 
     /** Built-in defaults; keep in sync with `config.defaults.json`. */
     const DEFAULTS = Object.freeze({
+      bootEnabled: true,
       backgroundMode: 'auto',
       backgroundOpacity: 0.6,
       uiPanelOpacity: 0.88,
@@ -51,6 +52,7 @@ window.__ModuleLoader__.load({
     const SIDEBAR_ANIMATIONS = ['lite', 'full']
     const CURSOR_COLOR_MODES = ['auto', 'arona', 'plana', 'custom']
     const BOOLEAN_KEYS = [
+      'bootEnabled',
       'showThemeDecorations',
       'showComposerDoodles',
       'showMessageAvatars',
@@ -88,6 +90,9 @@ window.__ModuleLoader__.load({
         'section.hint': 'Backdrop, decorations, and cursor effects for this browser.',
         'appearance.title': 'Backdrop & panels',
         'appearance.hint': 'The page palette follows the active DSH theme; Day/Night also switches it. These controls tune the artwork and surface materials.',
+        'boot.title': 'Startup animation',
+        'boot.hint': 'Plays once after the page loads; Esc or a click skips it.',
+        'boot.enabled': 'Play startup animation',
         'background.mode': 'Backdrop',
         'background.modeHint': 'Auto follows the DSH light/dark preference; Day/Night also switches the DSH theme.',
         'background.auto': 'Auto',
@@ -144,6 +149,9 @@ window.__ModuleLoader__.load({
         'section.hint': '为当前浏览器提供背景、装饰与光标特效。',
         'appearance.title': '背景与面板',
         'appearance.hint': '页面配色跟随当前 DSH 主题；白天/黑夜会同时切换主题。这里调整背景插画与表面材质。',
+        'boot.title': '启动动画',
+        'boot.hint': '页面加载后播放一次；按 Esc 或点击可跳过。',
+        'boot.enabled': '播放启动动画',
         'background.mode': '背景模式',
         'background.modeHint': '「自动」跟随 DSH 的浅色/深色偏好；选择白天/黑夜会同时切换 DSH 主题。',
         'background.auto': '自动',
@@ -466,18 +474,33 @@ window.__ModuleLoader__.load({
       return h('span', { className: 'dsh-sc-brand-name' }, t('brand.name'))
     }
 
+    /** Track the DSH dark attribute for persona-aware slot content. */
+    function useDarkTheme() {
+      const [dark, setDark] = React.useState(() => typeof document !== 'undefined'
+        && document.body !== null && document.body.hasAttribute('data-ds-dark-theme'))
+      React.useEffect(() => {
+        if (typeof document === 'undefined' || document.body === null) return undefined
+        const observer = new MutationObserver(() => setDark(document.body.hasAttribute('data-ds-dark-theme')))
+        observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+        return () => observer.disconnect()
+      }, [])
+      return dark
+    }
+
     function HeroMark(props) {
       const requested = isObject(props) && Number.isFinite(Number(props.size)) ? Number(props.size) : 40
       const size = Math.max(24, Math.min(96, Math.round(requested)))
       const hostClassName = isObject(props) && typeof props.className === 'string' ? props.className : ''
+      const isDark = useDarkTheme()
       return h('span', {
         className: hostClassName === '' ? 'dsh-sc-hero' : `dsh-sc-hero ${hostClassName}`,
+        'data-dsh-persona': isDark ? 'plana' : 'arona',
         'aria-hidden': 'true',
         style: { width: `${size}px`, height: `${size}px` },
       },
         h('img', {
           className: 'dsh-sc-hero-img',
-          src: assetUrl('avatar-arona.png'),
+          src: assetUrl(isDark ? 'avatar-plana.png' : 'avatar-arona.png'),
           alt: '',
           draggable: false,
           loading: 'lazy',
@@ -584,6 +607,203 @@ window.__ModuleLoader__.load({
         for (const cleanup of cards.values()) cleanup()
         cards.clear()
       }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Startup animation                                                   */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * A Web-layer approximation of the Antigravity boot screen. The real
+     * Antigravity build paints before the first app frame from the Electron
+     * main process; a client plugin can only cover the page after activation,
+     * so this runs once, blocks for ~1.5s, and can be skipped with Esc/click.
+     */
+    function installBootAnimation() {
+      if (typeof document === 'undefined' || document.body === null) return undefined
+      if (typeof document.createElementNS !== 'function') return undefined
+      if (activeSettings === null || !activeSettings.getSnapshot().bootEnabled) return undefined
+      if (window.__shittimChestBootShown === true) return undefined
+      window.__shittimChestBootShown = true
+
+      const reducedMotion = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true
+      const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now())
+
+      const overlay = document.createElement('div')
+      overlay.className = 'dsh-sc-boot'
+      overlay.setAttribute('aria-hidden', 'true')
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background-color:#0b1020;color:#f3eeff;'
+      const triangleGrid = encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="92" viewBox="0 0 160 92">'
+        + '<g fill="none" stroke="#c2a8ff" stroke-opacity="0.12" stroke-width="0.8">'
+        + '<path d="M0 92 40 0 80 92Z"/><path d="M80 92 120 0 160 92Z"/><path d="M40 0 80 92 120 0Z"/>'
+        + '</g></svg>',
+      )
+      overlay.style.setProperty('--dsh-sc-boot-grid', `url("data:image/svg+xml,${triangleGrid}")`)
+
+      const core = document.createElement('div')
+      core.className = 'dsh-sc-boot-core'
+      const mark = document.createElement('img')
+      mark.className = 'dsh-sc-boot-mark'
+      mark.src = assetUrl('brand-schale.png')
+      mark.alt = ''
+      mark.draggable = false
+      const title = document.createElement('div')
+      title.className = 'dsh-sc-boot-title'
+      title.textContent = 'SHITTIM CHEST'
+      const subtitle = document.createElement('div')
+      subtitle.className = 'dsh-sc-boot-subtitle'
+      subtitle.textContent = 'OS BOOT SEQUENCE'
+
+      const progress = document.createElement('div')
+      progress.className = 'dsh-sc-boot-progress'
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('viewBox', '0 0 132 132')
+      svg.setAttribute('aria-hidden', 'true')
+      const track = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+      for (const [name, value] of Object.entries({ cx: '66', cy: '66', r: '56', fill: 'none' })) {
+        track.setAttribute(name, value)
+      }
+      track.setAttribute('class', 'dsh-sc-boot-track')
+      const valueCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+      for (const [name, value] of Object.entries({ cx: '66', cy: '66', r: '56', fill: 'none' })) {
+        valueCircle.setAttribute(name, value)
+      }
+      valueCircle.setAttribute('class', 'dsh-sc-boot-value')
+      const circumference = 2 * Math.PI * 56
+      valueCircle.setAttribute('stroke-dasharray', String(circumference))
+      valueCircle.setAttribute('stroke-dashoffset', String(circumference))
+      svg.append(track, valueCircle)
+
+      const avatar = document.createElement('img')
+      avatar.className = 'dsh-sc-boot-avatar'
+      avatar.src = assetUrl('boot-halo.png')
+      avatar.alt = ''
+      avatar.draggable = false
+      progress.append(svg, avatar)
+
+      const percent = document.createElement('div')
+      percent.className = 'dsh-sc-boot-percent'
+      percent.textContent = '0%'
+      const glitch = document.createElement('div')
+      glitch.className = 'dsh-sc-boot-glitch'
+      const line1 = document.createElement('span')
+      line1.textContent = 'WE THIRST FOR IMAGININGS'
+      const line2 = document.createElement('span')
+      line2.textContent = 'WE ARE THE KOAN OF JERICHO'
+      glitch.append(line1, line2)
+      const hint = document.createElement('div')
+      hint.className = 'dsh-sc-boot-hint'
+      hint.textContent = 'ESC / CLICK TO SKIP'
+
+      core.append(mark, title, subtitle, progress, percent, glitch, hint)
+      overlay.appendChild(core)
+      document.body.appendChild(overlay)
+
+      const originals = [line1.textContent, line2.textContent]
+      const glitchChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\<>_'
+      let glitchTimer = null
+      let glitchStart = null
+      let glitchStop = null
+      let progressTimer = null
+      let finished = false
+      const timers = new Set()
+
+      const later = (callback, delay) => {
+        const handle = window.setTimeout(() => {
+          timers.delete(handle)
+          callback()
+        }, delay)
+        timers.add(handle)
+        return handle
+      }
+
+      const stopGlitch = () => {
+        if (glitchTimer !== null) {
+          window.clearInterval(glitchTimer)
+          glitchTimer = null
+        }
+        if (glitchStart !== null) {
+          window.clearTimeout(glitchStart)
+          glitchStart = null
+        }
+        if (glitchStop !== null) {
+          window.clearTimeout(glitchStop)
+          glitchStop = null
+        }
+        line1.textContent = originals[0]
+        line2.textContent = originals[1]
+      }
+
+      const setProgress = (value) => {
+        const clamped = Math.max(0, Math.min(100, value))
+        valueCircle.setAttribute('stroke-dashoffset', String(circumference * (1 - clamped / 100)))
+        percent.textContent = `${Math.round(clamped)}%`
+      }
+
+      const remove = () => {
+        if (progressTimer !== null) {
+          window.clearInterval(progressTimer)
+          progressTimer = null
+        }
+        for (const handle of timers) window.clearTimeout(handle)
+        timers.clear()
+        stopGlitch()
+        window.removeEventListener('keydown', onKey, true)
+        overlay.removeEventListener('pointerdown', onPointer)
+        overlay.remove()
+      }
+
+      const finish = (skipped) => {
+        if (finished) return
+        finished = true
+        setProgress(100)
+        avatar.src = assetUrl('boot-heart.png')
+        overlay.classList.add('is-complete')
+        stopGlitch()
+        later(() => overlay.classList.add('is-leaving'), skipped ? 80 : 250)
+        later(remove, skipped ? 300 : 760)
+      }
+
+      const onKey = (event) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        finish(true)
+      }
+      const onPointer = () => finish(true)
+
+      const started = now()
+      const duration = reducedMotion ? 650 : 1500
+      const step = () => {
+        if (finished) return
+        const elapsed = Math.max(0, now() - started) / duration
+        const progressValue = Math.min(1, elapsed)
+        const eased = 1 - (1 - progressValue) ** 3
+        setProgress(eased * 100)
+        if (progressValue >= 1) finish(false)
+      }
+
+      window.addEventListener('keydown', onKey, true)
+      overlay.addEventListener('pointerdown', onPointer, { passive: true })
+      if (!reducedMotion) {
+        glitchStart = window.setTimeout(() => {
+          glitchTimer = window.setInterval(() => {
+            for (const [element, original] of [[line1, originals[0]], [line2, originals[1]]]) {
+              element.textContent = original.replace(/[A-Z]/g, () => (
+                glitchChars[Math.floor(Math.random() * glitchChars.length)]
+              ))
+            }
+          }, 70)
+        }, 120)
+        glitchStop = window.setTimeout(stopGlitch, 820)
+      }
+      progressTimer = window.setInterval(step, 50)
+      step()
+
+      return remove
     }
 
     /* ------------------------------------------------------------------ */
@@ -1050,6 +1270,10 @@ window.__ModuleLoader__.load({
             { value: 'standard', label: t('glass.standard') },
             { value: 'lite', label: t('glass.lite') },
           ], settings.glassLevel, set('glassLevel')))),
+        card(t('boot.title'), t('boot.hint'),
+          row(t('boot.enabled'), null, switchControl(
+            t('boot.enabled'), settings.bootEnabled, set('bootEnabled'),
+          ))),
         card(t('decor.title'), t('decor.hint'),
           row(t('decor.theme'), null, switchControl(
             t('decor.theme'), settings.showThemeDecorations, set('showThemeDecorations'),
@@ -1638,6 +1862,7 @@ window.__ModuleLoader__.load({
         }
       }, 'dsh-skin-shittim-chest: stylesheet')
 
+      ctx.effect(() => installBootAnimation(), 'dsh-skin-shittim-chest: startup animation')
       ctx.effect(() => installCursorFx(), 'dsh-skin-shittim-chest: cursor effects')
       ctx.effect(() => installComposerDoodles(), 'dsh-skin-shittim-chest: composer doodles')
       ctx.effect(() => installMessageAvatars(), 'dsh-skin-shittim-chest: assistant turn avatars')
