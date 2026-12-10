@@ -286,6 +286,33 @@ body[data-dsh-shittim-chest] button[class*="newSession"]:hover {
   filter: brightness(1.06) saturate(1.05);
 }
 
+/* Collapsed rail: the wide Battle Pass banner cannot survive a 28px icon
+ * button — it squashes into a square. Drop the artwork there and turn the
+ * button into a themed rail control; the host already renders the 16-18px
+ * New Chat glyph and hides the label/shortcut. */
+body[data-dsh-shittim-chest] [class*="sidebarCol"] [class*="collapsed"] button[class*="newSession"] {
+  background:
+    radial-gradient(circle at 30% 18%, var(--shittim-hover), transparent 68%),
+    var(--shittim-layer-2);
+  border: 1px solid var(--shittim-border-l2);
+  color: var(--shittim-accent-strong);
+  box-shadow: inset 0 1px 0 var(--shittim-card-highlight);
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+body[data-dsh-shittim-chest] [class*="sidebarCol"] [class*="collapsed"] button[class*="newSession"]:hover:not(:disabled) {
+  border-color: var(--shittim-brand);
+  background: linear-gradient(135deg, var(--shittim-brand), var(--shittim-accent-strong));
+  color: var(--shittim-text-on-accent);
+  box-shadow: 0 0 12px var(--shittim-brand-glow), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  filter: none;
+}
+
+body[data-dsh-shittim-chest] [class*="sidebarCol"] [class*="collapsed"] button[class*="newSession"]:focus-visible {
+  outline: 2px solid var(--shittim-accent-strong);
+  outline-offset: 2px;
+}
+
 body[data-dsh-shittim-chest] button[class*="newSession"] > * {
   position: relative;
   z-index: 1;

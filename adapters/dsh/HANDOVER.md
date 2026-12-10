@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 最后整理：2026-12-10 · 插件版本 `0.3.9` · 分支 `dsh`
+> 最后整理：2026-12-10 · 插件版本 `0.3.10` · 分支 `dsh`
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
 ---
@@ -125,12 +125,13 @@ body 状态：
   - `::before`：mask 生成的 1.5px 渐变环，`clip-path` 只保留顶部约 30px，让光条沿 18px 圆角弯曲；
   - 背景层：`--shittim-tri-a/b`、`--shittim-sidebar-mark`（生成块内联），36s drift；`data-shittim-sidebar-anim="lite"` 时静止；
   - 文件夹/会话行：`[data-row-key^="workspace:"]` 斜切轮廓 + 三角晶格；`[data-row-key^="session:"]` 选中渐变 + 品牌色左条 + 三角点缀 + 胶囊动作按钮。
+  - 折叠侧栏：新建按钮缩成标题栏/rail 图标控件（Windows 28px、窄栏 36px），宽幅 Battle Pass 图会被压成小方块；折叠态必须用 `[class*="sidebarCol"] [class*="collapsed"] button[class*="newSession"]` 去掉背景图，改用主题玻璃块 + hover 品牌渐变。
 
 ### 3.6 设置页
 
 - 三组：背景与面板 / 装饰 / 光标特效；
 - 控件：背景模式（auto/day/night/off）、背景不透明度（0.05–1）、面板不透明度（0.6–1）、磨砂（standard/lite）、主题装饰、输入框装饰、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.3.9 · 样式已加载`），排障优先看这里。
+- 底部显示版本 + 样式状态（`v0.3.10 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
@@ -208,7 +209,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **545 checks PASS**；Node 单测 **13 pass**。
+- 当前基线：`check.mjs` **551 checks PASS**；Node 单测 **13 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题联动、存储/宿主默认值、清理。
@@ -267,7 +268,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.3.9`；测试：545 checks + 13 node tests 全绿。
+- 当前插件版本：`0.3.10`；测试：551 checks + 13 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 
