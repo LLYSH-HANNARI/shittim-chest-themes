@@ -46,20 +46,43 @@
 
 ## 安装
 
-### 方式一：DSH 插件页（推荐）
+### 方式一：npm（推荐，支持在线更新）
 
-1. 打开 DSH → **Settings → Plugins**。
-2. 选择 **Add plugin** / **添加插件** 的本地目录方式。
-3. 选择本仓库的 `adapters/dsh` 目录（不是仓库根目录）。
-4. 安装完成后刷新页面；首次进入 **Settings → 什亭之匣** 确认设置页存在。
+发布后可以直接按包名安装，DSH 插件页会像其他 npm 皮肤一样检查新版本并提供更新：
 
-### 方式二：命令行
+```powershell
+dsh plugin --profile desktop add dsh-skin-shittim-chest
+```
+
+也可以在 **Settings → Plugins → Add plugin** 里输入包名 `dsh-skin-shittim-chest`。安装或更新后重启一次 DSH。
+
+### 方式二：本地 checkout（开发）
 
 ```powershell
 dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 ```
 
-> 本地目录安装会 link 到 checkout，因此本插件会**只读引用**仓库的 `core/assets/` 与 `core/fx/`（见 `assets.json`）。不要把 `adapters/dsh` 单独拷贝到仓库外，否则资源路由会 404。若需要独立分发包，请复制所需素材到包内并同步修改 `assets.json`（后续阶段会提供打包脚本）。
+> 本地目录安装会 link 到 checkout，因此开发模式会**只读引用**仓库的 `core/assets/` 与 `core/fx/`。npm 发布包是自包含的：`scripts/package-dsh-plugin.mjs` 会把 allowlist 里的 core 文件复制进包的 `core/`，`index.js` 优先使用包内 `./core/`，所以发布包不依赖本仓库路径。
+
+### 发布到 npm / GitHub Release
+
+- GitHub Actions：[`.github/workflows/dsh-release.yml`](../../.github/workflows/dsh-release.yml)
+- 触发标签：`dsh-v0.8.0`（必须与 `adapters/dsh/package.json` 的 `version` 一致）
+- 需要仓库 Secret：`NPM_TOKEN`（npm granular token，允许 publish 且绕过 2FA）
+- 流程：校验 tag → 跑 `check.mjs` / Node 单测 → `scripts/package-dsh-plugin.mjs` 生成自包含包 → `npm publish --provenance` → GitHub Release 附 `.tgz` 与 `latest.json`
+
+```powershell
+git tag dsh-v0.8.0
+git push origin dsh-v0.8.0
+```
+
+本地预览发布包内容：
+
+```powershell
+node scripts/package-dsh-plugin.mjs --out dist-release/dsh-package
+cd dist-release/dsh-package
+npm pack
+```
 
 ### 与其它皮肤互斥
 
@@ -166,5 +189,5 @@ node scripts/gen-codebase-index.mjs --check
 | 背景与另一个皮肤叠加 | 停用另一个全屏皮肤后刷新。 |
 | 更新插件代码后页面仍旧 | 优先重启 DSH：Desktop 没有浏览器级 `Ctrl+Shift+R`，且客户端模块代通常要重启才换新；纯 CSS 改动可先试 `Ctrl+R`/`F5`。 |
 | 启动动画不想每次看到 | 打开 **Settings → 什亭之匣 → 启动动画** 关闭；当次可按 Esc 跳过。 |
-| 样式大部分未生效 | 打开 **Settings → 什亭之匣** 看底部状态：显示 `v0.7.5 · 样式已加载` 说明客户端与样式都是新代；若版本不是 0.7.5，重启 DSH；若显示「样式加载失败」，检查资源路由。 |
+| 样式大部分未生效 | 打开 **Settings → 什亭之匣** 看底部状态：显示 `v0.8.0 · 样式已加载` 说明客户端与样式都是新代；若版本不是 0.8.0，重启 DSH；若显示「样式加载失败」，检查资源路由。 |
 | 光标特效消失 | 设置页确认总开关；查看 Console 是否有 `cursor FX runtime failed`；重载页面后再次尝试。 |

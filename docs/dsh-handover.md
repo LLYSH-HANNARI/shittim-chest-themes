@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 交接日期：2026-12-12 · 插件版本 `0.7.5` · 分支 `dsh`
+> 交接日期：2026-12-12 · 插件版本 `0.8.0` · 分支 `dsh`
 > 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
@@ -51,6 +51,8 @@ node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters
 | `test/check.mjs` | 静态校验：manifest、locale、icon、assets、CSS 作用域/token、客户端契约 |
 | `test/host-route.test.mjs` | Host 资源路由、配置 clamp、路径安全 |
 | `test/client-contract.test.mjs` | 客户端 Slot 注册、body 状态、缓存默认值、主题重绘/背景解耦、清理 |
+| `../../scripts/package-dsh-plugin.mjs` | 把 allowlist 的 core 资源复制进自包含 npm 发布包 |
+| `../../.github/workflows/dsh-release.yml` | tag `dsh-v*` 时校验版本、跑测试、stage、发布 npm 与 GitHub Release |
 | `README.md` | 面向用户：特性、安装、设置、限制、排障 |
 | `docs/dsh-handover.md` | 本文件（交接文档，已从 `adapters/dsh/HANDOVER.md` 移入 `docs/`） |
 
@@ -148,7 +150,7 @@ body 状态：
 
 - 四组：启动动画 / 背景与面板 / 装饰 / 光标特效；
 - 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.5–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.7.5 · 样式已加载`），排障优先看这里。
+- 底部显示版本 + 样式状态（`v0.8.0 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 - 猫猫探头：什亭之匣设置前两张卡（启动动画 / 背景与面板）和 Agent 预设的 `[data-agent-preset-id="ptc"]` 卡片上沿各有一只蜡笔猫；纯 CSS `::after`，`pointer-events:none`，悬停轻抬，不改 React 树。
 - 账号与余额留白：`section:has(> [class*="balanceCard"])::after` 铺一块 300px 高的什亭账本装饰板（侧栏 Schale 水印 + 睡猫 + `ACCOUNT LEDGER` 字标），纯 CSS，不伪造余额、不出按钮。
@@ -244,11 +246,19 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **821 checks PASS**；Node 单测 **16 pass**。
+- 当前基线：`check.mjs` **826 checks PASS**；Node 单测 **16 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题重绘/背景解耦、存储/宿主默认值、清理。
 - 新增 Slot / 配置项 / 资源时，同步更新 `check.mjs`、对应测试与 README。
+
+### 8.1 发布与在线更新
+
+- npm 包名：`dsh-skin-shittim-chest`（公开 registry）。
+- `scripts/package-dsh-plugin.mjs` 把 allowlist 的 `core/assets` + `core/fx/cursor-fx.runtime.js` 复制到发布包 `core/`；`index.js` 优先用包内 `./core/`，仓库开发时回退 `../../core/`。
+- GitHub Actions：`.github/workflows/dsh-release.yml`，tag `dsh-v<version>` 触发；校验 tag/package 版本、跑测试、stage、`npm publish --provenance`、GitHub Release 附 `.tgz` + `latest.json`。
+- 需要仓库 Secret `NPM_TOKEN`（npm granular token，允许 publish、绕过 2FA）。
+- 用户安装：`dsh plugin --profile desktop add dsh-skin-shittim-chest`；DSH 插件页按 npm registry 检查更新。
 
 ---
 
@@ -305,7 +315,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.7.5`；测试：821 checks + 16 node tests 全绿。
+- 当前插件版本：`0.8.0`；测试：826 checks + 16 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 

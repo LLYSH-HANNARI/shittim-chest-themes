@@ -7,7 +7,7 @@
  * files, never touches the client application archive, and never serves a
  * path outside the two allowlisted roots.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import path from 'node:path'
@@ -22,8 +22,11 @@ const MAX_KEY_LENGTH = 128
 const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const RESERVED_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
 const CACHE_MODES = new Set(['immutable', 'revalidate'])
+const LOCAL_CORE_ROOT = new URL('./core/', import.meta.url)
+const REPO_CORE_ROOT = new URL('../../core/', import.meta.url)
+const CORE_ROOT = existsSync(fileURLToPath(LOCAL_CORE_ROOT)) ? LOCAL_CORE_ROOT : REPO_CORE_ROOT
 const SOURCE_ROOTS = {
-  core: new URL('../../core/', import.meta.url),
+  core: CORE_ROOT,
   dsh: new URL('./', import.meta.url),
 }
 

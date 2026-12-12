@@ -1,8 +1,16 @@
 {
   "name": "dsh-skin-shittim-chest",
-  "version": "0.7.5",
-  "private": true,
+  "version": "0.8.0",
   "description": "Shittim Chest skin for the DeepSeek Harness Web client: day/night classroom backdrop, native settings page, and cursor effects.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "skin",
+    "theme",
+    "shittim-chest",
+    "blue-archive"
+  ],
   "type": "module",
   "main": "index.js",
   "icon": "icon.svg",
@@ -20,10 +28,32 @@
     "assets.json",
     "config.defaults.json",
     "styles",
+    "core",
     "locale/*.json",
     "icon.svg",
     "README.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation.git",
+    "directory": "adapters/dsh"
+  },
+  "homepage": "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/tree/main/adapters/dsh#readme",
+  "bugs": {
+    "url": "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.2.2-rc.3 <0.2.3-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
