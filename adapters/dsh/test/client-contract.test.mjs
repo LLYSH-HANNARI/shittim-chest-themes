@@ -286,7 +286,7 @@ test('uses host defaults and stored browser overrides', async () => {
   assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.14\)/)
 })
 
-test('links the backdrop mode to the DSH theme', async () => {
+test('keeps Auto following the resolved theme without rewriting the mode', async () => {
   const theme = {
     preference: 'light',
     getTheme() {
@@ -298,13 +298,28 @@ test('links the backdrop mode to the DSH theme', async () => {
     setTheme() {},
   }
   const { body, emit } = await loadAndApply({ theme })
+  assert.equal(body.getAttribute('data-shittim-bg'), 'auto')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
   theme.preference = 'dark'
   body.setAttribute('data-ds-dark-theme', '')
   emit('theme/change', theme.getTheme())
-  assert.equal(body.getAttribute('data-shittim-bg'), 'night')
+  assert.equal(body.getAttribute('data-shittim-bg'), 'auto')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-night\.jpg\?v=/)
   assert.match(body.style.getPropertyValue('--shittim-avatar-art'), /avatar-plana\.png\?v=/)
+})
+
+test('keeps an explicit backdrop artwork choice when the DSH theme changes', async () => {
+  const theme = { getTheme() { return null }, setTheme() {} }
+  const { body, emit } = await loadAndApply({
+    theme,
+    stored: { version: 1, values: { backgroundMode: 'day' } },
+  })
+  assert.equal(body.getAttribute('data-shittim-bg'), 'day')
+  assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
+  body.setAttribute('data-ds-dark-theme', '')
+  emit('theme/change', null)
+  assert.equal(body.getAttribute('data-shittim-bg'), 'day')
+  assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
 })
 
 test('cleans up attributes, styles, slots, and listeners on dispose', async () => {

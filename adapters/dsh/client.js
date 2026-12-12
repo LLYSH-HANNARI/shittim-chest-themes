@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.5.1'
+    const VERSION = '0.5.2'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -93,11 +93,11 @@ window.__ModuleLoader__.load({
         'boot.title': 'Startup animation',
         'boot.hint': 'Plays once after the page loads; press Esc to skip.',
         'boot.enabled': 'Play startup animation',
-        'background.mode': 'Backdrop',
-        'background.modeHint': 'Auto follows the DSH light/dark preference; Day/Night also switches the DSH theme.',
-        'background.auto': 'Auto',
-        'background.day': 'Day',
-        'background.night': 'Night',
+        'background.mode': 'Backdrop artwork',
+        'background.modeHint': 'Follow uses the artwork for the current DSH Appearance. Day art / Night art only choose the classroom artwork; they never change the UI theme.',
+        'background.auto': 'Follow',
+        'background.day': 'Day art',
+        'background.night': 'Night art',
         'background.off': 'Off',
         'background.opacity': 'Backdrop opacity',
         'ui.opacity': 'Panel opacity',
@@ -152,11 +152,11 @@ window.__ModuleLoader__.load({
         'boot.title': '启动动画',
         'boot.hint': '页面加载后播放一次；按 Esc 跳过。',
         'boot.enabled': '播放启动动画',
-        'background.mode': '背景模式',
-        'background.modeHint': '「自动」跟随 DSH 的浅色/深色偏好；选择白天/黑夜会同时切换 DSH 主题。',
-        'background.auto': '自动',
-        'background.day': '白天',
-        'background.night': '夜晚',
+        'background.mode': '背景插画',
+        'background.modeHint': '「跟随」使用当前 DSH 外观对应的插画；「白天图 / 夜晚图」只选择插画，不再改动 DSH 外观。',
+        'background.auto': '跟随',
+        'background.day': '白天图',
+        'background.night': '夜晚图',
         'background.off': '关闭',
         'background.opacity': '背景不透明度',
         'ui.opacity': '面板不透明度',
@@ -207,7 +207,6 @@ window.__ModuleLoader__.load({
     let activeSettings = null
     let activeRuntime = null
     let localeService = null
-    let themeService = null
 
     /* ------------------------------------------------------------------ */
     /* Small utilities                                                     */
@@ -379,46 +378,9 @@ window.__ModuleLoader__.load({
       return url.href
     }
 
-    /** Map a DSH theme snapshot to the backdrop mode that mirrors it. */
-    function themeModeFromSnapshot() {
-      const service = themeService
-      if (service === null || typeof service.getTheme !== 'function') return null
-      let snapshot = null
-      try {
-        snapshot = service.getTheme()
-      } catch {
-        return null
-      }
-      if (snapshot === null || typeof snapshot !== 'object') return null
-      if (snapshot.preference === 'system') return 'auto'
-      if (snapshot.preference === 'light') return 'day'
-      if (snapshot.preference === 'dark') return 'night'
-      const scheme = snapshot.active !== null && typeof snapshot.active === 'object' ? snapshot.active.colorScheme : ''
-      if (scheme === 'dark') return 'night'
-      if (scheme === 'light') return 'day'
-      return null
-    }
-
-    /** Keep the setting in step when the user changes the DSH theme elsewhere. */
-    function syncBackgroundModeFromTheme() {
-      if (activeSettings === null) return
-      const current = activeSettings.getSnapshot().backgroundMode
-      if (current === 'off') return
-      const next = themeModeFromSnapshot()
-      if (next !== null && next !== current) activeSettings.set('backgroundMode', next)
-    }
-
-    /** Switch the whole DSH palette when the user picks Day or Night here. */
-    function requestThemeForBackground(mode) {
-      const service = themeService
-      if (service === null || typeof service.setTheme !== 'function') return
-      const id = mode === 'auto' ? 'system' : mode === 'day' ? 'light' : mode === 'night' ? 'dark' : null
-      if (id === null) return
-      try {
-        service.setTheme(id)
-      } catch (error) {
-        console.warn('[ShittimChest] DSH theme switch failed:', error)
-      }
+    /** Re-read the resolved DSH scheme and repaint the artwork/surfaces. */
+    function repaintFromTheme() {
+      if (activeSettings !== null) applyBodyState(activeSettings.getSnapshot())
     }
 
     function useSettings() {
@@ -1406,10 +1368,7 @@ window.__ModuleLoader__.load({
             { value: 'day', label: t('background.day') },
             { value: 'night', label: t('background.night') },
             { value: 'off', label: t('background.off') },
-          ], settings.backgroundMode, (value) => {
-            set('backgroundMode')(value)
-            requestThemeForBackground(value)
-          })),
+          ], settings.backgroundMode, set('backgroundMode'))),
           row(t('background.opacity'), null, ...rangeControl(
             t('background.opacity'), settings.backgroundOpacity, 0.05, 1, 0.05,
             (value) => `${Math.round(value * 100)}%`, set('backgroundOpacity'),
@@ -1971,15 +1930,11 @@ window.__ModuleLoader__.load({
       }, 'dsh-skin-shittim-chest: locale dictionaries')
 
       ctx.effect(() => {
-        const service = typeof ctx.get === 'function' ? ctx.get('theme') : undefined
-        themeService = service === undefined ? null : service
-        if (themeService === null || typeof ctx.on !== 'function') return undefined
-        const off = ctx.on('theme/change', () => syncBackgroundModeFromTheme())
-        return () => {
-          themeService = null
-          if (typeof off === 'function') off()
-        }
-      }, 'dsh-skin-shittim-chest: DSH theme linkage')
+        if (typeof ctx.get !== 'function' || typeof ctx.on !== 'function') return undefined
+        const service = ctx.get('theme')
+        if (service === undefined) return undefined
+        return ctx.on('theme/change', () => repaintFromTheme())
+      }, 'dsh-skin-shittim-chest: DSH theme repaint')
 
       ctx.effect(() => {
         const sync = () => applyBodyState(activeSettings.getSnapshot())

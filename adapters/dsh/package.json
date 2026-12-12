@@ -1,6 +1,6 @@
 {
   "name": "dsh-skin-shittim-chest",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Shittim Chest skin for the DeepSeek Harness Web client: day/night classroom backdrop, native settings page, and cursor effects.",
   "type": "module",

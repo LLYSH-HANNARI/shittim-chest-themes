@@ -14,14 +14,14 @@
 - The New Session bar and the composer use Battle Pass / sprite-sheet artwork served by the plugin's Host route.
 - Dialogs, the bottom composer (model picker + send), and web menus use opaque surfaces so the wallpaper never shows through their text.
 - Open **Settings → Shittim Chest** to adjust backdrop mode and opacity, panel opacity, glass, decorations, and cursor effects.
-- **Auto** follows the DSH light/dark preference; **Day/Night** also switches the DSH theme preference (`system`/`light`/`dark`).
+- **Follow** uses the artwork for the current DSH Appearance; **Day art / Night art** only choose the classroom artwork and never change the UI theme.
 - Preferences live in this browser (`localStorage`); profile defaults come from the plugin `config` in `cordis.patch.yml`.
 - It does not patch `app.asar`, does not read credentials, and must not run beside another full-page skin.
 - Under `prefers-reduced-motion: reduce`, cursor effects and the sidebar shard drift default off until the user turns them on.
 
 ## 特性
 
-- **昼夜教室背景**：白天/夜晚两张背景，跟随 DSH 明暗主题自动切换，也可在设置页强制白天/夜晚/关闭；背景与面板透明度可调。
+- **昼夜教室背景**：跟随当前 DSH 外观，或手动固定白天图/夜晚图；背景插画与 UI 明暗解耦，因此可以组合“深色界面 + 白天教室图”。背景与面板透明度可调。
 - **启动动画**：按 [core/startup/shittim-chest.html](../../core/startup/shittim-chest.html) 的播放顺序复刻——Arona 光环 + 环形进度 → Complete! → Schale 徽标 + 双旋转环 + 故障字幕，浅蓝/粉渐变三角背景；页面加载后播放一次，Esc 跳过，可在设置页关闭。受 Web 插件边界限制，它是页面加载后的 overlay，无法像 Antigravity 那样在主界面首帧前接管。
 - **主题令牌皮肤**：只覆盖 DSH 的 `--dsw-alias-*` 颜色别名与少量表面透明度，保留终端、Diff、Office/PDF 预览、JSON Tree、图表等组件自己的可读配色。
 - **侧栏装饰**：Schale 标记与名称、两层漂浮小三角纹理、右下角半透明 Schale 水印；三角纹理在减少动态效果时停止漂移。
@@ -68,10 +68,10 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 **Settings → 什亭之匣**（英文界面显示为 **Shittim Chest**，位于 General/Models/Plugins 之后）：
 
 - **启动动画**：开关（默认开启）。页面加载后按启动 HTML 的节奏播放一次；Esc 跳过；系统启用「减少动态效果」时缩短并关闭 glitch/漂移动画。
-- **背景与面板**：背景模式（自动/白天/夜晚/关闭）、背景不透明度、面板不透明度（0.6–1，避免面板过度透明影响可读性）、磨砂（标准/轻量，控制菜单与浮层模糊）。
-  - **自动**：跟随 DSH 当前的浅色/深色主题（等价于把 DSH 主题偏好设为「跟随系统」）。
-  - **白天 / 夜晚**：同时把 DSH 主题切换为浅色/深色，背景插画随之一致；如果当前选的是第三方主题，会被替换为内置浅色/深色主题。
-  - **关闭**：只隐藏教室背景，不改变 DSH 主题。
+- **背景与面板**：背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度、面板不透明度（0.6–1，避免面板过度透明影响可读性）、磨砂（标准/轻量，控制菜单与浮层模糊）。
+  - **跟随**：插画跟随通用设置里的外观（浅色/深色/跟随系统）自动切换，不改动外观本身。
+  - **白天图 / 夜晚图**：只固定背景插画，不切换 DSH 外观；适合“深色 UI + 白天图”这类组合。
+  - **关闭**：只隐藏教室背景，不改变 DSH 外观。
 - **装饰**：主题装饰（Hero 阿罗娜/普拉娜头像与呼吸光环）、输入框装饰（15 枚蜡笔涂鸦）、对话头像、菜单贴纸。对话头像和菜单贴纸可单独关闭。
 - **侧边栏动画**：精简（小三角静止）/ 完整动画（小三角缓慢漂移）。完整动画默认开启；系统启用「减少动态效果」时默认精简，仍可手动切到完整动画。
 - **光标特效**：总开关、点击波纹、指针拖尾、常驻拖尾、颜色模式（自动/阿罗娜/普拉娜/自定义）、自定义颜色、尺寸、不透明度。
@@ -87,7 +87,7 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
   name: dsh-skin-shittim-chest
   config:
     bootEnabled: true
-    backgroundMode: auto          # auto | day | night | off
+    backgroundMode: auto          # auto = follow Appearance; day/night = artwork only; off
     backgroundOpacity: 0.6        # 0.05 - 1
     uiPanelOpacity: 0.88          # 0.6 - 1
     glassLevel: standard          # standard | lite
@@ -156,11 +156,11 @@ node scripts/gen-codebase-index.mjs --check
 | 现象 | 处理 |
 |---|---|
 | 插件行启用但页面无变化 | 检查浏览器 Console 是否有 `[ShittimChest] stylesheet failed`；确认 `adapters/dsh` 仍在原仓库路径（本地 link 依赖 `core/` 相对路径）。 |
-| 背景不出现或很淡 | 尝试 `Ctrl+R` / `F5` 或重启 DSH；在设置页把背景模式设为「自动/白天」并将背景不透明度调高；确认 Console 中没有 `[ShittimChest]` 警告。 |
+| 背景不出现或很淡 | 尝试 `Ctrl+R` / `F5` 或重启 DSH；在设置页把背景插画设为「跟随/白天图」并将背景不透明度调高；确认 Console 中没有 `[ShittimChest]` 警告。 |
 | 设置页出现「皮肤样式加载失败」 | 资源路由未命中或被鉴权拦截；确认 `/shittim-chest/assets/sheet.css` 可访问。 |
 | 设置入口偶尔消失 | 0.2.0 之后每次重新注入都会创建新的注册对象，不再复用旧对象；若仍出现请重启 DSH。 |
 | 背景与另一个皮肤叠加 | 停用另一个全屏皮肤后刷新。 |
 | 更新插件代码后页面仍旧 | 优先重启 DSH：Desktop 没有浏览器级 `Ctrl+Shift+R`，且客户端模块代通常要重启才换新；纯 CSS 改动可先试 `Ctrl+R`/`F5`。 |
 | 启动动画不想每次看到 | 打开 **Settings → 什亭之匣 → 启动动画** 关闭；当次可按 Esc 跳过。 |
-| 样式大部分未生效 | 打开 **Settings → 什亭之匣** 看底部状态：显示 `v0.5.1 · 样式已加载` 说明客户端与样式都是新代；若版本不是 0.5.1，重启 DSH；若显示「样式加载失败」，检查资源路由。 |
+| 样式大部分未生效 | 打开 **Settings → 什亭之匣** 看底部状态：显示 `v0.5.2 · 样式已加载` 说明客户端与样式都是新代；若版本不是 0.5.2，重启 DSH；若显示「样式加载失败」，检查资源路由。 |
 | 光标特效消失 | 设置页确认总开关；查看 Console 是否有 `cursor FX runtime failed`；重载页面后再次尝试。 |

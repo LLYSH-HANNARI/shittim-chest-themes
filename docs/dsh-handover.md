@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 交接日期：2026-12-10 · 插件版本 `0.5.1` · 分支 `dsh`
+> 交接日期：2026-12-12 · 插件版本 `0.5.2` · 分支 `dsh`
 > 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
@@ -42,7 +42,7 @@ node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters
 | `package.json` | DSH 插件 manifest：`dsh.bundle.patch`、`dsh.client`（`platform: web`、`exports ./client`）、版本、locale、icon、`files` 白名单 |
 | `cordis.patch.yml` | 把插件行 `ui-skin-shittim-chest` 插入 profile |
 | `index.js` | Host 半：配置归一化、`/shittim-chest/assets` 资源路由、`__SHITTIM_CHEST_HOST__` 全局默认值 |
-| `client.js` | 浏览器半：body 状态、主题联动、设置页、Slot 注册、启动动画、对话头像、菜单贴纸、Windows 菜单装饰、光标特效加载、输入框涂鸦注入 |
+| `client.js` | 浏览器半：body 状态、主题重绘、设置页、Slot 注册、启动动画、对话头像、菜单贴纸、Windows 菜单装饰、光标特效加载、输入框涂鸦注入 |
 | `config.defaults.json` | Host 默认配置（插件 config 缺省时下发） |
 | `assets.json` | Host 静态资源白名单（逻辑名 → 仓库内路径 / 类型 / 缓存策略） |
 | `styles/shittim-chest.css` | 皮肤样式；末尾含生成块（侧栏三角纹理、Schale 水印、文件夹三角晶格） |
@@ -50,7 +50,7 @@ node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters
 | `tools/generate-sidebar-art.py` | 生成侧栏三角纹理、Schale 水印、文件夹三角晶格，并写回 CSS 的 `BEGIN/END GENERATED ...` 块 |
 | `test/check.mjs` | 静态校验：manifest、locale、icon、assets、CSS 作用域/token、客户端契约 |
 | `test/host-route.test.mjs` | Host 资源路由、配置 clamp、路径安全 |
-| `test/client-contract.test.mjs` | 客户端 Slot 注册、body 状态、缓存默认值、主题联动、清理 |
+| `test/client-contract.test.mjs` | 客户端 Slot 注册、body 状态、缓存默认值、主题重绘/背景解耦、清理 |
 | `README.md` | 面向用户：特性、安装、设置、限制、排障 |
 | `docs/dsh-handover.md` | 本文件（交接文档，已从 `adapters/dsh/HANDOVER.md` 移入 `docs/`） |
 
@@ -71,7 +71,7 @@ node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters
 `apply(ctx)` 的 effect 顺序：
 
 1. locale 字典注册（`dsh-skin-shittim-chest` 命名空间）；
-2. DSH 主题联动（`theme/change` → 背景模式回写）；
+2. DSH 主题重绘（`theme/change` → 只重算背景/表面，不改任何设置）；
 3. body 状态（`applyBodyState`）；
 4. 样式表 `<link rel="stylesheet" href="assetUrl('sheet.css')">`；
 5. 启动动画 `installBootAnimation()`；
@@ -87,7 +87,7 @@ body 状态：
 - 属性：`data-dsh-shittim-chest`、`data-shittim-bg`、`data-shittim-glass`、`data-shittim-sidebar-anim`、`data-shittim-decor-off`、`data-shittim-doodles-off`；
 - 变量：`--shittim-chrome-alpha`、`--shittim-brand-art`、`--shittim-avatar-art`、`--shittim-new-session-art`；
 - 内联背景：body 的 `background-image` 由 `bg-room-day/night.jpg` + 面纱/暗角组成；`background-size: cover`、`background-attachment: fixed`；
-- 主题联动：设置 `auto/day/night` 时同时写 DSH 主题偏好（`system/light/dark`）；监听 `theme/change` 反写设置；
+- 主题关系：**外观是 UI 明暗的唯一来源**；背景 `auto` 跟随 `data-ds-dark-theme`，`day/night` 只固定插画，**不写 DSH 主题偏好**。`theme/change` 只触发重绘，不回写设置。可组合“深色界面 + 白天图”。
 - 减少动态效果：无存储值时默认 FX 关闭、侧栏「精简」。
 
 设置存储：
@@ -143,8 +143,8 @@ body 状态：
 ### 3.7 设置页
 
 - 四组：启动动画 / 背景与面板 / 装饰 / 光标特效；
-- 控件：启动动画开关、背景模式（auto/day/night/off）、背景不透明度（0.05–1）、面板不透明度（0.6–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.5.1 · 样式已加载`），排障优先看这里。
+- 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.6–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
+- 底部显示版本 + 样式状态（`v0.5.2 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
@@ -172,7 +172,7 @@ body 状态：
 
 ```yaml
 bootEnabled: true
-backgroundMode: auto          # auto | day | night | off
+backgroundMode: auto          # auto = follow Appearance; day/night = artwork only; off
 backgroundOpacity: 0.6        # 0.05 - 1
 uiPanelOpacity: 0.88          # 0.6 - 1
 glassLevel: standard          # standard | lite
@@ -230,10 +230,10 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **721 checks PASS**；Node 单测 **13 pass**。
+- 当前基线：`check.mjs` **721 checks PASS**；Node 单测 **14 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
-- Client 单测覆盖：Slot 注册、body 状态、主题联动、存储/宿主默认值、清理。
+- Client 单测覆盖：Slot 注册、body 状态、主题重绘/背景解耦、存储/宿主默认值、清理。
 - 新增 Slot / 配置项 / 资源时，同步更新 `check.mjs`、对应测试与 README。
 
 ---
@@ -291,7 +291,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.5.1`；测试：721 checks + 13 node tests 全绿。
+- 当前插件版本：`0.5.2`；测试：721 checks + 14 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 
