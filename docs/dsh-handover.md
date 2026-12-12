@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 交接日期：2026-12-12 · 插件版本 `0.7.0` · 分支 `dsh`
+> 交接日期：2026-12-12 · 插件版本 `0.7.1` · 分支 `dsh`
 > 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
@@ -89,7 +89,7 @@ body 状态：
 - 内联背景：body 的 `background-image` 由 `bg-room-day/night.jpg` + 面纱/暗角组成；`background-size: cover`、`background-attachment: fixed`；
 - 主题关系：**外观是 UI 明暗的唯一来源**；背景 `auto` 跟随 `data-ds-dark-theme`，`day/night` 只固定插画，**不写 DSH 主题偏好**。`theme/change` 只触发重绘，不回写设置。可组合“深色界面 + 白天图”。
 - 面板不透明度：只改 `--shittim-chrome-alpha` 控制的 panel fill（0.5–1）；侧栏三角/水印画在 SidebarRoot（`[class*="sidebarCol"] [data-slot="sidebar"] > [class*="root"]`，slot 包装层是 `display:contents`）上；三角用 `::before/::after` + `z-index:-1` + `isolation:isolate` 叠在 fill 之上、内容之下，100% 时仍显示；`lite` 用 `animation-play-state:paused` 保留当前进度，不归零。
-- 侧栏遮罩：SidebarRoot 加 `backdrop-filter: blur(10px) saturate(140%)`，透出壁纸时有一层轻毛玻璃。
+- 侧栏遮罩：侧栏列 `::after` 加 `backdrop-filter: var(--shittim-sidebar-blur)`（标准 `blur(14px) saturate(155%)`，轻量磨砂为 `none`）。不要放在 SidebarRoot 上：会为 fixed 的收起/新会话按钮创建 containing block，导致错位或消失。
 - 背景不透明度：滑到 5% 时 veil 为完全不透明，body 的 `--shittim-page-bg` 显示当前主题底色，插画完全退场；100% 时露出完整插画。
 - 减少动态效果：无存储值时默认 FX 关闭、侧栏「精简」。
 
@@ -148,7 +148,7 @@ body 状态：
 
 - 四组：启动动画 / 背景与面板 / 装饰 / 光标特效；
 - 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.5–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.7.0 · 样式已加载`），排障优先看这里。
+- 底部显示版本 + 样式状态（`v0.7.1 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
@@ -169,7 +169,7 @@ body 状态：
 - 菜单/弹窗贴纸：菜单、listbox 与确认弹窗随机 1 枚蜡笔贴纸；设置页可关，默认开启。
 - 悬停提示：侧栏新会话/展开信息/置顶/归档 tooltip 与快捷键键帽统一深色玻璃皮肤。
 - 侧栏三角：SidebarRoot 上的两层 pseudo 漂移，100% 面板透明度下仍可见；精简模式在当前进度暂停。
-- 侧栏遮罩：10px 背景模糊，透出教室壁纸时呈轻毛玻璃。
+- 侧栏遮罩：`blur(14px) saturate(155%)` 背景模糊，轻量磨砂时关闭；透出教室壁纸时呈轻毛玻璃。
 - 背景不透明度 5%：纯当前主题底色，插画退场；100% 为完整插画。
 - 设置页顺序：启动动画 / 背景与面板 / 装饰 / 光标特效。
 - 设置弹层内：账号/余额卡片、外观三选一、字体步进器、模型 provider 卡片与编辑按钮、内置插件预设下拉与卡片、什亭之匣滑条/分段按钮/重置按钮全部使用什亭之匣的玻璃面、斜切 shard 与品牌色描边。
@@ -238,7 +238,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **773 checks PASS**；Node 单测 **16 pass**。
+- 当前基线：`check.mjs` **776 checks PASS**；Node 单测 **16 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题重绘/背景解耦、存储/宿主默认值、清理。
@@ -299,7 +299,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.7.0`；测试：773 checks + 16 node tests 全绿。
+- 当前插件版本：`0.7.1`；测试：776 checks + 16 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 

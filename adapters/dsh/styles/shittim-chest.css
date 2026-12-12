@@ -11,6 +11,7 @@
 body[data-dsh-shittim-chest] {
   --shittim-chrome-alpha: 0.88;
   --shittim-page-bg: #f0f8ff;
+  --shittim-sidebar-blur: blur(14px) saturate(155%);
   background-color: var(--shittim-page-bg);
   --shittim-accent: #128afa;
   --shittim-accent-strong: #0b6ed6;
@@ -208,8 +209,6 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"] > [class*="root"] {
   background-repeat: no-repeat, no-repeat;
   background-size: 52px auto, 100% 100%;
   background-position: right 8px bottom 64px, 0 0;
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  backdrop-filter: blur(10px) saturate(140%);
 }
 
 body[data-dsh-shittim-chest] [class*="sidebarCol"] [data-slot="sidebar"] > :first-child::before,
@@ -270,6 +269,7 @@ body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarC
 body[data-dsh-shittim-chest] [class*="sidebarCol"] {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   border-radius: 18px;
   border-right: 0;
   margin-top: 5px;
@@ -293,6 +293,21 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"]::before {
   box-shadow: 0 0 10px rgb(150 180 255 / 0.5);
   pointer-events: none;
   z-index: 2;
+}
+
+/* Frosted frame behind the SidebarRoot. A pseudo keeps backdrop-filter out of
+ * any ancestor of the fixed collapse/new-session controls; putting it on the
+ * root created a containing block and pushed/hid those controls in the rail. */
+body[data-dsh-shittim-chest] [class*="sidebarCol"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: rgb(255 255 255 / 0.02);
+  -webkit-backdrop-filter: var(--shittim-sidebar-blur);
+  backdrop-filter: var(--shittim-sidebar-blur);
+  pointer-events: none;
 }
 
 /* ---------------------------------------------------------------------------
@@ -855,6 +870,7 @@ body[data-dsh-shittim-chest][data-shittim-bg] {
 
 body[data-dsh-shittim-chest][data-shittim-glass="lite"] {
   --dsw-menu-backdrop-filter: none;
+  --shittim-sidebar-blur: none;
 }
 
 /* ---------------------------------------------------------------------------
