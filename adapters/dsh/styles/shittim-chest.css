@@ -181,13 +181,17 @@ html[data-windows-titlebar] body[data-dsh-shittim-chest][data-ds-dark-theme] [cl
 }
 
 /* Sidebar wallpaper: two seeded shard tiles, a fixed art backing, and a Schale
- * watermark. These are background-image layers on the column itself, so they
- * paint above the host panel fill and below the rows at every opacity — the
- * triangles stay visible even when the fill is fully opaque (100%). The fixed
+ * watermark. The host paints the panel fill on the sidebar content root, so the
+ * art must live on that root too; painting it on the outer column leaves it
+ * behind the root fill and makes it barely visible at 100% opacity. On the root
+ * the background-image layers paint above its fill and below its rows. The fixed
  * backing keeps them readable when the fill is translucent. The two tile images
  * are regenerated per palette by tools/generate-sidebar-art.py. */
 body[data-dsh-shittim-chest] [class*="sidebarCol"] {
   background-color: var(--dsw-specific-sidebar-fill);
+}
+
+body[data-dsh-shittim-chest] [class*="sidebarCol"] > :first-child {
   background-image:
     var(--shittim-tri-a, none),
     var(--shittim-tri-b, none),
@@ -231,7 +235,7 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"]::before {
   to { background-position: 240px 240px, -180px 180px, right 8px bottom 64px, 0 0; }
 }
 
-body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] {
+body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] > :first-child {
   animation: none;
 }
 
