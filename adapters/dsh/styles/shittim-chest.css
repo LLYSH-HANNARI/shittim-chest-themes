@@ -77,8 +77,8 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-overlay: rgb(20 16 48 / calc(0.64 + var(--shittim-chrome-alpha) * 0.34));
   --shittim-sidebar: rgb(16 13 42 / calc(var(--shittim-chrome-alpha) * 0.96));
   --shittim-sidebar-art-backing: rgb(16 13 42 / 0.2);
-  --shittim-avatar-halo: #ff8fab;
-  --shittim-avatar-halo-glow: rgb(255 143 171 / 0.48);
+  --shittim-avatar-halo: rgb(194 168 255);
+  --shittim-avatar-halo-glow: rgb(194 168 255 / 0.48);
   --shittim-input: rgb(18 14 44 / calc(var(--shittim-chrome-alpha) * 0.96));
   --shittim-menu: rgb(24 20 58 / calc(0.68 + var(--shittim-chrome-alpha) * 0.3));
   --shittim-menu-header: rgb(28 23 64 / 0.94);

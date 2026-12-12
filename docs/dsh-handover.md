@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 交接日期：2026-12-12 · 插件版本 `0.6.0` · 分支 `dsh`
+> 交接日期：2026-12-12 · 插件版本 `0.6.1` · 分支 `dsh`
 > 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
@@ -145,7 +145,7 @@ body 状态：
 
 - 四组：启动动画 / 背景与面板 / 装饰 / 光标特效；
 - 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.5–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.6.0 · 样式已加载`），排障优先看这里。
+- 底部显示版本 + 样式状态（`v0.6.1 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
@@ -292,7 +292,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.6.0`；测试：744 checks + 15 node tests 全绿。
+- 当前插件版本：`0.6.1`；测试：744 checks + 15 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 
