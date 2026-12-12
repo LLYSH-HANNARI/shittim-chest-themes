@@ -70,6 +70,8 @@ dsh plugin --profile desktop add "<本仓库绝对路径>\adapters\dsh"
 - 触发标签：`dsh-v0.8.0`（必须与 `adapters/dsh/package.json` 的 `version` 一致）
 - 需要仓库 Secret：`NPM_TOKEN`（npm granular token，允许 publish 且绕过 2FA）
 - 流程：校验 tag → 跑 `check.mjs` / Node 单测 → `scripts/package-dsh-plugin.mjs` 生成自包含包 → `npm publish --provenance` → GitHub Release 附 `.tgz` 与 `latest.json`
+- 预发布版本（如 `0.8.1-beta.1`）自动发到 npm `next` dist-tag，不会进入 `latest`；稳定版发到 `latest`。
+- `prepublishOnly` 会拒绝没有 `core/` 的直接发布；请始终从 staged 目录或 CI 发布。
 
 ```powershell
 git tag dsh-v0.8.0

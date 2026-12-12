@@ -11,6 +11,10 @@ permissions:
   contents: write
   id-token: write
 
+concurrency:
+  group: dsh-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -34,6 +38,17 @@ jobs:
             exit 1
           fi
 
+      - name: Resolve npm dist-tag
+        id: dist_tag
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./adapters/dsh/package.json').version")"
+          if [[ "$VERSION" == *-* ]]; then
+            echo "tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run adapter checks
         run: |
           node adapters/dsh/test/check.mjs
@@ -54,10 +69,12 @@ jobs:
         working-directory: dist-release/dsh-package
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+        run: npm publish --provenance --access public --tag "${{ steps.dist_tag.outputs.tag }}"
 
       - name: Write GitHub release manifest
         shell: bash
+        env:
+          NPM_DIST_TAG: ${{ steps.dist_tag.outputs.tag }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs')
@@ -72,6 +89,7 @@ jobs:
             name: pkg.name,
             version: pkg.version,
             tag: process.env.GITHUB_REF_NAME,
+            distTag: process.env.NPM_DIST_TAG,
             commit: process.env.GITHUB_SHA,
             tarball: file,
             sha256: crypto.createHash('sha256').update(buffer).digest('hex'),

@@ -16,7 +16,7 @@ node adapters/dsh/test/check.mjs
 node --test --test-isolation=none adapters/dsh/test/host-route.test.mjs adapters/dsh/test/client-contract.test.mjs
 ```
 
-- 插件目录：`adapters/dsh`（**不要**把该目录单独移出仓库，`assets.json` 通过相对路径只读引用仓库根 `core/assets/` 与 `core/fx/`）。
+- 插件目录：`adapters/dsh`。本地开发不要把该目录单独移出仓库（开发模式仍通过相对路径只读引用仓库根 `core/assets/` 与 `core/fx/`）；npm 发布包由 `scripts/package-dsh-plugin.mjs` 复制 core 资源后自包含。
 - 修改后最少做三件事：
   1. `package.json` 的 `version` 与 `client.js` 顶部 `VERSION` **同步加一**；
   2. 跑上面两条测试；
@@ -246,7 +246,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **826 checks PASS**；Node 单测 **16 pass**。
+- 当前基线：`check.mjs` **827 checks PASS**；Node 单测 **16 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题重绘/背景解耦、存储/宿主默认值、清理。
@@ -256,7 +256,8 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 - npm 包名：`dsh-skin-shittim-chest`（公开 registry）。
 - `scripts/package-dsh-plugin.mjs` 把 allowlist 的 `core/assets` + `core/fx/cursor-fx.runtime.js` 复制到发布包 `core/`；`index.js` 优先用包内 `./core/`，仓库开发时回退 `../../core/`。
-- GitHub Actions：`.github/workflows/dsh-release.yml`，tag `dsh-v<version>` 触发；校验 tag/package 版本、跑测试、stage、`npm publish --provenance`、GitHub Release 附 `.tgz` + `latest.json`。
+- GitHub Actions：`.github/workflows/dsh-release.yml`，tag `dsh-v<version>` 触发；校验 tag/package 版本、跑测试、stage、`npm publish --provenance`、GitHub Release 附 `.tgz` + `latest.json`。带 `-` 的预发布版本自动发 `next`，稳定版发 `latest`。
+- `package.json` 的 `prepublishOnly` 会拒绝没有 `core/` 的直接发布，防止漏掉自包含资源。
 - 需要仓库 Secret `NPM_TOKEN`（npm granular token，允许 publish、绕过 2FA）。
 - 用户安装：`dsh plugin --profile desktop add dsh-skin-shittim-chest`；DSH 插件页按 npm registry 检查更新。
 
@@ -315,7 +316,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.8.0`；测试：826 checks + 16 node tests 全绿。
+- 当前插件版本：`0.8.0`；测试：827 checks + 16 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 

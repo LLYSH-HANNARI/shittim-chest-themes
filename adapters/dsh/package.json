@@ -54,6 +54,9 @@
       "optional": true
     }
   },
+  "scripts": {
+    "prepublishOnly": "node -e \"if (!require('node:fs').existsSync('core')) { console.error('Refusing to publish without bundled core/; run scripts/package-dsh-plugin.mjs first.'); process.exit(1) }\""
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

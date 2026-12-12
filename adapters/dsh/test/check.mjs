@@ -56,6 +56,7 @@ check(pkg.publishConfig?.registry === 'https://registry.npmjs.org/', 'npm regist
 check(typeof pkg.repository?.url === 'string' && pkg.repository.url.includes('github.com'), 'repository metadata is declared')
 check(pkg.repository?.directory === 'adapters/dsh', 'repository directory is adapters/dsh')
 check(Array.isArray(pkg.files) && pkg.files.includes('core'), 'files includes the bundled core directory')
+check(typeof pkg.scripts?.prepublishOnly === 'string', 'publish guard requires a staged core directory')
 check(pkg.exports?.['.'] === './index.js', 'exports "." points to index.js')
 check(pkg.exports?.['./client'] === './client.js', 'exports "./client" points to client.js')
 check(typeof pkg.exports?.['./locale/*.json'] === 'string', 'locale JSON is exported')

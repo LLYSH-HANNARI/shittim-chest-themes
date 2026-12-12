@@ -80,7 +80,6 @@ window.__ModuleLoader__.load({
       '--shittim-cat-happy',
       '--shittim-cat-love',
       '--shittim-cat-sleep',
-      '--shittim-cat-smile',
       'background-image',
       'background-size',
       'background-attachment',
@@ -1527,7 +1526,6 @@ window.__ModuleLoader__.load({
         ['--shittim-cat-happy', 'crayon-cat-happy.png'],
         ['--shittim-cat-love', 'crayon-cat-love.png'],
         ['--shittim-cat-sleep', 'crayon-cat-sleep.png'],
-        ['--shittim-cat-smile', 'crayon-cat-smile.png'],
       ]) body.style.setProperty(property, `url("${assetUrl(file)}")`)
 
       const isDark = body.hasAttribute('data-ds-dark-theme')
