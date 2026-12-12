@@ -1666,6 +1666,47 @@ body[data-dsh-shittim-chest] .dsh-sc-settings-icon[data-active="true"] {
   color: var(--dsw-alias-brand-primary);
 }
 
+/* The account page is only an identity card plus the balance rows, leaving a
+ * large empty stretch inside the fixed-height settings surface. Use it for a
+ * decorative Shittim ledger plate: Schale mark, sleeping cat and a brand line;
+ * no fake account data and no extra controls. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] section:has(> [class*="balanceCard"]) {
+  min-height: 100%;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] section:has(> [class*="balanceCard"])::after {
+  content: "SHITTIM CHEST\A ◇ ACCOUNT LEDGER ◇";
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-height: 300px;
+  margin-top: 4px;
+  padding: 22px 24px;
+  overflow: hidden;
+  border: 1px solid var(--shittim-border-l1);
+  border-radius: 16px;
+  background-color: var(--dsw-alias-bg-layer-1);
+  background-image:
+    linear-gradient(90deg, var(--dsw-alias-bg-layer-1) 0%, transparent 58%),
+    linear-gradient(0deg, var(--dsw-alias-bg-layer-1) 0%, transparent 42%),
+    var(--shittim-cat-sleep, none),
+    var(--shittim-sidebar-mark, var(--shittim-brand-art, none));
+  background-repeat: no-repeat;
+  background-size: 100% 100%, 100% 100%, 190px auto, 44px auto;
+  background-position: 0 0, 0 0, right 20px bottom 8px, left 24px top 24px;
+  box-shadow:
+    var(--shittim-card-shadow),
+    inset 0 1px 0 var(--shittim-card-highlight);
+  color: var(--shittim-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: 10px;
+  line-height: 17px;
+  letter-spacing: 2.2px;
+  white-space: pre-line;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+}
+
 /* ---------------------------------------------------------------------------
  * Settings surface skin.
  *
