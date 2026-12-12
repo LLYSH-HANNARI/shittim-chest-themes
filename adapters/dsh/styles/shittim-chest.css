@@ -1666,6 +1666,112 @@ body[data-dsh-shittim-chest] .dsh-sc-settings-icon[data-active="true"] {
   color: var(--dsw-alias-brand-primary);
 }
 
+/* ---------------------------------------------------------------------------
+ * Settings nav rail: reuse the main sidebar's floating glass + shard language.
+ * ------------------------------------------------------------------------- */
+
+@media (min-width: 768px) {
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    box-sizing: border-box;
+    margin: 6px;
+    border: 1px solid var(--shittim-border-l1);
+    border-radius: 18px;
+    background-color: var(--dsw-specific-sidebar-fill);
+    background-image:
+      var(--shittim-sidebar-mark, none),
+      linear-gradient(var(--shittim-sidebar-art-backing), var(--shittim-sidebar-art-backing));
+    background-repeat: no-repeat, no-repeat;
+    background-size: 52px auto, 100% 100%;
+    background-position: right 10px bottom 12px, 0 0;
+    box-shadow:
+      var(--shittim-sidebar-shadow),
+      inset 0 1px 0 var(--shittim-card-highlight);
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav::before,
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    background-repeat: repeat;
+    filter: blur(0.5px);
+    pointer-events: none;
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav::before {
+    inset: -240px;
+    background-image: var(--shittim-tri-a, none);
+    background-size: 240px 240px;
+    opacity: 0.86;
+    animation: dsh-sc-sidebar-tri-a 38s linear infinite;
+    animation-play-state: running;
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav::after {
+    inset: -180px;
+    background-image: var(--shittim-tri-b, none);
+    background-size: 180px 180px;
+    opacity: 0.9;
+    animation: dsh-sc-sidebar-tri-b 26s linear infinite;
+    animation-play-state: running;
+  }
+
+  body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [data-shortcut-modal="settings"] > nav::before,
+  body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [data-shortcut-modal="settings"] > nav::after {
+    animation-play-state: paused;
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > [class*="navTitle"]::before {
+    content: "◆";
+    margin-right: 8px;
+    color: var(--shittim-brand);
+    font-size: 10px;
+    letter-spacing: 0;
+    vertical-align: 1px;
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav [class*="navCell"] {
+    position: relative;
+    border-radius: 10px;
+    color: var(--shittim-label-secondary);
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav [class*="navCell"]:hover {
+    background-color: var(--shittim-hover);
+    color: var(--shittim-label-primary);
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav [class*="navCell"][aria-current="true"] {
+    background: linear-gradient(90deg, var(--shittim-selected-start), var(--shittim-selected-end));
+    color: var(--shittim-accent-strong);
+    box-shadow:
+      inset 3px 0 0 var(--shittim-brand),
+      inset 0 1px 0 var(--shittim-card-highlight);
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav [class*="navCell"][aria-current="true"] [class*="navIcon"] {
+    color: var(--shittim-brand-strong, var(--shittim-brand));
+  }
+
+  body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] > nav [class*="navCell"][aria-current="true"]::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    width: 0;
+    height: 0;
+    transform: translateY(-50%);
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 6px solid var(--shittim-brand);
+    opacity: 0.55;
+  }
+}
+
 /* The account page is only an identity card plus the balance rows, leaving a
  * large empty stretch inside the fixed-height settings surface. Use it for a
  * decorative Shittim ledger plate: Schale mark, sleeping cat and a brand line;
