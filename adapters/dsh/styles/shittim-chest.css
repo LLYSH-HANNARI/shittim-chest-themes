@@ -55,6 +55,10 @@ body[data-dsh-shittim-chest] {
   --shittim-brand-glow: rgb(18 138 250 / 0.35);
   --shittim-avatar-halo: #4dbbff;
   --shittim-avatar-halo-glow: rgb(77 187 255 / 0.45);
+  --shittim-tooltip-bg: rgb(18 30 60 / 0.94);
+  --shittim-tooltip-label: #f7fbff;
+  --shittim-tooltip-key-bg: rgb(255 255 255 / 0.14);
+  --shittim-tooltip-border: rgb(150 180 255 / 0.38);
   --shittim-success: #0f9d76;
   --shittim-warning: #b45309;
   --shittim-danger: #d64545;
@@ -79,6 +83,10 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] {
   --shittim-sidebar-art-backing: rgb(16 13 42 / 0.2);
   --shittim-avatar-halo: rgb(194 168 255);
   --shittim-avatar-halo-glow: rgb(194 168 255 / 0.48);
+  --shittim-tooltip-bg: rgb(20 16 48 / 0.96);
+  --shittim-tooltip-label: #f3eeff;
+  --shittim-tooltip-key-bg: rgb(255 255 255 / 0.12);
+  --shittim-tooltip-border: rgb(194 168 255 / 0.38);
   --shittim-input: rgb(18 14 44 / calc(var(--shittim-chrome-alpha) * 0.96));
   --shittim-menu: rgb(24 20 58 / calc(0.68 + var(--shittim-chrome-alpha) * 0.3));
   --shittim-menu-header: rgb(28 23 64 / 0.94);
@@ -438,6 +446,26 @@ body[data-dsh-shittim-chest][data-ds-dark-theme] :is(dialog, [role="dialog"], [r
   background-color: rgb(28, 22, 64);
 }
 
+/* Hover tooltips: the sidebar's New session / Expand info / Pin / Archive
+ * controls use the primitive tooltip surfaced in a body portal. Cover its
+ * surface and shortcut keycaps explicitly so these never fall back to the
+ * host tooltip palette. */
+body[data-dsh-shittim-chest] [role="tooltip"] {
+  border: 1px solid var(--shittim-tooltip-border);
+  border-radius: 7px;
+  background-color: var(--shittim-tooltip-bg);
+  color: var(--shittim-tooltip-label);
+  box-shadow:
+    0 10px 26px rgb(0 0 0 / 0.34),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+}
+
+body[data-dsh-shittim-chest] [role="tooltip"] [class*="keys"] {
+  color: var(--shittim-tooltip-label);
+}
+
 /* The user's own surfaces stay opaque regardless of the panel-opacity slider:
  * the message bubble and the ask-user question card must never show the
  * wallpaper through their text. The question frame is a full-width centering
@@ -724,6 +752,9 @@ body[data-dsh-shittim-chest][data-shittim-bg] {
   --dsw-specific-selector: var(--shittim-layer-2);
   --dsw-specific-menu: var(--shittim-menu);
   --dsw-menu-surface-fill: var(--shittim-menu);
+  --dsw-alias-tooltip-bg: var(--shittim-tooltip-bg);
+  --dsw-alias-tooltip-label: var(--shittim-tooltip-label);
+  --dsw-alias-tooltip-key-bg: var(--shittim-tooltip-key-bg);
   --dsw-alias-menu-group-header-fill: var(--shittim-menu-header);
   --dsw-alias-border-l1: var(--shittim-border-l1);
   --dsw-alias-border-l2: var(--shittim-border-l2);

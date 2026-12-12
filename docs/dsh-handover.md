@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 交接日期：2026-12-12 · 插件版本 `0.6.1` · 分支 `dsh`
+> 交接日期：2026-12-12 · 插件版本 `0.6.2` · 分支 `dsh`
 > 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
@@ -120,6 +120,7 @@ body 状态：
 - 设置页「输入框装饰」通过 body 的 `data-shittim-doodles-off` 控制显示/隐藏。
 - 对话头像：`[data-chat-group-part="response"]`（宿主把每条 assistant 回复标成 response）由 `installMessageAvatars()` 加 `data-dsh-sc-head`，并注入 `.dsh-sc-turn-head`——38px 头像、顶部同人格色光环 `::before`、15px 名字、下方 9px 斜切角模型名；`--shittim-avatar-art` 由 body 状态在昼夜阿罗娜/普拉娜之间切换。模型名取当前输入框的选择（`data-model-id`），按 Turn 记住，历史消息不回溯。React 重渲染可能移除注入的 header，扫描器会按行补回。
 - 菜单/弹窗：`installMenuDecorations()` 扫描 `role=menu|listbox`、非全屏 `role=dialog`、`[data-menu-material]`，注入一枚 `.dsh-sc-menu-crayon` 蜡笔贴纸；关闭/卸载时连同临时 `position` 一起还原。设置弹层（`data-shortcut-modal="settings"`）跳过，避免与设置皮肤叠加。
+- 悬停提示：映射 `--dsw-alias-tooltip-bg/label/key-bg`，并给 `[role="tooltip"]` 加深色玻璃、品牌描边与键帽；覆盖「新会话 Ctrl + N」「展开信息」「置顶会话」「归档会话」等宿主 tooltip。
 - 左下角命令菜单 `+` 按钮是 InputBar 的 `.add`（宿主类 `*_add`，背景原用 `--dsw-specific-selector`）；适配器把该 token 映射到 `--shittim-layer-2`，并用 `[data-composer-card] button[class*="_add"]` 覆盖成 28px 圆形 shard 玻璃，hover/active/focus/disabled 全态跟随主题。
 
 ### 3.5 启动动画与 Hero
@@ -145,7 +146,7 @@ body 状态：
 
 - 四组：启动动画 / 背景与面板 / 装饰 / 光标特效；
 - 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.5–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.6.1 · 样式已加载`），排障优先看这里。
+- 底部显示版本 + 样式状态（`v0.6.2 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
@@ -164,6 +165,7 @@ body 状态：
 - 输入框涂鸦：15 枚蜡笔精灵，默认开启；设置页可关。
 - 对话头像：每条 assistant 回答左侧 Arona（白天）/ Plana（夜晚）头像 + 顶部光环；右侧上名字、下斜切模型名，默认开启；设置页可关。
 - 菜单/弹窗贴纸：菜单、listbox 与确认弹窗随机 1 枚蜡笔贴纸；设置页可关，默认开启。
+- 悬停提示：侧栏新会话/展开信息/置顶/归档 tooltip 与快捷键键帽统一深色玻璃皮肤。
 - 设置页顺序：启动动画 / 背景与面板 / 装饰 / 光标特效。
 - 设置弹层内：账号/余额卡片、外观三选一、字体步进器、模型 provider 卡片与编辑按钮、内置插件预设下拉与卡片、什亭之匣滑条/分段按钮/重置按钮全部使用什亭之匣的玻璃面、斜切 shard 与品牌色描边。
 
@@ -231,7 +233,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **744 checks PASS**；Node 单测 **15 pass**。
+- 当前基线：`check.mjs` **751 checks PASS**；Node 单测 **15 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题重绘/背景解耦、存储/宿主默认值、清理。
@@ -292,7 +294,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.6.1`；测试：744 checks + 15 node tests 全绿。
+- 当前插件版本：`0.6.2`；测试：751 checks + 15 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 
