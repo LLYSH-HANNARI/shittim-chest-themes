@@ -354,6 +354,37 @@ pub fn spawn_detached_executable(exe: &Path) -> Result<()> {
     }
 }
 
+/// 关闭 Antigravity 释放锁后，若存在待应用的 staged ASAR，尝试在重启前完成原子替换
+fn apply_pending_staged_asar_before_relaunch<F: Fn(&str)>(asar_path: &Path, log: &F) {
+    let mut candidates = vec![Path::new(&format!("{}.shittim-staged", asar_path.display())).to_path_buf()];
+    if let Ok(root) = plugin_root() {
+        candidates.insert(0, crate::patcher::staged_asar_path_in_plugin(&root));
+    }
+    for staged in candidates {
+        if !staged.exists() {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(&staged) {
+            log(&format!("[重启] 正在应用暂存的 ASAR 引导补丁: {}", staged.display()));
+            for attempt in 0..8 {
+                if crate::patcher::write_asar_safely(asar_path, &bytes).is_ok() {
+                    let _ = std::fs::remove_file(&staged);
+                    if let Ok(root) = plugin_root() {
+                        let mut state = crate::plugin::read_state(&root);
+                        state.last_repaired_fingerprint = Some(crate::patcher::sha256_bytes(&bytes));
+                        let _ = crate::plugin::write_state(&root, &state);
+                    }
+                    log("[重启] 暂存 ASAR 引导补丁已生效。");
+                    return;
+                }
+                if attempt < 7 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            }
+        }
+    }
+}
+
 /// 重启 Antigravity 客户端（仅在用户明确允许重启时调用，绝不在 --no-relaunch 模式下调用）
 pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<bool> {
     let Some(exe) = detect_antigravity_executable(asar_path) else {
@@ -372,6 +403,7 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
             .creation_flags(CREATE_NO_WINDOW)
             .status();
         std::thread::sleep(std::time::Duration::from_millis(800));
+        apply_pending_staged_asar_before_relaunch(asar_path, &log);
         log(&format!("[重启] 正在后台独立启动 {}", exe.display()));
         spawn_detached_executable(&exe)?;
         Ok(true)
@@ -387,6 +419,7 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
             .stderr(Stdio::null())
             .status();
         std::thread::sleep(std::time::Duration::from_millis(800));
+        apply_pending_staged_asar_before_relaunch(asar_path, &log);
         spawn_detached_executable(&exe)?;
         return Ok(true);
     }
@@ -401,6 +434,7 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
             .stderr(Stdio::null())
             .status();
         std::thread::sleep(std::time::Duration::from_millis(800));
+        apply_pending_staged_asar_before_relaunch(asar_path, &log);
         spawn_detached_executable(&exe)?;
         Ok(true)
     }

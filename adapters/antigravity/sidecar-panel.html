@@ -614,6 +614,13 @@
         </div>
         <div class="row">
           <div class="row-info">
+            <div class="row-title">ASAR 引导层：<span id="asarStatusText">检测中...</span></div>
+            <div class="row-desc" id="asarRepairDesc">客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）</div>
+          </div>
+          <button class="btn" id="repairAsarBtn">修复ASAR引导</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
             <div class="row-title">每 12 小时自动检查更新</div>
             <div class="row-desc">后台静默拉取轻量主题包并弹窗提醒重启生效</div>
           </div>
@@ -697,6 +704,16 @@
       let hostIsDark = false;
       let updateStatusHint = "";
       let isCheckingUpdate = false;
+      let asarStatus = {
+        exists: false,
+        patched: false,
+        loaderVersion: null,
+        appVersion: null,
+        pendingStagedRepair: false,
+      };
+      let asarRepairHint = "";
+      let isRepairingAsar = false;
+      let asarRepairNeedsRelaunch = false;
       let isDraggingRange = false;
       let lastSliderPushAt = 0;
       let sliderFlushTimer = null;
@@ -829,10 +846,16 @@
 
         const bannerEl = document.getElementById("updatePendingBanner");
         const pendingVer = updateState && updateState.pendingUpdateVersion;
-        bannerEl.classList.toggle("visible", Boolean(pendingVer));
+        const pendingAsarRestart = asarRepairNeedsRelaunch || Boolean(asarStatus && asarStatus.pendingStagedRepair);
+        bannerEl.classList.toggle("visible", Boolean(pendingVer || pendingAsarRestart));
         if (pendingVer) {
           document.getElementById("updatePendingTitle").textContent = "新版本 v" + pendingVer + " 已准备就绪";
           document.getElementById("updatePendingNotes").textContent = updateState.pendingUpdateNotes || "主题资源已完成校验，重启 Antigravity 后立即生效。";
+        } else if (pendingAsarRestart) {
+          document.getElementById("updatePendingTitle").textContent = "ASAR 引导修复已就绪";
+          document.getElementById("updatePendingNotes").textContent = (asarStatus && asarStatus.pendingStagedRepair)
+            ? "补丁已暂存至插件目录，点击「立即重启生效」将自动释放文件锁并完成替换。"
+            : "ASAR 引导层已重新注入，重启 Antigravity 后立即生效。";
         }
 
         document.getElementById("updateStatusDesc").textContent =
@@ -841,6 +864,29 @@
         const checkBtn = document.getElementById("checkUpdateBtn");
         checkBtn.disabled = isCheckingUpdate;
         checkBtn.textContent = isCheckingUpdate ? "检查中..." : "检查更新";
+
+        const asarStatusEl = document.getElementById("asarStatusText");
+        if (asarStatusEl) {
+          const appVerSuffix = asarStatus && asarStatus.appVersion ? " (" + asarStatus.appVersion + ")" : "";
+          if (asarStatus && asarStatus.pendingStagedRepair) {
+            asarStatusEl.textContent = "待重启完成替换" + appVerSuffix;
+          } else if (asarStatus && asarStatus.patched) {
+            asarStatusEl.textContent = "已注入" + appVerSuffix;
+          } else if (asarStatus && asarStatus.exists) {
+            asarStatusEl.textContent = "未注入（需修复）" + appVerSuffix;
+          } else {
+            asarStatusEl.textContent = "未检测到 app.asar";
+          }
+        }
+        const asarDescEl = document.getElementById("asarRepairDesc");
+        if (asarDescEl) {
+          asarDescEl.textContent = asarRepairHint || "客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）";
+        }
+        const repairBtn = document.getElementById("repairAsarBtn");
+        if (repairBtn) {
+          repairBtn.disabled = isRepairingAsar;
+          repairBtn.textContent = isRepairingAsar ? "修复中..." : "修复ASAR引导";
+        }
 
         const autoOn = !updateState || updateState.autoUpdate !== false;
         const autoBtn = document.getElementById("toggleAutoUpdateBtn");
@@ -1084,6 +1130,7 @@
           if (data && data.customAvatar) customAvatar = Object.assign({}, customAvatar, data.customAvatar);
           if (data && data.quotaWidget) quotaWidget = Object.assign({}, quotaWidget, data.quotaWidget);
           if (data && data.updateState) updateState = Object.assign({}, updateState, data.updateState);
+          if (data && data.asarStatus) asarStatus = Object.assign({}, asarStatus, data.asarStatus);
           if (typeof data.hostIsDark === "boolean") hostIsDark = data.hostIsDark;
           renderState();
         } catch (_) {}
@@ -1305,6 +1352,34 @@
           updateStatusHint = "检查失败：" + (err && err.message ? err.message : "网络异常");
         } finally {
           isCheckingUpdate = false;
+          renderUpdateSection();
+        }
+      });
+
+      document.getElementById("repairAsarBtn").addEventListener("click", async () => {
+        if (isRepairingAsar) return;
+        isRepairingAsar = true;
+        asarRepairHint = "正在检测并重注入 Antigravity app.asar 引导层...";
+        renderUpdateSection();
+        try {
+          const res = await apiFetch("/api/repair-asar", { method: "POST", body: "{}" });
+          const data = await res.json();
+          if (data && data.asarStatus) asarStatus = Object.assign({}, asarStatus, data.asarStatus);
+          if (!data || !data.ok) {
+            asarRepairHint = "修复失败：" + ((data && data.error) || "请关闭 Antigravity 或以管理员权限重试");
+          } else if (data.mode === "staged") {
+            asarRepairNeedsRelaunch = true;
+            asarRepairHint = "目标 app.asar 当前被占用，已暂存至插件目录；请点击上方「立即重启生效」完成替换";
+          } else {
+            asarRepairNeedsRelaunch = true;
+            const patchedCount = data.report && Array.isArray(data.report.patchedFiles) ? data.report.patchedFiles.length : 1;
+            asarRepairHint = "ASAR 引导修复成功（已注入 " + patchedCount + " 个模块），请点击上方「立即重启生效」";
+          }
+        } catch (err) {
+          asarRepairHint = "修复失败：" + (err && err.message ? err.message : "Sidecar 通信异常");
+        } finally {
+          isRepairingAsar = false;
+          lastPulledStateJson = "";
           renderUpdateSection();
         }
       });

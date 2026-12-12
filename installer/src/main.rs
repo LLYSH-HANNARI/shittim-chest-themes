@@ -9,7 +9,9 @@ mod updater;
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use lifecycle::{handle_deferred_swap, handle_hook_session_start, handle_watch_update};
-use patcher::{inspect_asar, patch_asar_in_place, unpatch_asar_in_place, LOADER_VERSION};
+use patcher::{
+    inspect_asar, repair_asar_with_fallback, unpatch_asar_in_place, LOADER_VERSION,
+};
 use paths::{
     detect_asar_path, is_safe_plugin_dir_to_delete, plugin_binary_path, plugin_root,
     relaunch_antigravity,
@@ -209,8 +211,10 @@ fn run_install<F: Fn(&str)>(
     });
 
     log(&format!("[4/5] 就地增量注入 Antigravity: {}", asar_path.display()));
-    let report = patch_asar_in_place(&asar_path)?;
-    state.last_repaired_fingerprint = Some(report.sha256.clone());
+    let report = repair_asar_with_fallback(&asar_path, &root)?;
+    if report.write_mode != "staged" {
+        state.last_repaired_fingerprint = Some(report.sha256.clone());
+    }
     write_state(&root, &state)?;
 
     for hint in &report.skipped_hints {
@@ -464,12 +468,28 @@ fn run_interactive_wizard() -> Result<()> {
                     continue;
                 }
                 println!("[修复] 正在就地重注入 {} ...", asar_path.display());
-                match patch_asar_in_place(&asar_path) {
+                match repair_asar_with_fallback(&asar_path, &root) {
                     Ok(report) => {
-                        let mut next_state = read_state(&root);
-                        next_state.last_repaired_fingerprint = Some(report.sha256.clone());
-                        let _ = write_state(&root, &next_state);
-                        println!("[完成] 修复成功！注入模块: {}", report.patched_files.join(", "));
+                        if report.write_mode != "staged" {
+                            let mut next_state = read_state(&root);
+                            next_state.last_repaired_fingerprint = Some(report.sha256.clone());
+                            let _ = write_state(&root, &next_state);
+                        }
+                        for hint in &report.skipped_hints {
+                            println!("[提示] {hint}");
+                        }
+                        if report.write_mode == "staged" {
+                            println!(
+                                "[完成] 已生成暂存 ASAR 补丁（将在重启 Antigravity 释放文件锁后自动替换）。注入模块: {}",
+                                report.patched_files.join(", ")
+                            );
+                        } else {
+                            println!(
+                                "[完成] 修复成功！注入模块: {} (写入模式: {})",
+                                report.patched_files.join(", "),
+                                report.write_mode
+                            );
+                        }
                         prompt_relaunch_and_return_to_menu("ASAR 修复", &asar_path);
                     }
                     Err(err) => {
@@ -610,20 +630,28 @@ fn main() {
         Some(Commands::Repair { asar, json }) => (|| -> Result<i32> {
             let root = plugin_root()?;
             let asar_path = detect_asar_path(asar.as_deref())?;
-            let report = patch_asar_in_place(&asar_path)?;
-            if root.exists() {
+            let report = repair_asar_with_fallback(&asar_path, &root)?;
+            if root.exists() && report.write_mode != "staged" {
                 let mut state = read_state(&root);
                 state.last_repaired_fingerprint = Some(report.sha256.clone());
                 let _ = write_state(&root, &state);
             }
             if json {
+                let asar_info = inspect_asar(&asar_path).ok();
                 println!(
                     "{}",
                     serde_json::json!({
                         "ok": true,
                         "asarPath": asar_path,
+                        "mode": if report.write_mode == "staged" { "staged" } else { "in-place" },
                         "report": report,
+                        "asar": asar_info,
                     })
+                );
+            } else if report.write_mode == "staged" {
+                println!(
+                    "[完成] 已暂存 ASAR 修复包（重启 Antigravity 自动生效）: {}",
+                    report.patched_files.join(", ")
                 );
             } else {
                 println!("[完成] 修复成功: {}", report.patched_files.join(", "));

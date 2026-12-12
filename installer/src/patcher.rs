@@ -5,7 +5,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const LOADER_VERSION: u32 = 1;
 
@@ -37,10 +39,14 @@ pub struct PatchReport {
     pub sha256: String,
 }
 
-struct TextRule {
-    id: &'static str,
+struct RuleVariant {
     target: &'static str,
     replacement: &'static str,
+}
+
+struct TextRule {
+    id: &'static str,
+    variants: Vec<RuleVariant>,
     miss_hint: &'static str,
 }
 
@@ -48,14 +54,26 @@ fn tray_rules() -> Vec<TextRule> {
     vec![
         TextRule {
             id: "TRAY_ICON",
-            target: "const icon = electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));",
-            replacement: "const icon = (!(0, utils_1.isMacOS)() && (() => { try { return require('./loadingOverlay').getSessionTrayIcon?.(); } catch (_) { return null; } })()) || electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));",
+            variants: vec![
+                // Antigravity 2.39.0+: iconPath 通过 utils_1.getAppIconPath() 解析
+                RuleVariant {
+                    target: "const icon = electron_1.nativeImage.createFromPath(iconPath);",
+                    replacement: "const icon = (!(0, utils_1.isMacOS)() && (() => { try { return require('./loadingOverlay').getSessionTrayIcon?.(); } catch (_) { return null; } })()) || electron_1.nativeImage.createFromPath(iconPath);",
+                },
+                // 旧版 Antigravity (< 2.39.0)
+                RuleVariant {
+                    target: "const icon = electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));",
+                    replacement: "const icon = (!(0, utils_1.isMacOS)() && (() => { try { return require('./loadingOverlay').getSessionTrayIcon?.(); } catch (_) { return null; } })()) || electron_1.nativeImage.createFromPath(path.join(__dirname, '..', iconFile));",
+                },
+            ],
             miss_hint: "dist/tray.js 图标行结构已变更，跳过托盘图标联动",
         },
         TextRule {
             id: "TRAY_TOOLTIP",
-            target: "tray.setToolTip(electron_1.app.getName());",
-            replacement: "tray.setToolTip((() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })());",
+            variants: vec![RuleVariant {
+                target: "tray.setToolTip(electron_1.app.getName());",
+                replacement: "tray.setToolTip((() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })());",
+            }],
             miss_hint: "dist/tray.js 托盘提示行结构已变更，跳过托盘悬停名联动",
         },
     ]
@@ -65,38 +83,71 @@ fn utils_rules() -> Vec<TextRule> {
     vec![
         TextRule {
             id: "UTILS_INACTIVE_SHOW",
-            target: "...(options?.inactive ? { show: false } : {}),",
-            replacement: "...(options?.inactive || process.platform === 'win32' ? { show: false } : {}),",
+            variants: vec![RuleVariant {
+                target: "...(options?.inactive ? { show: false } : {}),",
+                replacement: "...(options?.inactive || process.platform === 'win32' ? { show: false } : {}),",
+            }],
             miss_hint: "dist/utils.js 建窗显示属性结构已变更，跳过 Win10 隐身预置图标联动",
         },
         TextRule {
             id: "UTILS_WINDOW_ICON",
-            target: "icon: path_1.default.join(__dirname, '..', 'icon.png'),",
-            replacement: "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIcon?.() || require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),",
+            variants: vec![
+                // Antigravity 2.39.0+
+                RuleVariant {
+                    target: "icon: getAppIconPath(),",
+                    replacement: "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIcon?.() || require('./loadingOverlay').getSessionWindowIconPath?.() || getAppIconPath(); } catch (_) { return getAppIconPath(); } })(),",
+                },
+                // 旧版 Antigravity (< 2.39.0)
+                RuleVariant {
+                    target: "icon: path_1.default.join(__dirname, '..', 'icon.png'),",
+                    replacement: "icon: (() => { try { return require('./loadingOverlay').getSessionWindowIcon?.() || require('./loadingOverlay').getSessionWindowIconPath?.() || path_1.default.join(__dirname, '..', 'icon.png'); } catch (_) { return path_1.default.join(__dirname, '..', 'icon.png'); } })(),",
+                },
+            ],
             miss_hint: "dist/utils.js 图标行结构已变更，跳过窗口创建期图标联动",
         },
         TextRule {
             id: "UTILS_INITIAL_TITLE",
-            target: "title: electron_1.app.getName() + badge,",
-            replacement: "title: (() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })() + badge,",
+            variants: vec![RuleVariant {
+                target: "title: electron_1.app.getName() + badge,",
+                replacement: "title: (() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || electron_1.app.getName(); } catch (_) { return electron_1.app.getName(); } })() + badge,",
+            }],
             miss_hint: "dist/utils.js 建窗标题行结构已变更，跳过初始窗口标题联动",
         },
         TextRule {
             id: "UTILS_FULLSCREEN_ANCHOR",
-            target: "    if (initialWindowState.isFullScreen) {",
-            replacement: "    if (process.platform === 'win32') {\n        try { require('./loadingOverlay').applyRandomTaskbarIcon?.(win); } catch (_) {}\n    }\n    if (initialWindowState.isFullScreen) {",
+            variants: vec![RuleVariant {
+                target: "    if (initialWindowState.isFullScreen) {",
+                replacement: "    if (process.platform === 'win32') {\n        try { require('./loadingOverlay').applyRandomTaskbarIcon?.(win); } catch (_) {}\n    }\n    if (initialWindowState.isFullScreen) {",
+            }],
             miss_hint: "dist/utils.js 窗口全屏/最大化前锚点已变更，跳过提前绑定任务栏属性",
         },
         TextRule {
             id: "UTILS_ATTACH_SHOW",
-            target: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor);",
-            replacement: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor);\n    if (process.platform === 'win32' && !options?.inactive && !win.isDestroyed?.() && !win.isVisible?.()) {\n        win.show?.();\n    }",
+            variants: vec![
+                // Antigravity 2.39.0+ (LF)
+                RuleVariant {
+                    target: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor, {\n        customWindowControls,\n    });",
+                    replacement: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor, {\n        customWindowControls,\n    });\n    if (process.platform === 'win32' && !options?.inactive && !win.isDestroyed?.() && !win.isVisible?.()) {\n        win.show?.();\n    }",
+                },
+                // Antigravity 2.39.0+ (CRLF)
+                RuleVariant {
+                    target: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor, {\r\n        customWindowControls,\r\n    });",
+                    replacement: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor, {\r\n        customWindowControls,\r\n    });\r\n    if (process.platform === 'win32' && !options?.inactive && !win.isDestroyed?.() && !win.isVisible?.()) {\r\n        win.show?.();\r\n    }",
+                },
+                // 旧版 Antigravity (< 2.39.0)
+                RuleVariant {
+                    target: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor);",
+                    replacement: "(0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor);\n    if (process.platform === 'win32' && !options?.inactive && !win.isDestroyed?.() && !win.isVisible?.()) {\n        win.show?.();\n    }",
+                },
+            ],
             miss_hint: "dist/utils.js 挂载调用行结构已变更，跳过 Win10 延迟显窗联动",
         },
         TextRule {
             id: "UTILS_DYNAMIC_TITLE",
-            target: "win.setTitle(truncated + badge);",
-            replacement: "win.setTitle((() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || truncated; } catch (_) { return truncated; } })() + badge);",
+            variants: vec![RuleVariant {
+                target: "win.setTitle(truncated + badge);",
+                replacement: "win.setTitle((() => { try { return require('./loadingOverlay').getLocalizedAppDisplayName?.() || truncated; } catch (_) { return truncated; } })() + badge);",
+            }],
             miss_hint: "dist/utils.js 标题同步行结构已变更，跳过动态标题锁定联动",
         },
     ]
@@ -105,8 +156,10 @@ fn utils_rules() -> Vec<TextRule> {
 fn updater_rules() -> Vec<TextRule> {
     vec![TextRule {
         id: "UPDATER_WATCH_RELAY",
-        target: "const updater = electron_updater_1.autoUpdater;",
-        replacement: "try { require('./loadingOverlay').notifyOfficialUpdateStarting?.(); } catch (_) {}\n    const updater = electron_updater_1.autoUpdater;",
+        variants: vec![RuleVariant {
+            target: "const updater = electron_updater_1.autoUpdater;",
+            replacement: "try { require('./loadingOverlay').notifyOfficialUpdateStarting?.(); } catch (_) {}\n    const updater = electron_updater_1.autoUpdater;",
+        }],
         miss_hint: "dist/updater.js 结构已变更，跳过官方更新接力钩子",
     }]
 }
@@ -164,19 +217,25 @@ fn apply_marked_rules(original_text: &str, rules: &[TextRule]) -> Result<(Option
     let mut skipped = Vec::new();
 
     for rule in rules {
-        if let Some(pos) = current.find(rule.target) {
-            let orig_b64 = B64.encode(rule.target.as_bytes());
-            let wrapped = format!(
-                "/* __AG_SHITTIM_PATCH:{}:ORIG={}__ */{}/* __AG_SHITTIM_PATCH:{}:END__ */",
-                rule.id, orig_b64, rule.replacement, rule.id
-            );
-            let mut next = String::with_capacity(current.len() + wrapped.len());
-            next.push_str(&current[..pos]);
-            next.push_str(&wrapped);
-            next.push_str(&current[pos + rule.target.len()..]);
-            current = next;
-            changed = true;
-        } else {
+        let mut matched = false;
+        for variant in &rule.variants {
+            if let Some(pos) = current.find(variant.target) {
+                let orig_b64 = B64.encode(variant.target.as_bytes());
+                let wrapped = format!(
+                    "/* __AG_SHITTIM_PATCH:{}:ORIG={}__ */{}/* __AG_SHITTIM_PATCH:{}:END__ */",
+                    rule.id, orig_b64, variant.replacement, rule.id
+                );
+                let mut next = String::with_capacity(current.len() + wrapped.len());
+                next.push_str(&current[..pos]);
+                next.push_str(&wrapped);
+                next.push_str(&current[pos + variant.target.len()..]);
+                current = next;
+                changed = true;
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
             skipped.push(rule.miss_hint.to_string());
         }
     }
@@ -339,39 +398,120 @@ pub fn build_unpatched_asar_bytes(raw: &[u8]) -> Result<(Vec<u8>, Vec<String>)> 
     Ok((new_asar, restored_files))
 }
 
-/// 安全写入目标 app.asar（Windows 占用时自动通过 rename 绕过）
+fn clear_readonly_if_needed(path: &Path) {
+    if let Ok(meta) = fs::metadata(path) {
+        let mut perms = meta.permissions();
+        if perms.readonly() {
+            perms.set_readonly(false);
+            let _ = fs::set_permissions(path, perms);
+        }
+    }
+}
+
+/// 清理同目录遗留的 .shittim.*.new / .locked 临时文件（仍被占用则安静跳过）
+fn cleanup_stale_asar_temps(parent: &Path, file_name: &str) {
+    let prefix = format!("{file_name}.shittim");
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if name_str.starts_with(&prefix)
+            && (name_str.ends_with(".new") || name_str.ends_with(".locked"))
+        {
+            clear_readonly_if_needed(&entry.path());
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// 安全写入目标 app.asar（采用 PID+时间戳唯一临时名、短退避重试，并在 Windows 占用时自动 rename 绕过）
 pub fn write_asar_safely(target_path: &Path, data: &[u8]) -> Result<String> {
     let parent = target_path.parent().context("目标 ASAR 路径无效")?;
     let file_name = target_path
         .file_name()
         .and_then(|s| s.to_str())
         .context("目标 ASAR 文件名无效")?;
-    let temp_new = parent.join(format!("{file_name}.shittim.new"));
-    let locked_old = parent.join(format!("{file_name}.shittim.locked"));
+    cleanup_stale_asar_temps(parent, file_name);
+    clear_readonly_if_needed(target_path);
 
-    fs::write(&temp_new, data)
-        .with_context(|| format!("写入临时文件 {} 失败", temp_new.display()))?;
+    let pid = std::process::id();
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let backoffs_ms = [0u64, 120, 260, 480];
 
-    if fs::copy(&temp_new, target_path).is_ok() {
-        let _ = fs::remove_file(&temp_new);
-        return Ok("direct".to_string());
-    }
-
-    if locked_old.exists() {
-        let _ = fs::remove_file(&locked_old);
-    }
-    if fs::rename(target_path, &locked_old).is_ok() {
-        if fs::rename(&temp_new, target_path).is_ok() {
-            return Ok("rename-bypass".to_string());
+    let mut last_write_err: Option<String> = None;
+    let mut temp_new_opt: Option<PathBuf> = None;
+    for (idx, delay) in backoffs_ms.iter().enumerate() {
+        if *delay > 0 {
+            thread::sleep(Duration::from_millis(*delay));
         }
-        let _ = fs::rename(&locked_old, target_path);
+        let candidate = parent.join(format!("{file_name}.shittim.{pid}.{ts}.{idx}.new"));
+        match fs::write(&candidate, data) {
+            Ok(()) => {
+                temp_new_opt = Some(candidate);
+                break;
+            }
+            Err(err) => {
+                last_write_err = Some(format!("写入临时文件 {} 失败: {err}", candidate.display()));
+            }
+        }
+    }
+
+    let Some(temp_new) = temp_new_opt else {
+        bail!(
+            "{}（目录可能受权限保护或被杀软/并发进程拦截）",
+            last_write_err.unwrap_or_else(|| "写入临时文件失败".to_string())
+        );
+    };
+
+    let mut last_copy_err: Option<String> = None;
+    let mut last_rename_err: Option<String> = None;
+    for (idx, delay) in backoffs_ms.iter().enumerate() {
+        if *delay > 0 {
+            thread::sleep(Duration::from_millis(*delay));
+        }
+        clear_readonly_if_needed(target_path);
+        match fs::copy(&temp_new, target_path) {
+            Ok(_) => {
+                let _ = fs::remove_file(&temp_new);
+                return Ok("direct".to_string());
+            }
+            Err(err) => {
+                last_copy_err = Some(err.to_string());
+            }
+        }
+
+        let locked_old = parent.join(format!("{file_name}.shittim.{pid}.{ts}.{idx}.locked"));
+        match fs::rename(target_path, &locked_old) {
+            Ok(()) => match fs::rename(&temp_new, target_path) {
+                Ok(()) => return Ok("rename-bypass".to_string()),
+                Err(err) => {
+                    last_rename_err = Some(format!("替换新文件失败: {err}"));
+                    let _ = fs::rename(&locked_old, target_path);
+                }
+            },
+            Err(err) => {
+                last_rename_err = Some(format!("重命名旧文件失败: {err}"));
+            }
+        }
     }
 
     let _ = fs::remove_file(&temp_new);
     bail!(
-        "写入 {} 失败（文件被进程占用且无法重命名绕过）。请先退出 Antigravity 后重试。",
-        target_path.display()
+        "写入 {} 失败（复制: {}；重命名绕过: {}）。请先退出 Antigravity 或通过重启延迟修复重试。",
+        target_path.display(),
+        last_copy_err.as_deref().unwrap_or("未知错误"),
+        last_rename_err.as_deref().unwrap_or("未知错误"),
     );
+}
+
+/// 插件目录内的安全暂存 ASAR 路径（避免受限的 resources/ 目录写入失败）
+pub fn staged_asar_path_in_plugin(plugin_root: &Path) -> PathBuf {
+    plugin_root.join("staging").join("app.asar.shittim-staged")
 }
 
 /// 就地注入目标 app.asar
@@ -388,13 +528,72 @@ pub fn patch_asar_in_place(asar_path: &Path) -> Result<PatchReport> {
     })
 }
 
-/// 生成待重启切换的 staged ASAR 文件（app.asar.shittim-staged）
-pub fn stage_patched_asar(asar_path: &Path) -> Result<std::path::PathBuf> {
+/// 生成待重启切换的 staged ASAR 文件到指定路径
+pub fn stage_patched_asar_to(asar_path: &Path, staged_path: &Path) -> Result<PatchReport> {
     let raw = fs::read(asar_path).with_context(|| format!("读取 {} 失败", asar_path.display()))?;
-    let (new_asar, _, _) = build_patched_asar_bytes(&raw)?;
-    let staged_path = Path::new(&format!("{}.shittim-staged", asar_path.display())).to_path_buf();
-    fs::write(&staged_path, &new_asar)
+    let (new_asar, patched_files, skipped_hints) = build_patched_asar_bytes(&raw)?;
+    let sha256 = sha256_bytes(&new_asar);
+    if let Some(parent) = staged_path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("创建暂存目录 {} 失败", parent.display()))?;
+    }
+    clear_readonly_if_needed(staged_path);
+    fs::write(staged_path, &new_asar)
         .with_context(|| format!("写入 staged 文件 {} 失败", staged_path.display()))?;
+    Ok(PatchReport {
+        patched_files,
+        skipped_hints,
+        write_mode: "staged".to_string(),
+        sha256,
+    })
+}
+
+/// 优先就地修复 app.asar；若因进程占用或目录拒绝访问导致写入失败，自动降级暂存到插件目录走重启 deferred-swap
+pub fn repair_asar_with_fallback(asar_path: &Path, plugin_root: &Path) -> Result<PatchReport> {
+    let raw = fs::read(asar_path).with_context(|| format!("读取 {} 失败", asar_path.display()))?;
+    let (new_asar, patched_files, mut skipped_hints) = build_patched_asar_bytes(&raw)?;
+    let sha256 = sha256_bytes(&new_asar);
+    let plugin_staged = staged_asar_path_in_plugin(plugin_root);
+
+    match write_asar_safely(asar_path, &new_asar) {
+        Ok(write_mode) => {
+            let _ = fs::remove_file(&plugin_staged);
+            Ok(PatchReport {
+                patched_files,
+                skipped_hints,
+                write_mode,
+                sha256,
+            })
+        }
+        Err(write_err) => {
+            if let Some(parent) = plugin_staged.parent() {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("创建暂存目录 {} 失败", parent.display()))?;
+            }
+            clear_readonly_if_needed(&plugin_staged);
+            fs::write(&plugin_staged, &new_asar).with_context(|| {
+                format!(
+                    "就地写入失败（{write_err}），且降级暂存至 {} 也失败",
+                    plugin_staged.display()
+                )
+            })?;
+            skipped_hints.push(format!(
+                "就地写入受阻（{write_err}），已自动暂存至插件目录，点击重启 Antigravity 后将自动完成替换"
+            ));
+            Ok(PatchReport {
+                patched_files,
+                skipped_hints,
+                write_mode: "staged".to_string(),
+                sha256,
+            })
+        }
+    }
+}
+
+/// 生成待重启切换的 staged ASAR 文件（app.asar.shittim-staged）
+pub fn stage_patched_asar(asar_path: &Path) -> Result<PathBuf> {
+    let staged_path = Path::new(&format!("{}.shittim-staged", asar_path.display())).to_path_buf();
+    let _ = stage_patched_asar_to(asar_path, &staged_path)?;
     Ok(staged_path)
 }
 
@@ -480,5 +679,28 @@ mod tests {
         let shim = build_shim_bytes(orig.as_bytes()).unwrap();
         let extracted = extract_original_overlay_bytes(&shim).unwrap();
         assert_eq!(extracted, orig.as_bytes());
+    }
+
+    #[test]
+    fn antigravity_2_39_rules_patch_and_revert_cleanly() {
+        let tray_239 = b"const iconPath = (0, utils_1.isMacOS)() ? path.join(__dirname, '..', 'trayTemplate.png') : (0, utils_1.getAppIconPath)();\nconst icon = electron_1.nativeImage.createFromPath(iconPath);\ntray.setToolTip(electron_1.app.getName());\n";
+        let utils_239 = b"const opt = {\n  ...(options?.inactive ? { show: false } : {}),\n  icon: getAppIconPath(),\n  title: electron_1.app.getName() + badge,\n};\n    if (initialWindowState.isFullScreen) {}\n    (0, loadingOverlay_1.attachLoadingOverlay)(win, foregroundColor, backgroundColor, {\n        customWindowControls,\n    });\nwin.setTitle(truncated + badge);\n";
+        let raw = build_test_asar(&[
+            ("package.json", br#"{"version":"2.39.0"}"# as &[u8]),
+            ("dist/loadingOverlay.js", SAMPLE_ORIG_OVERLAY),
+            ("dist/tray.js", tray_239),
+            ("dist/utils.js", utils_239),
+            ("dist/updater.js", SAMPLE_UPDATER),
+        ]);
+
+        let (patched, files, skipped) = build_patched_asar_bytes(&raw).unwrap();
+        assert_eq!(files.len(), 4);
+        assert!(skipped.is_empty(), "unexpected skipped hints: {skipped:?}");
+
+        let (unpatched, restored) = build_unpatched_asar_bytes(&patched).unwrap();
+        assert_eq!(restored.len(), 4);
+        let u_arc = AsarArchive::parse(&unpatched).unwrap();
+        assert_eq!(u_arc.read_file("dist/tray.js").unwrap().unwrap(), tray_239);
+        assert_eq!(u_arc.read_file("dist/utils.js").unwrap().unwrap(), utils_239);
     }
 }

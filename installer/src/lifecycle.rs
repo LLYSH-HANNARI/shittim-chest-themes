@@ -238,6 +238,11 @@ pub fn handle_deferred_swap(
             for attempt in 0..10 {
                 if write_asar_safely(target_asar, &bytes).is_ok() {
                     let _ = fs::remove_file(staged);
+                    if let Ok(root) = plugin_root() {
+                        let mut state = read_state(&root);
+                        state.last_repaired_fingerprint = Some(sha256_bytes(&bytes));
+                        let _ = write_state(&root, &state);
+                    }
                     break;
                 }
                 if attempt < 9 {

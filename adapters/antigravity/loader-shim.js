@@ -265,11 +265,15 @@ function triggerRelaunch() {
     try {
         const resourcesDir = process.resourcesPath || "";
         const asarPath = resourcesDir ? path.join(resourcesDir, "app.asar") : "";
-        const stagedAsar = asarPath ? `${asarPath}.shittim-staged` : "";
+        const pluginStagedAsar = path.join(getPluginRoot(), "staging", "app.asar.shittim-staged");
+        const legacyStagedAsar = asarPath ? `${asarPath}.shittim-staged` : "";
+        const stagedAsar = fs.existsSync(pluginStagedAsar)
+            ? pluginStagedAsar
+            : (legacyStagedAsar && fs.existsSync(legacyStagedAsar) ? legacyStagedAsar : "");
         const binPath = getBinaryPath();
         const newBinPath = `${binPath}.new`;
 
-        const hasStagedAsar = Boolean(stagedAsar && fs.existsSync(stagedAsar));
+        const hasStagedAsar = Boolean(stagedAsar);
         const hasNewBin = Boolean(newBinPath && fs.existsSync(newBinPath));
 
         if ((hasStagedAsar || hasNewBin) && fs.existsSync(binPath)) {
@@ -383,8 +387,28 @@ async function saveUpdateConfig(cfg) {
     return readStateSafe();
 }
 
+async function repairAsar() {
+    const res = await runEngine(["repair", "--json"]);
+    return Object.assign({ ok: false }, res || {});
+}
+
+async function getAsarStatus() {
+    const res = await runEngine(["status", "--json"]);
+    const pluginStaged = fs.existsSync(path.join(getPluginRoot(), "staging", "app.asar.shittim-staged"));
+    const asar = (res && res.asar) || {};
+    return {
+        exists: Boolean(asar.exists),
+        patched: Boolean(asar.patched),
+        loaderVersion: asar.loaderVersion ?? null,
+        appVersion: asar.appVersion ?? null,
+        pendingStagedRepair: pluginStaged,
+    };
+}
+
 const hostBridge = {
     getState: readStateSafe,
+    getAsarStatus,
+    repairAsar,
     checkForUpdate,
     saveUpdateConfig,
     triggerRelaunch,

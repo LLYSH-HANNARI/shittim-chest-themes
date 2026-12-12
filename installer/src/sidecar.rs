@@ -1,3 +1,4 @@
+use crate::patcher::{inspect_asar, repair_asar_with_fallback, staged_asar_path_in_plugin};
 use crate::paths::{
     custom_avatar_config_path, custom_avatar_plugin_root, detect_asar_path, gemini_config_dir,
     plugin_root, quota_widget_config_path, quota_widget_plugin_root, relaunch_antigravity,
@@ -792,6 +793,7 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             let _ = &mut st;
             let custom_avatar = read_custom_avatar_status();
             let quota_widget = read_quota_widget_status();
+            let asar_status = build_asar_status_json(&root);
             send_json(
                 &mut stream,
                 "200 OK",
@@ -801,6 +803,7 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                     "customAvatar": custom_avatar,
                     "quotaWidget": quota_widget,
                     "updateState": update_val,
+                    "asarStatus": asar_status,
                     "hostIsDark": detect_host_is_dark(),
                 }),
             );
@@ -936,6 +939,54 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                 send_json(&mut stream, "200 OK", &json!({ "ok": false, "error": format!("{e:#}"), "updateState": st }));
             }
         },
+        ("POST", "/api/repair-asar") => match detect_asar_path(None) {
+            Ok(asar_path) => match repair_asar_with_fallback(&asar_path, &root) {
+                Ok(report) => {
+                    if report.write_mode != "staged" {
+                        let mut st = read_state(&root);
+                        st.last_repaired_fingerprint = Some(report.sha256.clone());
+                        let _ = write_state(&root, &st);
+                    }
+                    let mode = if report.write_mode == "staged" {
+                        "staged"
+                    } else {
+                        "in-place"
+                    };
+                    send_json(
+                        &mut stream,
+                        "200 OK",
+                        &json!({
+                            "ok": true,
+                            "mode": mode,
+                            "report": report,
+                            "asarStatus": build_asar_status_json(&root),
+                        }),
+                    );
+                }
+                Err(e) => {
+                    send_json(
+                        &mut stream,
+                        "200 OK",
+                        &json!({
+                            "ok": false,
+                            "error": format!("{e:#}"),
+                            "asarStatus": build_asar_status_json(&root),
+                        }),
+                    );
+                }
+            },
+            Err(e) => {
+                send_json(
+                    &mut stream,
+                    "200 OK",
+                    &json!({
+                        "ok": false,
+                        "error": format!("{e:#}"),
+                        "asarStatus": build_asar_status_json(&root),
+                    }),
+                );
+            }
+        },
         ("POST", "/api/relaunch") => {
             let req_path = root.join(".relaunch-request");
             let _ = fs::write(&req_path, now_millis().to_string());
@@ -951,6 +1002,42 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             });
         }
         _ => send_response(&mut stream, "404 Not Found", "text/plain", b"Not found"),
+    }
+}
+
+fn build_asar_status_json(root: &Path) -> Value {
+    let pending_plugin_staged = staged_asar_path_in_plugin(root).exists();
+    match detect_asar_path(None) {
+        Ok(asar_path) => {
+            let pending_legacy_staged =
+                Path::new(&format!("{}.shittim-staged", asar_path.display())).exists();
+            let pending_staged_repair = pending_plugin_staged || pending_legacy_staged;
+            match inspect_asar(&asar_path) {
+                Ok(info) => json!({
+                    "exists": info.exists,
+                    "patched": info.patched,
+                    "loaderVersion": info.loader_version,
+                    "appVersion": info.app_version,
+                    "pendingStagedRepair": pending_staged_repair,
+                }),
+                Err(err) => json!({
+                    "exists": asar_path.exists(),
+                    "patched": false,
+                    "loaderVersion": Value::Null,
+                    "appVersion": Value::Null,
+                    "pendingStagedRepair": pending_staged_repair,
+                    "error": err.to_string(),
+                }),
+            }
+        }
+        Err(err) => json!({
+            "exists": false,
+            "patched": false,
+            "loaderVersion": Value::Null,
+            "appVersion": Value::Null,
+            "pendingStagedRepair": pending_plugin_staged,
+            "error": err.to_string(),
+        }),
     }
 }
 

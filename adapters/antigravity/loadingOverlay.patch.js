@@ -3485,6 +3485,13 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         </div>
         <div class="row">
           <div class="row-info">
+            <div class="row-title">ASAR 引导层：<span id="asarStatusText">已注入</span></div>
+            <div class="row-desc" id="asarRepairDesc">客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）</div>
+          </div>
+          <button class="btn" id="repairAsarBtn">修复ASAR引导</button>
+        </div>
+        <div class="row">
+          <div class="row-info">
             <div class="row-title">每 12 小时自动检查更新</div>
             <div class="row-desc">后台静默拉取轻量主题包并弹窗提醒重启生效</div>
           </div>
@@ -3513,6 +3520,10 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
     let updateState = ${safeUpdateState};
     let updateStatusHint = "";
     let isCheckingUpdate = false;
+    let asarStatus = { exists: true, patched: true, loaderVersion: null, appVersion: null, pendingStagedRepair: false };
+    let asarRepairHint = "";
+    let isRepairingAsar = false;
+    let asarRepairNeedsRelaunch = false;
     let hostIsDark = ${safeHostIsDark};
     window.__shittimSyncHostTheme = (nextHostIsDark) => {
       if (typeof nextHostIsDark === "boolean" && nextHostIsDark !== hostIsDark) {
@@ -3534,6 +3545,19 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
         updateStatusHint = nextHint;
       }
       isCheckingUpdate = false;
+      renderUpdateSection();
+    };
+    window.__shittimSyncAsarState = (nextAsarStatus, nextHint, needsRelaunch) => {
+      if (nextAsarStatus && typeof nextAsarStatus === "object") {
+        asarStatus = Object.assign({}, asarStatus, nextAsarStatus);
+      }
+      if (typeof nextHint === "string") {
+        asarRepairHint = nextHint;
+      }
+      if (typeof needsRelaunch === "boolean") {
+        asarRepairNeedsRelaunch = needsRelaunch;
+      }
+      isRepairingAsar = false;
       renderUpdateSection();
     };
     const panelAssetBank = {
@@ -3977,11 +4001,17 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
 
       const bannerEl = document.getElementById("updatePendingBanner");
       const pendingVer = updateState && updateState.pendingUpdateVersion;
+      const pendingAsarRestart = asarRepairNeedsRelaunch || Boolean(asarStatus && asarStatus.pendingStagedRepair);
       if (bannerEl) {
-        bannerEl.classList.toggle("visible", Boolean(pendingVer));
+        bannerEl.classList.toggle("visible", Boolean(pendingVer || pendingAsarRestart));
         if (pendingVer) {
           document.getElementById("updatePendingTitle").textContent = "新版本 v" + pendingVer + " 已准备就绪";
           document.getElementById("updatePendingNotes").textContent = updateState.pendingUpdateNotes || "主题资源已完成校验，重启 Antigravity 后立即生效。";
+        } else if (pendingAsarRestart) {
+          document.getElementById("updatePendingTitle").textContent = "ASAR 引导修复已就绪";
+          document.getElementById("updatePendingNotes").textContent = (asarStatus && asarStatus.pendingStagedRepair)
+            ? "补丁已暂存至插件目录，点击「立即重启生效」将自动释放文件锁并完成替换。"
+            : "ASAR 引导层已重新注入，重启 Antigravity 后立即生效。";
         }
       }
 
@@ -3994,6 +4024,29 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       if (checkBtn) {
         checkBtn.disabled = isCheckingUpdate;
         checkBtn.textContent = isCheckingUpdate ? "检查中..." : "检查更新";
+      }
+
+      const asarStatusEl = document.getElementById("asarStatusText");
+      if (asarStatusEl) {
+        const appVerSuffix = asarStatus && asarStatus.appVersion ? " (" + asarStatus.appVersion + ")" : "";
+        if (asarStatus && asarStatus.pendingStagedRepair) {
+          asarStatusEl.textContent = "待重启完成替换" + appVerSuffix;
+        } else if (asarStatus && asarStatus.patched) {
+          asarStatusEl.textContent = "已注入" + appVerSuffix;
+        } else if (asarStatus && asarStatus.exists) {
+          asarStatusEl.textContent = "未注入（需修复）" + appVerSuffix;
+        } else {
+          asarStatusEl.textContent = "未检测到 app.asar";
+        }
+      }
+      const asarDescEl = document.getElementById("asarRepairDesc");
+      if (asarDescEl) {
+        asarDescEl.textContent = asarRepairHint || "客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）";
+      }
+      const repairBtn = document.getElementById("repairAsarBtn");
+      if (repairBtn) {
+        repairBtn.disabled = isRepairingAsar;
+        repairBtn.textContent = isRepairingAsar ? "修复中..." : "修复ASAR引导";
       }
 
       const autoBtn = document.getElementById("toggleAutoUpdateBtn");
@@ -4023,6 +4076,14 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       updateStatusHint = "正在连接 GitHub Release 检查更新...";
       renderUpdateSection();
       sendCmd("checkUpdate");
+    });
+
+    document.getElementById("repairAsarBtn").addEventListener("click", () => {
+      if (isRepairingAsar) return;
+      isRepairingAsar = true;
+      asarRepairHint = "正在检测并重注入 Antigravity app.asar 引导层...";
+      renderUpdateSection();
+      sendCmd("repairAsar");
     });
 
     document.getElementById("toggleAutoUpdateBtn").addEventListener("click", () => {
@@ -4162,6 +4223,16 @@ function setupSettingsPanelController(win) {
             .catch(() => {});
     };
 
+    const syncPanelAsarState = (nextAsarStatus, hintText = "", needsRelaunch = undefined) => {
+        if (!panelView || panelView.webContents.isDestroyed()) {
+            return;
+        }
+        const relaunchArg = typeof needsRelaunch === "boolean" ? JSON.stringify(needsRelaunch) : "undefined";
+        void panelView.webContents
+            .executeJavaScript(`window.__shittimSyncAsarState && window.__shittimSyncAsarState(${JSON.stringify(nextAsarStatus || null)}, ${JSON.stringify(hintText)}, ${relaunchArg});`)
+            .catch(() => {});
+    };
+
     const openPanel = async () => {
         if (win.isDestroyed() || panelView || panelOpening) {
             return;
@@ -4279,6 +4350,26 @@ function setupSettingsPanelController(win) {
                     }
                     syncPanelUpdateState(nextState, hint);
                 }
+                else if (payload.cmd === "repairAsar") {
+                    if (!bridge || typeof bridge.repairAsar !== "function") {
+                        syncPanelAsarState(null, "当前为独立运行模式，未连接原生修复引擎", false);
+                        return;
+                    }
+                    const res = await bridge.repairAsar();
+                    const nextAsar = (res && res.asar)
+                        ? Object.assign({}, res.asar, { pendingStagedRepair: res.mode === "staged" })
+                        : (typeof bridge.getAsarStatus === "function" ? await bridge.getAsarStatus().catch(() => null) : null);
+                    if (!res || res.ok === false) {
+                        syncPanelAsarState(nextAsar, `修复失败：${(res && res.error) || "请退出 Antigravity 或以管理员权限重试"}`, false);
+                    }
+                    else if (res.mode === "staged") {
+                        syncPanelAsarState(nextAsar, "目标 app.asar 当前被占用，已暂存至插件目录；请点击上方「立即重启生效」完成替换", true);
+                    }
+                    else {
+                        const patchedCount = res.report && Array.isArray(res.report.patchedFiles) ? res.report.patchedFiles.length : 1;
+                        syncPanelAsarState(nextAsar, `ASAR 引导修复成功（已注入 ${patchedCount} 个模块），请点击上方「立即重启生效」`, true);
+                    }
+                }
                 else if (payload.cmd === "saveUpdateConfig") {
                     if (!bridge || typeof bridge.saveUpdateConfig !== "function") {
                         syncPanelUpdateState(null, "当前未连接更新引擎，无法保存配置");
@@ -4355,6 +4446,11 @@ function setupSettingsPanelController(win) {
                 .executeJavaScript(`window.__shittimSetPanelAssets && window.__shittimSetPanelAssets(${panelAssets});`)
                 .catch(() => {});
             injectPanelCursorFxIfNeeded(loadConfig());
+            if (bridge && typeof bridge.getAsarStatus === "function") {
+                void bridge.getAsarStatus().then((status) => {
+                    syncPanelAsarState(status);
+                }).catch(() => {});
+            }
         });
         void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
         win.contentView.addChildView(view);

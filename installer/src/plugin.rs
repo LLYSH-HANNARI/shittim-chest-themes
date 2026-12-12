@@ -90,24 +90,48 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> io::Result<()> {
         if ty.is_dir() {
             copy_dir_recursive(&entry.path(), &dst_path)?;
         } else {
-            fs::copy(entry.path(), &dst_path)?;
+            if let Ok(meta) = fs::metadata(&dst_path) {
+                let mut perms = meta.permissions();
+                if perms.readonly() {
+                    perms.set_readonly(false);
+                    let _ = fs::set_permissions(&dst_path, perms);
+                }
+            }
+            let mut last_err = None;
+            for attempt in 0..5 {
+                match fs::copy(entry.path(), &dst_path) {
+                    Ok(_) => {
+                        last_err = None;
+                        break;
+                    }
+                    Err(err) => {
+                        last_err = Some(err);
+                        if attempt < 4 {
+                            std::thread::sleep(std::time::Duration::from_millis(80));
+                        }
+                    }
+                }
+            }
+            if let Some(err) = last_err {
+                return Err(err);
+            }
         }
     }
     Ok(())
 }
 
-/// 原子解压 runtime zip 到 staging/ -> 校验核心入口 -> 旧 runtime/ 移入 backup/ -> 切换 staging/ 为 runtime/
+/// 原子解压 runtime zip 到进程隔离临时目录 -> 校验核心入口 -> 旧 runtime/ 移入 backup/ -> 切换为 runtime/
 /// 若 Windows 上因 Antigravity 监听 ~/.gemini/config/plugins/ 导致目录 rename 报拒绝访问，则自动降级为逐文件覆盖同步。
 pub fn extract_runtime_zip_atomic(zip_bytes: &[u8], plugin_root: &Path) -> Result<()> {
     let reader = io::Cursor::new(zip_bytes);
     let mut archive = ZipArchive::new(reader).context("打开 runtime zip 失败")?;
 
-    let staging_dir = plugin_root.join("staging");
+    let staging_dir = plugin_root.join(format!("staging-runtime-{}", std::process::id()));
     let runtime_dir = plugin_root.join("runtime");
     let backup_dir = plugin_root.join("backup");
 
     if staging_dir.exists() {
-        fs::remove_dir_all(&staging_dir)?;
+        let _ = fs::remove_dir_all(&staging_dir);
     }
     fs::create_dir_all(&staging_dir)?;
 
