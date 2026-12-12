@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.5.2'
+    const VERSION = '0.6.0'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -236,7 +236,7 @@ window.__ModuleLoader__.load({
       const settings = {
         backgroundMode: readEnum(source.backgroundMode, BACKGROUND_MODES, DEFAULTS.backgroundMode),
         backgroundOpacity: clampNumber(source.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
-        uiPanelOpacity: clampNumber(source.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.6, 1, 2),
+        uiPanelOpacity: clampNumber(source.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.5, 1, 2),
         glassLevel: readEnum(source.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
         sidebarAnimation: readEnum(source.sidebarAnimation, SIDEBAR_ANIMATIONS, DEFAULTS.sidebarAnimation),
       }
@@ -936,10 +936,11 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Add the Antigravity-style assistant header (avatar + speaker + model) to
-     * each Turn's response row. The row's stable data attributes come from the
-     * host chat renderer; the header itself is painted by CSS pseudo-elements,
-     * so React reconciliation never removes an injected DOM subtree.
+     * Add the Antigravity-style assistant header (halo avatar + speaker name +
+     * skewed model chip) to each Turn's response row. The row's stable data
+     * attributes come from the host chat renderer; the header is real DOM so
+     * the halo and the two-line label can be styled independently, and the
+     * scan re-adds it after React reconciliation.
      */
     function installMessageAvatars() {
       const settingsStore = activeSettings
@@ -949,26 +950,63 @@ window.__ModuleLoader__.load({
       let timer = null
       let enabled = false
 
-      const labelFor = (row, currentModel) => {
+      const personaFor = () => (document.body.hasAttribute('data-ds-dark-theme') ? 'PLANA' : 'ARONA')
+
+      const modelFor = (row, currentModel) => {
         const stored = row.getAttribute('data-dsh-sc-model')
         const missing = stored === null || stored === '' || stored === 'DSH'
         const model = missing ? currentModel : stored
         if (missing && stored !== model) row.setAttribute('data-dsh-sc-model', model)
-        const persona = document.body.hasAttribute('data-ds-dark-theme') ? 'PLANA' : 'ARONA'
-        return JSON.stringify(`${persona} · ${model}`)
+        return model
+      }
+
+      const ensureHeader = (row, currentModel) => {
+        let header = null
+        for (const child of row.children) {
+          if (child.classList !== undefined && child.classList.contains('dsh-sc-turn-head')) {
+            header = child
+            break
+          }
+        }
+        if (header === null) {
+          header = document.createElement('div')
+          header.className = 'dsh-sc-turn-head'
+          header.setAttribute('aria-hidden', 'true')
+          const avatar = document.createElement('span')
+          avatar.className = 'dsh-sc-turn-avatar'
+          const meta = document.createElement('span')
+          meta.className = 'dsh-sc-turn-meta'
+          const name = document.createElement('span')
+          name.className = 'dsh-sc-turn-name'
+          const model = document.createElement('span')
+          model.className = 'dsh-sc-turn-model'
+          meta.append(name, model)
+          header.append(avatar, meta)
+          row.prepend(header)
+        }
+        const name = header.querySelector('.dsh-sc-turn-name')
+        const model = header.querySelector('.dsh-sc-turn-model')
+        if (name !== null) name.textContent = personaFor()
+        if (model !== null) model.textContent = modelFor(row, currentModel)
+        return header
       }
 
       const decorate = (row, currentModel) => {
         if (!row.isConnected) return
         row.setAttribute('data-dsh-sc-head', '1')
-        row.style.setProperty('--dsh-sc-head-label', labelFor(row, currentModel))
+        ensureHeader(row, currentModel)
         decorated.add(row)
       }
 
       const clearRow = (row) => {
         row.removeAttribute('data-dsh-sc-head')
         row.removeAttribute('data-dsh-sc-model')
-        row.style.removeProperty('--dsh-sc-head-label')
+        for (const child of row.children) {
+          if (child.classList !== undefined && child.classList.contains('dsh-sc-turn-head')) {
+            child.remove()
+            break
+          }
+        }
         decorated.delete(row)
       }
 
@@ -984,7 +1022,7 @@ window.__ModuleLoader__.load({
             clearRow(row)
             continue
           }
-          row.style.setProperty('--dsh-sc-head-label', labelFor(row, currentModel))
+          ensureHeader(row, currentModel)
         }
       }
 
@@ -1374,7 +1412,7 @@ window.__ModuleLoader__.load({
             (value) => `${Math.round(value * 100)}%`, set('backgroundOpacity'),
           )),
           row(t('ui.opacity'), null, ...rangeControl(
-            t('ui.opacity'), settings.uiPanelOpacity, 0.6, 1, 0.02,
+            t('ui.opacity'), settings.uiPanelOpacity, 0.5, 1, 0.02,
             (value) => `${Math.round(value * 100)}%`, set('uiPanelOpacity'),
           )),
           row(t('glass.level'), null, segmentedControl(t('glass.level'), [

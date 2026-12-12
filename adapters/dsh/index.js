@@ -119,7 +119,7 @@ export function normalizeConfig(raw) {
   const config = {
     backgroundMode: readEnum(incoming.backgroundMode, BACKGROUND_MODES, DEFAULTS.backgroundMode),
     backgroundOpacity: clampNumber(incoming.backgroundOpacity, DEFAULTS.backgroundOpacity, 0.05, 1, 2),
-    uiPanelOpacity: clampNumber(incoming.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.6, 1, 2),
+    uiPanelOpacity: clampNumber(incoming.uiPanelOpacity, DEFAULTS.uiPanelOpacity, 0.5, 1, 2),
     glassLevel: readEnum(incoming.glassLevel, GLASS_LEVELS, DEFAULTS.glassLevel),
     sidebarAnimation: readEnum(incoming.sidebarAnimation, SIDEBAR_ANIMATIONS, DEFAULTS.sidebarAnimation),
   }

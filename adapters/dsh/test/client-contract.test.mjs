@@ -276,6 +276,13 @@ test('applies the body state immediately and links the stylesheet', async () => 
   assert.match(link.href, /\/shittim-chest\/assets\/sheet\.css\?v=/)
 })
 
+test('clamps panel opacity to the expanded 50% floor', async () => {
+  const { body } = await loadAndApply({
+    stored: { version: 1, values: { uiPanelOpacity: 0.2 } },
+  })
+  assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.5')
+})
+
 test('uses host defaults and stored browser overrides', async () => {
   const { body } = await loadAndApply({
     hostDefaults: { version: 1, defaults: { backgroundMode: 'night', cursorFxEnabled: false } },

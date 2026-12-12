@@ -1,6 +1,6 @@
 # 什亭之匣 · DSH 原生插件交接文档
 
-> 交接日期：2026-12-12 · 插件版本 `0.5.2` · 分支 `dsh`
+> 交接日期：2026-12-12 · 插件版本 `0.6.0` · 分支 `dsh`
 > 文档位置：`docs/dsh-handover.md`（原 `adapters/dsh/HANDOVER.md`，已移入仓库 `docs/`）
 > 这份文档写给下一位维护者。先看「快速上手」和「版本 / 缓存 / 重启」，再看架构和已知坑。
 
@@ -88,6 +88,7 @@ body 状态：
 - 变量：`--shittim-chrome-alpha`、`--shittim-brand-art`、`--shittim-avatar-art`、`--shittim-new-session-art`；
 - 内联背景：body 的 `background-image` 由 `bg-room-day/night.jpg` + 面纱/暗角组成；`background-size: cover`、`background-attachment: fixed`；
 - 主题关系：**外观是 UI 明暗的唯一来源**；背景 `auto` 跟随 `data-ds-dark-theme`，`day/night` 只固定插画，**不写 DSH 主题偏好**。`theme/change` 只触发重绘，不回写设置。可组合“深色界面 + 白天图”。
+- 面板不透明度：只改 `--shittim-chrome-alpha` 控制的 panel fill（0.5–1）；侧栏三角/水印在 `[class*="sidebarCol"]::after` 独立 art layer，固定 backing，不随面板 alpha 消失。
 - 减少动态效果：无存储值时默认 FX 关闭、侧栏「精简」。
 
 设置存储：
@@ -103,7 +104,7 @@ body 状态：
 - `settings.section` + `settings.section.icon`：设置页入口。
 
 > 输入框涂鸦**不再**占用 `conversation.composer.dock`；现在由 `installComposerDoodles()` 直接注入到 `[data-composer-card]` 的子层，因为 `composer.dock` 只位于卡片下方，覆盖不到卡片四周。
-> 对话头像与菜单贴纸同样不占 Slot：头像给聊天行加 `data-dsh-sc-head` + CSS 伪元素，菜单/弹窗注入 `.dsh-sc-menu-crayon` 图层；两者都由 MutationObserver 维护并在插件停用时清理。
+> 对话头像与菜单贴纸同样不占 Slot：头像给聊天行注入 `.dsh-sc-turn-head`（头像 + 名字 + 斜切模型名），菜单/弹窗注入 `.dsh-sc-menu-crayon` 图层；两者都由 MutationObserver 维护并在插件停用时清理。
 
 ### 3.4 输入框涂鸦（重点）
 
@@ -117,7 +118,7 @@ body 状态：
 - 卡片尺寸档写回 `data-dsh-doodle-w`（xs/sm/md/lg/xl）与 `data-dsh-doodle-h`（short/tall），CSS 按档隐藏过密的小件。
 - 通过 `MutationObserver` 扫描卡片重建/重渲染；`ResizeObserver` 更新尺寸档；effect 清理时移除层和 observer。
 - 设置页「输入框装饰」通过 body 的 `data-shittim-doodles-off` 控制显示/隐藏。
-- 对话头像：`[data-chat-group-part="response"]`（宿主把每条 assistant 回复标成 response）由 `installMessageAvatars()` 加 `data-dsh-sc-head`，用 CSS `::before` 画 38px 头像、`::after` 画 `ARONA/PLANA · 模型名` 标签；`--shittim-avatar-art` 由 body 状态在昼夜阿罗娜/普拉娜之间切换。模型名取当前输入框的选择（`data-model-id`），历史消息不回溯。React 重渲染只可能换掉行，不会删掉伪元素；扫描器会补标记。
+- 对话头像：`[data-chat-group-part="response"]`（宿主把每条 assistant 回复标成 response）由 `installMessageAvatars()` 加 `data-dsh-sc-head`，并注入 `.dsh-sc-turn-head`——38px 头像、顶部同人格色光环 `::before`、15px 名字、下方 9px 斜切角模型名；`--shittim-avatar-art` 由 body 状态在昼夜阿罗娜/普拉娜之间切换。模型名取当前输入框的选择（`data-model-id`），按 Turn 记住，历史消息不回溯。React 重渲染可能移除注入的 header，扫描器会按行补回。
 - 菜单/弹窗：`installMenuDecorations()` 扫描 `role=menu|listbox`、非全屏 `role=dialog`、`[data-menu-material]`，注入一枚 `.dsh-sc-menu-crayon` 蜡笔贴纸；关闭/卸载时连同临时 `position` 一起还原。设置弹层（`data-shortcut-modal="settings"`）跳过，避免与设置皮肤叠加。
 - 左下角命令菜单 `+` 按钮是 InputBar 的 `.add`（宿主类 `*_add`，背景原用 `--dsw-specific-selector`）；适配器把该 token 映射到 `--shittim-layer-2`，并用 `[data-composer-card] button[class*="_add"]` 覆盖成 28px 圆形 shard 玻璃，hover/active/focus/disabled 全态跟随主题。
 
@@ -143,8 +144,8 @@ body 状态：
 ### 3.7 设置页
 
 - 四组：启动动画 / 背景与面板 / 装饰 / 光标特效；
-- 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.6–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
-- 底部显示版本 + 样式状态（`v0.5.2 · 样式已加载`），排障优先看这里。
+- 控件：启动动画开关、背景插画（跟随/白天图/夜晚图/关闭）、背景不透明度（0.05–1）、面板不透明度（0.5–1）、磨砂（standard/lite）、主题装饰、输入框装饰、对话头像、菜单贴纸、侧栏动画（lite/full）、光标 FX 全套；
+- 底部显示版本 + 样式状态（`v0.6.0 · 样式已加载`），排障优先看这里。
 - 宿主自带的 `账号与余额` / `通用设置` / `模型` / `内置插件` / `什亭之匣` 共用同一个设置弹层；`styles/shittim-chest.css` 末段的 “Settings surface skin” 按宿主稳定类名片段统一覆盖卡片、下拉、按钮、滑条与选中态。
 
 ---
@@ -152,7 +153,7 @@ body 状态：
 ## 4. 当前视觉清单（用户已确认的取值）
 
 - 背景：`core/assets/BG_AronaRoom.jpg`（白天）/ `BG_AronaRoom_Night.jpg`（黑夜）。
-- 深色主题的对话框/输入对话框：`rgb(28, 22, 64)`；浅色主题 `#f7fbff`；不受面板不透明度影响。
+- 深色主题的对话框/输入对话框：`rgb(28, 22, 64)`；浅色主题 `#f7fbff`；不受面板不透明度影响。向用户提问只让卡片不透明，`.frame` 左右留白保持透明。
 - 输入框气泡保持半透明（用户消息气泡不改）。
 - 侧边栏：18px 圆角、上/左/下 5px、右 0；顶部沿圆角的渐变光条。
 - 侧边栏动画：36s drift；`lite` 静止；默认 `full`；系统减少动态效果时默认 `lite`。
@@ -161,7 +162,7 @@ body 状态：
 - 启动动画：页面加载后按 `core/startup/shittim-chest.html` 的顺序播放一次（Arona 环→Complete→Schale 双环+字幕→黑场）；Esc 跳过，默认开启。
 - 空白页 Hero 标题：`老师，欢迎回来！`（CSS `::after` 覆盖，原文案保留在 DOM）；头像白天 Arona、夜晚 Plana，带呼吸光环。
 - 输入框涂鸦：15 枚蜡笔精灵，默认开启；设置页可关。
-- 对话头像：每条 assistant 回答左侧 Arona（白天）/ Plana（夜晚）+ 模型标签，默认开启；设置页可关。
+- 对话头像：每条 assistant 回答左侧 Arona（白天）/ Plana（夜晚）头像 + 顶部光环；右侧上名字、下斜切模型名，默认开启；设置页可关。
 - 菜单/弹窗贴纸：菜单、listbox 与确认弹窗随机 1 枚蜡笔贴纸；设置页可关，默认开启。
 - 设置页顺序：启动动画 / 背景与面板 / 装饰 / 光标特效。
 - 设置弹层内：账号/余额卡片、外观三选一、字体步进器、模型 provider 卡片与编辑按钮、内置插件预设下拉与卡片、什亭之匣滑条/分段按钮/重置按钮全部使用什亭之匣的玻璃面、斜切 shard 与品牌色描边。
@@ -230,7 +231,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 
 ## 8. 测试与验证
 
-- 当前基线：`check.mjs` **721 checks PASS**；Node 单测 **14 pass**。
+- 当前基线：`check.mjs` **744 checks PASS**；Node 单测 **15 pass**。
 - `check.mjs` 覆盖：manifest、locale 完整性、icon、assets 白名单、CSS 作用域（不允许泄漏到 `body` 外）、token 存在性、客户端契约。
 - Host 单测覆盖：路由 200/404/405、ETag/304、路径穿越拦截、配置 clamp。
 - Client 单测覆盖：Slot 注册、body 状态、主题重绘/背景解耦、存储/宿主默认值、清理。
@@ -261,7 +262,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
 - **全屏皮肤互斥**：两个同时开会背景叠加、令牌冲突。
 - **浏览器本地设置**：每个浏览器各自保存，不做同步；profile config 只是默认值。
 - **光标 FX 层级**：best-effort 把浮层降到 z-index 300；DSH 结构变化后可能盖住弹窗（`pointer-events: none`，不挡点击）。
-- **对话头像依赖聊天行契约**：头像/名字标签锚定 `[data-chat-group-part="response"]` 与 `data-chat-flow-kind="assistant-step"`；客户端只加 `data-dsh-sc-head` 和 CSS 变量，视觉由 `::before/::after` 绘制，React 换行后靠 MutationObserver 补回。聊天渲染器改属性时头像会退化，不影响消息。
+- **对话头像依赖聊天行契约**：头像/名字标签锚定 `[data-chat-group-part="response"]` 与 `data-chat-flow-kind="assistant-step"`；客户端注入 `.dsh-sc-turn-head`（头像 + 光环 + 名字 + 斜切模型名）并由 MutationObserver 补回，CSS 只负责样式。React 换行后靠扫描器补回；聊天渲染器改属性时头像会退化，不影响消息。
 - **菜单贴纸依赖语义角色**：只装饰 `role=menu|listbox`、非全屏 `role=dialog`、`[data-menu-material]`；设置弹层 `data-shortcut-modal="settings"` 跳过。宿主若改用无角色浮层，贴纸不会出现。
 - **启动动画边界**：Web 插件只能在页面激活后挂 overlay 近似，无法像 Antigravity 那样在主界面首帧前接管；真正的预首帧启动动画需要 Electron 主进程（超出本插件边界）。
 - **版本基线**：按 DSH `0.2.2-rc.5` 的 Slot/令牌契约实现。
@@ -291,7 +292,7 @@ cursorFxOpacity: 0.9          # 0.2 - 1
   - `0253430` style(dsh): restore the caption band with Arona/Plana title and inset the sidebar
   - `c9ba4b8` style(dsh): drop the caption band image and keep the centered title
   - `2efde11` feat(dsh): restore the Antigravity crayon doodles around the composer
-- 当前插件版本：`0.5.2`；测试：721 checks + 14 node tests 全绿。
+- 当前插件版本：`0.6.0`；测试：744 checks + 15 node tests 全绿。
 - profile 状态（交付时）：`include:ui-skin-shittim-chest` enabled/active；maid-atelier 不在启用 bundles 中。
 - 用户当前偏好：深色主题；顶部标题只要文字不要图片；侧边栏上/左/下 5px、右 0；侧边栏 18px 圆角 + 顶部光条；输入框 15 枚涂鸦；新会话按钮 Battle Pass 图。
 

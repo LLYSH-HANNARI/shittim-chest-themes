@@ -143,7 +143,7 @@ test('normalizes config with closed ranges and defaults', () => {
   })
   assert.equal(clamped.backgroundMode, 'auto')
   assert.equal(clamped.backgroundOpacity, 1)
-  assert.equal(clamped.uiPanelOpacity, 0.6)
+  assert.equal(clamped.uiPanelOpacity, 0.5)
   assert.equal(clamped.glassLevel, 'standard')
   assert.equal(clamped.cursorFxEnabled, true)
   assert.equal(clamped.cursorFxColorMode, 'auto')
