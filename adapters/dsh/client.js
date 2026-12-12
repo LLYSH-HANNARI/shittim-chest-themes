@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.7.2'
+    const VERSION = '0.7.3'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -76,6 +76,11 @@ window.__ModuleLoader__.load({
       '--shittim-brand-art',
       '--shittim-avatar-art',
       '--shittim-new-session-art',
+      '--shittim-cat-wink',
+      '--shittim-cat-happy',
+      '--shittim-cat-love',
+      '--shittim-cat-sleep',
+      '--shittim-cat-smile',
       'background-image',
       'background-size',
       'background-attachment',
@@ -1517,6 +1522,13 @@ window.__ModuleLoader__.load({
       body.toggleAttribute('data-shittim-doodles-off', !settings.showComposerDoodles)
       body.style.setProperty('--shittim-chrome-alpha', String(settings.uiPanelOpacity))
       body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
+      for (const [property, file] of [
+        ['--shittim-cat-wink', 'crayon-cat-wink.png'],
+        ['--shittim-cat-happy', 'crayon-cat-happy.png'],
+        ['--shittim-cat-love', 'crayon-cat-love.png'],
+        ['--shittim-cat-sleep', 'crayon-cat-sleep.png'],
+        ['--shittim-cat-smile', 'crayon-cat-smile.png'],
+      ]) body.style.setProperty(property, `url("${assetUrl(file)}")`)
 
       const isDark = body.hasAttribute('data-ds-dark-theme')
       body.style.setProperty('--shittim-avatar-art', `url("${assetUrl(isDark ? 'avatar-plana.png' : 'avatar-arona.png')}")`)

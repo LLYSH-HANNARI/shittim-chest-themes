@@ -1320,6 +1320,52 @@ body[data-dsh-shittim-chest] .dsh-sc-settings {
   color: var(--dsw-alias-label-primary);
 }
 
+/* A few cats peek over settings card edges. Pseudo-element only, so the host
+ * React tree is untouched; each cat lifts slightly on hover. */
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] .dsh-sc-settings > .dsh-sc-card,
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [data-agent-preset-id="ptc"] {
+  position: relative;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] .dsh-sc-settings > .dsh-sc-card::after,
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [data-agent-preset-id="ptc"]::after {
+  content: "";
+  position: absolute;
+  top: -30px;
+  z-index: 3;
+  width: 46px;
+  height: 38px;
+  background: var(--shittim-cat-happy, none) left bottom / 68px auto no-repeat;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.22));
+  transform: translateY(3px) rotate(var(--cat-tilt, -5deg));
+  transform-origin: 50% 100%;
+  transition: transform 0.22s ease;
+  pointer-events: none;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] .dsh-sc-settings > .dsh-sc-card:nth-of-type(1)::after {
+  left: 18px;
+  background-image: var(--shittim-cat-wink, none);
+  --cat-tilt: -8deg;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] .dsh-sc-settings > .dsh-sc-card:nth-of-type(2)::after {
+  right: 20px;
+  background-image: var(--shittim-cat-love, none);
+  --cat-tilt: 7deg;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [data-agent-preset-id="ptc"]::after {
+  right: 16px;
+  background-image: var(--shittim-cat-happy, none);
+  --cat-tilt: -5deg;
+}
+
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] .dsh-sc-settings > .dsh-sc-card:hover::after,
+body[data-dsh-shittim-chest] [data-shortcut-modal="settings"] [data-agent-preset-id="ptc"]:hover::after {
+  transform: translateY(-1px) rotate(var(--cat-tilt, -5deg));
+}
+
 body[data-dsh-shittim-chest] .dsh-sc-intro {
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
