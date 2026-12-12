@@ -180,28 +180,23 @@ html[data-windows-titlebar] body[data-dsh-shittim-chest][data-ds-dark-theme] [cl
   content: "◆  SHITTIM CHEST OS · PLANA  ◆";
 }
 
-/* Sidebar wallpaper: two seeded shard tiles and a Schale watermark, painted on
- * a dedicated art layer above the panel fill but below the rows. The layer has
- * its own fixed backing so the floating triangles survive the panel-opacity
- * slider instead of fading with `--shittim-sidebar`. The two tile images are
- * regenerated per palette by tools/generate-sidebar-art.py. */
+/* Sidebar wallpaper: two seeded shard tiles, a fixed art backing, and a Schale
+ * watermark. These are background-image layers on the column itself, so they
+ * paint above the host panel fill and below the rows at every opacity — the
+ * triangles stay visible even when the fill is fully opaque (100%). The fixed
+ * backing keeps them readable when the fill is translucent. The two tile images
+ * are regenerated per palette by tools/generate-sidebar-art.py. */
 body[data-dsh-shittim-chest] [class*="sidebarCol"] {
-  isolation: isolate;
-}
-
-body[data-dsh-shittim-chest] [class*="sidebarCol"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background-color: var(--shittim-sidebar-art-backing);
-  background-image: var(--shittim-tri-a, none), var(--shittim-tri-b, none), var(--shittim-sidebar-mark, none);
-  background-repeat: repeat, repeat, no-repeat;
-  background-size: 240px 240px, 180px 180px, 52px auto;
-  background-position: 0 0, 0 0, right 8px bottom 64px;
+  background-color: var(--dsw-specific-sidebar-fill);
+  background-image:
+    var(--shittim-tri-a, none),
+    var(--shittim-tri-b, none),
+    var(--shittim-sidebar-mark, none),
+    linear-gradient(var(--shittim-sidebar-art-backing), var(--shittim-sidebar-art-backing));
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+  background-size: 240px 240px, 180px 180px, 52px auto, 100% 100%;
+  background-position: 0 0, 0 0, right 8px bottom 64px, 0 0;
   animation: dsh-sc-sidebar-drift 36s linear infinite;
-  pointer-events: none;
 }
 
 body[data-dsh-shittim-chest] [class*="sidebarCol"] {
@@ -232,11 +227,11 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"]::before {
 }
 
 @keyframes dsh-sc-sidebar-drift {
-  from { background-position: 0 0, 0 0, right 8px bottom 64px; }
-  to { background-position: 240px 240px, -180px 180px, right 8px bottom 64px; }
+  from { background-position: 0 0, 0 0, right 8px bottom 64px, 0 0; }
+  to { background-position: 240px 240px, -180px 180px, right 8px bottom 64px, 0 0; }
 }
 
-body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"]::after {
+body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] {
   animation: none;
 }
 
