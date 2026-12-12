@@ -221,6 +221,9 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"] > [class*="root"]::after {
   position: absolute;
   z-index: -1;
   background-repeat: repeat;
+  /* Fixed light frosting on the shard layer itself; independent of panel
+   * opacity and the glass level, so the triangles keep the same soft edge. */
+  filter: blur(0.5px);
   pointer-events: none;
   transition: opacity 0.32s ease;
 }
