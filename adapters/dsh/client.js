@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.6.5'
+    const VERSION = '0.7.0'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -1526,13 +1526,15 @@ window.__ModuleLoader__.load({
       const art = settings.backgroundMode === 'off'
         ? null
         : assetUrl(useNightArt ? 'bg-room-night.jpg' : 'bg-room-day.jpg')
-      const veilAlpha = Math.round(Math.max(0, Math.min(1, (1 - settings.backgroundOpacity) * 0.2)) * 100) / 100
+      const artVisibility = Math.max(0, Math.min(1, (settings.backgroundOpacity - 0.05) / 0.95))
+      const veilAlpha = Math.round(Math.max(0, Math.min(1, 1 - artVisibility)) * 100) / 100
       const veil = isDark
         ? `linear-gradient(rgba(13, 16, 38, ${veilAlpha}), rgba(13, 16, 38, ${veilAlpha}))`
         : `linear-gradient(rgba(240, 248, 255, ${veilAlpha}), rgba(240, 248, 255, ${veilAlpha}))`
+      const scrimStrength = Math.round(artVisibility * 100) / 100
       const scrim = isDark
-        ? 'linear-gradient(180deg, rgba(6, 8, 22, 0.25), rgba(10, 12, 30, 0.15))'
-        : 'linear-gradient(180deg, rgba(238, 247, 255, 0.08), rgba(255, 255, 255, 0.18))'
+        ? `linear-gradient(180deg, rgba(6, 8, 22, ${0.25 * scrimStrength}), rgba(10, 12, 30, ${0.15 * scrimStrength}))`
+        : `linear-gradient(180deg, rgba(238, 247, 255, ${0.08 * scrimStrength}), rgba(255, 255, 255, ${0.18 * scrimStrength}))`
       const layers = [veil, scrim]
       if (art !== null) layers.push(`url("${art}")`)
       body.style.setProperty('background-image', layers.join(', '))

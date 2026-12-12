@@ -269,7 +269,7 @@ test('applies the body state immediately and links the stylesheet', async () => 
   assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.88')
   assert.equal(body.style.getPropertyValue('background-size'), 'cover')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-day\.jpg\?v=/)
-  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.08\)/)
+  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.42\)/)
   assert.match(body.style.getPropertyValue('--shittim-avatar-art'), /avatar-arona\.png\?v=/)
   const link = head.children.find((node) => node.getAttribute('data-dsh-shittim-chest-css') === '')
   assert.ok(link !== undefined, 'stylesheet link was appended')
@@ -283,6 +283,15 @@ test('clamps panel opacity to the expanded 50% floor', async () => {
   assert.equal(body.style.getPropertyValue('--shittim-chrome-alpha'), '0.5')
 })
 
+test('uses the theme colour at the 5% backdrop floor', async () => {
+  const { body } = await loadAndApply({
+    stored: { version: 1, values: { backgroundOpacity: 0.05 } },
+  })
+  const image = body.style.getPropertyValue('background-image')
+  assert.match(image, /rgba\(240, 248, 255, 1\)/)
+  assert.match(image, /rgba\(238, 247, 255, 0\)/)
+})
+
 test('uses host defaults and stored browser overrides', async () => {
   const { body } = await loadAndApply({
     hostDefaults: { version: 1, defaults: { backgroundMode: 'night', cursorFxEnabled: false } },
@@ -290,7 +299,7 @@ test('uses host defaults and stored browser overrides', async () => {
   })
   assert.equal(body.getAttribute('data-shittim-bg'), 'night')
   assert.match(body.style.getPropertyValue('background-image'), /bg-room-night\.jpg\?v=/)
-  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.14\)/)
+  assert.match(body.style.getPropertyValue('background-image'), /rgba\(240, 248, 255, 0\.74\)/)
 })
 
 test('keeps Auto following the resolved theme without rewriting the mode', async () => {
