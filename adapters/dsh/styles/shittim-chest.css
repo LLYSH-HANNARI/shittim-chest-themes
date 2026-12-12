@@ -181,17 +181,21 @@ html[data-windows-titlebar] body[data-dsh-shittim-chest][data-ds-dark-theme] [cl
 }
 
 /* Sidebar wallpaper: two seeded shard tiles, a fixed art backing, and a Schale
- * watermark. The host paints the panel fill on the sidebar content root, so the
- * art must live on that root too; painting it on the outer column leaves it
- * behind the root fill and makes it barely visible at 100% opacity. On the root
- * the background-image layers paint above its fill and below its rows. The fixed
+ * watermark. The host paints the panel fill on the SidebarRoot, which sits
+ * inside a layout-neutral `[data-slot="sidebar"]` wrapper (`display:contents`).
+ * Painting the art on the column or on that wrapper leaves it behind the root
+ * fill or on an unrendered display:contents box, so at 100% opacity only a faint
+ * outline (or nothing) remains. Target the actual SidebarRoot instead; its
+ * background-image layers paint above its fill and below its rows. The fixed
  * backing keeps them readable when the fill is translucent. The two tile images
  * are regenerated per palette by tools/generate-sidebar-art.py. */
 body[data-dsh-shittim-chest] [class*="sidebarCol"] {
   background-color: var(--dsw-specific-sidebar-fill);
 }
 
-body[data-dsh-shittim-chest] [class*="sidebarCol"] > :first-child {
+body[data-dsh-shittim-chest] [class*="sidebarCol"] [data-slot="sidebar"] > :first-child,
+body[data-dsh-shittim-chest] [class*="sidebarCol"] [data-slot="sidebar"] > [class*="root"],
+body[data-dsh-shittim-chest] [class*="sidebarCol"] > [class*="root"] {
   background-image:
     var(--shittim-tri-a, none),
     var(--shittim-tri-b, none),
@@ -235,7 +239,9 @@ body[data-dsh-shittim-chest] [class*="sidebarCol"]::before {
   to { background-position: 240px 240px, -180px 180px, right 8px bottom 64px, 0 0; }
 }
 
-body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] > :first-child {
+body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] [data-slot="sidebar"] > :first-child,
+body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] [data-slot="sidebar"] > [class*="root"],
+body[data-dsh-shittim-chest][data-shittim-sidebar-anim="lite"] [class*="sidebarCol"] > [class*="root"] {
   animation: none;
 }
 
