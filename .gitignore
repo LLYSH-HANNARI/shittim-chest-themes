@@ -5,4 +5,10 @@ dist-release/
 AGENTS.md
 scripts/gen-codebase-index.mjs
 video/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+adapters/codex/*.log
+adapters/codex/temp-*.png
+
 

@@ -1,0 +1,147 @@
+"""Unit & contract tests for adapters/codex (no live browser required)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ADAPTER_DIR = Path(__file__).resolve().parent.parent
+if str(ADAPTER_DIR) not in sys.path:
+    sys.path.insert(0, str(ADAPTER_DIR))
+
+from assets_loader import ASSET_MANIFEST, load_asset_data_uris, load_cursor_fx_source, resolve_core_dir
+from config_store import ConfigStore, DEFAULT_CONFIG, normalize_config
+from engine import ShittimEngine, is_accepted_page_url
+from transport import decode_cdp_frames, encode_cdp_frame
+
+
+class TestCdpFraming(unittest.TestCase):
+    def test_encode_decode_roundtrip_and_chunked_frames(self) -> None:
+        m1 = {"id": 1, "method": "Browser.getVersion", "params": {}}
+        m2 = {"id": 2, "result": {"title": "什亭之匣"}}
+        stream = encode_cdp_frame(m1) + encode_cdp_frame(m2)
+
+        # Split awkwardly across multi-byte UTF-8 and NUL boundaries
+        cut1 = len(encode_cdp_frame(m1)) - 3
+        cut2 = len(encode_cdp_frame(m1)) + 5
+
+        out1, buf = decode_cdp_frames(b"", stream[:cut1])
+        self.assertEqual(out1, [])
+        self.assertTrue(len(buf) > 0)
+
+        out2, buf = decode_cdp_frames(buf, stream[cut1:cut2])
+        self.assertEqual(out2, [m1])
+
+        out3, buf = decode_cdp_frames(buf, stream[cut2:])
+        self.assertEqual(out3, [m2])
+        self.assertEqual(buf, b"")
+
+
+class TestConfigStore(unittest.TestCase):
+    def test_normalize_clamps_and_rejects_invalid_values(self) -> None:
+        normalized = normalize_config(
+            {
+                "bootEnabled": "yes",  # invalid non-bool -> fallback True
+                "backgroundMode": "invalid",
+                "backgroundOpacity": 99.0,
+                "uiPanelOpacity": 0.1,
+                "cursorFxScale": float("nan"),
+                "cursorFxOpacity": -5,
+                "cursorFxCustomColor": "#AABBCC",
+                "glassLevel": "lite",
+            }
+        )
+        self.assertTrue(normalized["bootEnabled"])
+        self.assertEqual(normalized["backgroundMode"], "auto")
+        self.assertEqual(normalized["backgroundOpacity"], 1.0)
+        self.assertEqual(normalized["uiPanelOpacity"], 0.5)
+        self.assertEqual(normalized["cursorFxScale"], DEFAULT_CONFIG["cursorFxScale"])
+        self.assertEqual(normalized["cursorFxOpacity"], 0.2)
+        self.assertEqual(normalized["cursorFxCustomColor"], "#aabbcc")
+        self.assertEqual(normalized["glassLevel"], "lite")
+
+    def test_atomic_persistence_and_reset(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "codex-config.json"
+            store = ConfigStore(cfg_path)
+            self.assertEqual(store.values, DEFAULT_CONFIG)
+            self.assertEqual(store.revision, 1)
+
+            store.update({"backgroundMode": "night", "backgroundOpacity": 0.75, "cursorFxEnabled": False})
+            self.assertEqual(store.revision, 2)
+            self.assertTrue(cfg_path.is_file())
+
+            reloaded = ConfigStore(cfg_path)
+            self.assertEqual(reloaded.values["backgroundMode"], "night")
+            self.assertEqual(reloaded.values["backgroundOpacity"], 0.75)
+            self.assertFalse(reloaded.values["cursorFxEnabled"])
+
+            reloaded.reset()
+            self.assertEqual(reloaded.values, DEFAULT_CONFIG)
+
+
+class TestAssetsAndEngineContracts(unittest.TestCase):
+    def test_core_assets_and_cursor_fx_load(self) -> None:
+        core_dir = resolve_core_dir(ADAPTER_DIR)
+        uris = load_asset_data_uris(core_dir)
+        self.assertEqual(set(uris.keys()), set(ASSET_MANIFEST.keys()))
+        for key, uri in uris.items():
+            self.assertTrue(uri.startswith("data:image/"), f"unexpected URI for {key}")
+            self.assertIn(";base64,", uri)
+
+        fx_src = load_cursor_fx_source(core_dir)
+        self.assertIn("__shittimCursorFx", fx_src)
+
+    def test_accepted_url_allowlist(self) -> None:
+        self.assertTrue(is_accepted_page_url("app://-/"))
+        self.assertTrue(is_accepted_page_url("app://-/settings"))
+        self.assertTrue(is_accepted_page_url("app://-/c/1234"))
+        self.assertFalse(is_accepted_page_url("app://-/application-network"))
+        self.assertFalse(is_accepted_page_url("app://-/browser"))
+        self.assertFalse(is_accepted_page_url("https://chatgpt.com/"))
+        self.assertFalse(is_accepted_page_url("file:///C:/Windows/win.ini"))
+        self.assertFalse(is_accepted_page_url(""))
+
+    def test_client_js_syntax_and_security_boundaries(self) -> None:
+        # Verify generated Isolated World bundle parses cleanly in Node.js without syntax errors.
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ConfigStore(Path(tmp) / "cfg.json")
+            engine = ShittimEngine(None, store)  # type: ignore[arg-type]
+            bundle_path = Path(tmp) / "bundle.js"
+            bundle_path.write_text(engine._build_bundle_source(play_boot=True), encoding="utf-8")
+            proc = subprocess.run(
+                ["node", "--check", str(bundle_path)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(proc.returncode, 0, f"Bundle JS syntax error: {proc.stderr}")
+
+        # Verify zero references to Antigravity sidecar localhost URLs or app.asar writes.
+        for path in (
+            ADAPTER_DIR / "client" / "theme.css",
+            ADAPTER_DIR / "client" / "theme-runtime.js",
+            ADAPTER_DIR / "client" / "boot-overlay.js",
+        ):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("127.0.0.1", text, f"Forbidden localhost URL in {path.name}")
+            self.assertNotIn("electronBridge", text, f"Should not touch electronBridge in {path.name}")
+
+        # Regression guards: zero-intrusion sidebar + self-mutation flush + Antigravity 1:1 boot parity.
+        runtime_txt = (ADAPTER_DIR / "client" / "theme-runtime.js").read_text(encoding="utf-8")
+        self.assertIn("domObserver.takeRecords()", runtime_txt)
+        self.assertNotIn("navRoot.parentElement.insertBefore", runtime_txt)
+
+        boot_txt = (ADAPTER_DIR / "client" / "boot-overlay.js").read_text(encoding="utf-8")
+        self.assertIn("linear-gradient(180deg, #bfe7fb 17%, #f6d7ef 70%)", boot_txt)
+        self.assertIn("WE THIRST FOR IMAGININGS", boot_txt)
+        self.assertIn("WE ARE THE KOAN OF JERICHO", boot_txt)
+        self.assertNotIn("ESC / CLICK TO SKIP", boot_txt)
+
+
+if __name__ == "__main__":
+    unittest.main()
