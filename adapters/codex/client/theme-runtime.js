@@ -291,6 +291,77 @@
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
   }
 
+  // Exact 1:1 port of Antigravity renderer-theme.js buildShittimFolderSvgUri(nightMode, isOpen)
+  function buildShittimFolderSvgUri(nightMode, isOpen) {
+    const bodyFill = nightMode ? "#2C1E5C" : "#DCEFFF";
+    const bodyFill2 = nightMode ? "#3B2878" : "#F0F8FF";
+    const stroke = nightMode ? "#C2A8FF" : "#128AFA";
+    const tabFill = nightMode ? "#6EE7FF" : "#2CA8FF";
+    const subAccent = nightMode ? "#6EE7FF" : "#FF88BC";
+    const starFill = nightMode ? "#E5DAFF" : "#0B6ED6";
+    const sheetFill = nightMode ? "#F2EBFF" : "#FFFFFF";
+    const inner = isOpen
+      ? `<path d="M2.3 5.0 C2.3 4.1 3.0 3.5 3.9 3.5 L7.6 3.5 L9.1 5.0 L15.6 5.0 C16.3 5.0 16.9 5.6 16.9 6.3 L16.9 15.6 L2.3 15.6 Z" fill="${bodyFill}" stroke="${stroke}" stroke-width="1.15" stroke-linejoin="round"/>`
+        + `<rect x="4.5" y="6.2" width="10.8" height="6.2" rx="1" fill="${sheetFill}" stroke="${stroke}" stroke-opacity="0.65" stroke-width="0.85"/>`
+        + `<rect x="12.2" y="5.6" width="2.6" height="1.4" rx="0.5" fill="${subAccent}"/>`
+        + `<line x1="6.1" y1="8.1" x2="11.2" y2="8.1" stroke="${stroke}" stroke-opacity="0.55" stroke-width="0.9" stroke-linecap="round"/>`
+        + `<line x1="6.1" y1="9.6" x2="9.6" y2="9.6" stroke="${subAccent}" stroke-opacity="0.8" stroke-width="0.9" stroke-linecap="round"/>`
+        + `<path d="M2.2 16.5 L4.1 9.8 L18.4 9.8 L16.7 16.5 Z" fill="${bodyFill2}" stroke="${stroke}" stroke-width="1.25" stroke-linejoin="round"/>`
+        + `<path d="M10.4 11.4 L11.0 12.7 L12.3 13.3 L11.0 13.9 L10.4 15.2 L9.8 13.9 L8.5 13.3 L9.8 12.7 Z" fill="${starFill}"/>`
+      : `<path d="M2.5 5.2 C2.5 4.3 3.2 3.6 4.1 3.6 L7.8 3.6 L9.3 5.2 L16.2 5.2 C16.9 5.2 17.5 5.8 17.5 6.5 L17.5 8.5 L2.5 8.5 Z" fill="${tabFill}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.15" stroke-linejoin="round"/>`
+        + `<path d="M2.5 6.6 L16.4 6.6 C17.1 6.6 17.6 7.1 17.6 7.8 L17.6 14.3 L15.5 16.4 L3.7 16.4 C3.0 16.4 2.5 15.9 2.5 15.2 Z" fill="${bodyFill}" stroke="${stroke}" stroke-width="1.25" stroke-linejoin="round"/>`
+        + `<line x1="3.8" y1="8.3" x2="15.8" y2="8.3" stroke="${sheetFill}" stroke-opacity="0.72" stroke-width="0.9" stroke-linecap="round"/>`
+        + `<rect x="13.8" y="7.8" width="2.2" height="1.2" rx="0.5" fill="${subAccent}"/>`
+        + `<path d="M10 9.0 L10.7 10.9 L12.6 11.6 L10.7 12.3 L10 14.2 L9.3 12.3 L7.4 11.6 L9.3 10.9 Z" fill="${starFill}"/>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">${inner}</svg>`;
+    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+  }
+
+  // Exact 1:1 port of Antigravity renderer-theme.js buildFolderLatticeSvgUri(nightMode, isActive)
+  function buildFolderLatticeSvgUri(nightMode, isActive) {
+    const s = 12;
+    const h = s * 0.866;
+    const halfS = s / 2;
+    const fmt = (n) => n.toFixed(1);
+    let seed = 73;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    const palette = nightMode ? ["#C2A8FF", "#9F7BFF", "#6EE7FF"] : ["#128AFA", "#4DC2FF", "#FF88BC"];
+    const maxFillOp = isActive ? 0.26 : 0.15;
+    const maxStrokeOp = nightMode ? (isActive ? 0.28 : 0.16) : (isActive ? 0.24 : 0.14);
+    const cells = [];
+
+    for (let row = 0; row < 3; row += 1) {
+      const y0 = row * h + 1.4;
+      const y1 = y0 + h;
+      for (let col = 6; col <= 23; col += 1) {
+        const cx = col * halfS;
+        const t = Math.max(0, Math.min(1, (cx - 34) / 106));
+        const fade = Math.pow(t, 1.55);
+        const rnd = nextRand();
+        if (t <= 0.04 || fade * (0.55 + rnd * 0.75) < 0.09) continue;
+        const pointUp = (row + col) % 2 === 0;
+        const xL = cx - halfS;
+        const xR = cx + halfS;
+        const d = pointUp
+          ? `M${fmt(cx)},${fmt(y0)} L${fmt(xR)},${fmt(y1)} L${fmt(xL)},${fmt(y1)} Z`
+          : `M${fmt(xL)},${fmt(y0)} L${fmt(xR)},${fmt(y0)} L${fmt(cx)},${fmt(y1)} Z`;
+        const color = rnd > 0.84 ? palette[2] : (row + col) % 3 === 0 ? palette[1] : palette[0];
+        const fillOp = (maxFillOp * fade * (0.48 + rnd * 0.62)).toFixed(3);
+        let strokeAttr = "";
+        if (t > 0.56 && rnd > 0.35) {
+          strokeAttr = ` stroke="${color}" stroke-opacity="${(maxStrokeOp * fade).toFixed(3)}" stroke-width="0.6" stroke-linejoin="round"`;
+        }
+        cells.push(`<path d="${d}" fill="${color}" fill-opacity="${fillOp}"${strokeAttr}/>`);
+      }
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="140" height="34" viewBox="0 0 140 34" preserveAspectRatio="xMaxYMid slice" fill="none">${cells.join("")}</svg>`;
+    return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+  }
+
   function syncRootTokens() {
     const root = document.documentElement;
     const isDark = detectHostDark();
@@ -315,6 +386,16 @@
     const newSessionBg = isDark ? ASSETS.newSessionNight : ASSETS.newSessionDay;
     if (newSessionBg) {
       root.style.setProperty("--sc-new-session-bg", `url("${newSessionBg}")`);
+    }
+
+    const folderDecorKey = `${isDark ? "night" : "day"}:${config.showThemeDecorations === false ? "0" : "1"}`;
+    if (root.dataset.scFolderAssetsKey !== folderDecorKey) {
+      root.dataset.scFolderAssetsKey = folderDecorKey;
+      root.style.setProperty("--sc-folder-closed-svg", buildShittimFolderSvgUri(isDark, false));
+      root.style.setProperty("--sc-folder-open-svg", buildShittimFolderSvgUri(isDark, true));
+      const useDecor = config.showThemeDecorations !== false;
+      root.style.setProperty("--sc-folder-lattice-idle", useDecor ? buildFolderLatticeSvgUri(isDark, false) : "none");
+      root.style.setProperty("--sc-folder-lattice-active", useDecor ? buildFolderLatticeSvgUri(isDark, true) : "none");
     }
 
     ensureBackdrop(isDark);
@@ -450,7 +531,228 @@
           el.removeAttribute("data-shittim-new-session");
         }
       });
+
+      syncSidebarFolders(sb);
     });
+  }
+
+  function isProjectFolderOpen(container, headerRow) {
+    const checkAttrs = (el) => {
+      if (!el) return null;
+      const ariaExp = el.getAttribute("aria-expanded");
+      if (ariaExp === "true") return true;
+      if (ariaExp === "false") return false;
+      const dataState = (el.getAttribute("data-state") || "").toLowerCase();
+      if (dataState === "open" || dataState === "expanded") return true;
+      if (dataState === "closed" || dataState === "collapsed") return false;
+      const dataExp = el.getAttribute("data-expanded") || el.getAttribute("data-open");
+      if (dataExp === "true" || dataExp === "1") return true;
+      if (dataExp === "false" || dataExp === "0") return false;
+      return null;
+    };
+    const direct = checkAttrs(headerRow) ?? checkAttrs(container);
+    if (direct !== null) return direct;
+    const toggle = headerRow.querySelector("[aria-expanded], [data-state]");
+    const fromToggle = checkAttrs(toggle);
+    if (fromToggle !== null) return fromToggle;
+    // Fallback: inspect whether container has a visible child list/conversation below the header.
+    const cRect = container.getBoundingClientRect();
+    const hRect = headerRow.getBoundingClientRect();
+    if (container !== headerRow && cRect.height > hRect.height + 18) return true;
+    const next = container.nextElementSibling;
+    if (next instanceof HTMLElement && !next.hasAttribute("data-sidebar-project-expandable")) {
+      if (next.getAttribute("role") === "region" || next.getAttribute("role") === "group" || next.querySelector("a, [data-sidebar-active-conversation]")) {
+        const nr = next.getBoundingClientRect();
+        if (nr.height > 12 && next.getAttribute("aria-hidden") !== "true" && !next.hidden) return true;
+      }
+    }
+    return false;
+  }
+
+  function syncSidebarFolders(sb) {
+    const activeRows = new Set();
+    const activeIcons = new Set();
+    const activeActions = new Set();
+    const expandables = sb.querySelectorAll("[data-sidebar-project-expandable]");
+
+    expandables.forEach((node) => {
+      if (!(node instanceof HTMLElement)) return;
+      const nr = node.getBoundingClientRect();
+      if (nr.width < 80 || nr.height < 20) return;
+
+      // Pick the single header row (never wrap nested child conversations inside the slanted folder card).
+      let row = node;
+      const hasNestedConv = Boolean(node.querySelector('[data-sidebar-active-conversation="true"], [aria-current="page"]'));
+      if (nr.height > 54 || hasNestedConv) {
+        const candidate = node.querySelector(':scope > button, :scope > a, :scope > [role="button"], :scope > div');
+        if (candidate instanceof HTMLElement) {
+          const cr = candidate.getBoundingClientRect();
+          if (cr.height >= 22 && cr.height <= 54) {
+            row = candidate;
+          }
+        }
+      }
+      const rowRect = row.getBoundingClientRect();
+      if (rowRect.width < 80 || rowRect.height < 20 || rowRect.height > 56) return;
+
+      const isOpen = isProjectFolderOpen(node, row);
+      activeRows.add(row);
+      if (row.getAttribute("data-sc-project-folder") !== "1") {
+        row.setAttribute("data-sc-project-folder", "1");
+      }
+      const openFlag = isOpen ? "1" : "0";
+      if (row.getAttribute("data-sc-folder-open") !== openFlag) {
+        row.setAttribute("data-sc-folder-open", openFlag);
+      }
+
+      // Locate leading folder SVG icon (strictly on the left half, skipping trailing action buttons & tiny chevrons).
+      const svgs = row.querySelectorAll("svg");
+      for (const svg of svgs) {
+        if (!(svg instanceof SVGElement)) continue;
+        const sr = svg.getBoundingClientRect();
+        if (sr.width < 12 || sr.height < 12 || sr.width > 28 || sr.height > 28) continue;
+        if (sr.left > rowRect.left + rowRect.width * 0.5) continue;
+        const cls = (svg.getAttribute("class") || "").toLowerCase();
+        if (cls.includes("chevron") || cls.includes("caret")) continue;
+        let iconHost = svg;
+        const parent = svg.parentElement;
+        if (
+          parent instanceof HTMLElement &&
+          parent !== row &&
+          parent.children.length === 1 &&
+          (parent.textContent || "").trim() === ""
+        ) {
+          const pr = parent.getBoundingClientRect();
+          if (pr.width <= 30 && pr.height <= 30) iconHost = parent;
+        }
+        activeIcons.add(iconHost);
+        if (iconHost.getAttribute("data-sc-folder-icon") !== "1") {
+          iconHost.setAttribute("data-sc-folder-icon", "1");
+        }
+        break;
+      }
+
+      // Mark compact trailing action buttons (+ / ...) inside the folder row so hover keeps crisp framing.
+      row.querySelectorAll('button, [role="button"]').forEach((btn) => {
+        if (!(btn instanceof HTMLElement) || btn === row) return;
+        const br = btn.getBoundingClientRect();
+        if (br.width > 0 && br.width <= 32 && br.height <= 32 && br.left >= rowRect.left + rowRect.width * 0.55) {
+          activeActions.add(btn);
+          if (btn.getAttribute("data-sc-project-action") !== "1") {
+            btn.setAttribute("data-sc-project-action", "1");
+          }
+        }
+      });
+    });
+
+    sb.querySelectorAll('[data-sc-project-folder="1"]').forEach((el) => {
+      if (!activeRows.has(el)) {
+        el.removeAttribute("data-sc-project-folder");
+        el.removeAttribute("data-sc-folder-open");
+      }
+    });
+    sb.querySelectorAll('[data-sc-folder-icon="1"]').forEach((el) => {
+      if (!activeIcons.has(el)) el.removeAttribute("data-sc-folder-icon");
+    });
+    sb.querySelectorAll('[data-sc-project-action="1"]').forEach((el) => {
+      if (!activeActions.has(el)) el.removeAttribute("data-sc-project-action");
+    });
+  }
+
+  function clearHiddenCodexIcons() {
+    document.querySelectorAll('[data-shittim-hidden-codex-icon="1"]').forEach((el) => {
+      el.removeAttribute("data-shittim-hidden-codex-icon");
+    });
+  }
+
+  function findOutermostComposerAnchor(card) {
+    let cur = card;
+    for (let depth = 0; depth < 8; depth += 1) {
+      const parent = cur.parentElement;
+      if (!parent || parent === document.body || parent.tagName === "MAIN") break;
+      // Never climb past a container that already holds the home icon or heading above the composer.
+      if (parent.querySelector('[data-testid="home-icon"], h1, h2, h3')) break;
+      const ancestorHasRail = Boolean(
+        parent.querySelector("[data-composer-rail], [data-composer-utility-rail]") ||
+        parent.parentElement?.querySelector?.("[data-composer-rail], [data-composer-utility-rail]")
+      );
+      const isComposerWrapper =
+        parent.matches('[data-composer-match-home-size], [class*="ComposerLayoutRoot"], [data-codex-composer-reference-drop-target], form, .contents') ||
+        ancestorHasRail;
+      if (isComposerWrapper) {
+        cur = parent;
+        continue;
+      }
+      break;
+    }
+    return cur;
+  }
+
+  function isCodexBrandIconNode(el) {
+    if (!(el instanceof HTMLElement) && !(el instanceof SVGElement)) return false;
+    if ((el.textContent || "").trim() !== "") return false;
+    if (el.classList && el.classList.contains("sc-home-hero")) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 18 || r.height < 18 || r.width > 110 || r.height > 110) return false;
+    return el.tagName.toLowerCase() === "svg" || Boolean(el.querySelector("svg, img"));
+  }
+
+  function findHomeHeadingAndIcon(scopeRoot, composerAnchor) {
+    // Primary verified anchor in Codex / ChatGPT Desktop: [data-testid="home-icon"] sits directly above the title.
+    const directHomeIcon = scopeRoot.querySelector('[data-testid="home-icon"]');
+    if (
+      directHomeIcon instanceof HTMLElement &&
+      !directHomeIcon.closest('.app-shell-left-panel, [role="dialog"], [role="menu"], [data-settings-panel], #shittim-codex-popover')
+    ) {
+      return {
+        heading: directHomeIcon.nextElementSibling instanceof HTMLElement ? directHomeIcon.nextElementSibling : null,
+        iconNode: directHomeIcon,
+        insertTarget: directHomeIcon,
+        placement: "home-icon"
+      };
+    }
+
+    const composerTop = composerAnchor.getBoundingClientRect().top;
+    const headings = Array.from(scopeRoot.querySelectorAll("h1, h2, h3"));
+    let bestHeading = null;
+    let bestDist = Infinity;
+
+    for (const h of headings) {
+      if (!(h instanceof HTMLElement)) continue;
+      if (h.closest('.app-shell-left-panel, [role="dialog"], [role="menu"], [data-settings-panel], #shittim-codex-popover, header')) continue;
+      const txt = (h.textContent || "").trim();
+      if (!txt || txt.length > 60) continue;
+      const hr = h.getBoundingClientRect();
+      if (hr.height < 16 || hr.bottom > composerTop + 20) continue;
+      const dist = composerTop - hr.bottom;
+      if (dist >= -20 && dist < 320 && dist < bestDist) {
+        bestDist = dist;
+        bestHeading = h;
+      }
+    }
+
+    if (!bestHeading) return null;
+
+    // Identify the small icon block directly above the heading (e.g. Codex speech-bubble/terminal glyph).
+    let iconNode = null;
+    const prev = bestHeading.previousElementSibling;
+    if (prev && isCodexBrandIconNode(prev)) {
+      iconNode = prev;
+    } else if (bestHeading.parentElement && bestHeading.parentElement !== scopeRoot) {
+      const parentPrev = bestHeading.parentElement.previousElementSibling;
+      if (parentPrev && isCodexBrandIconNode(parentPrev)) {
+        iconNode = parentPrev;
+      } else {
+        for (const child of Array.from(bestHeading.parentElement.children)) {
+          if (child === bestHeading) break;
+          if (isCodexBrandIconNode(child)) {
+            iconNode = child;
+            break;
+          }
+        }
+      }
+    }
+    return { heading: bestHeading, iconNode, insertTarget: null, placement: "heading" };
   }
 
   function syncHomeHero() {
@@ -458,14 +760,53 @@
     const hasTurns = Boolean(document.querySelector('[data-turn-key], [data-conversation-role="assistant"], [data-chatgpt-assistant-response], [data-message-author-role]'));
     if (config.showThemeDecorations === false || hasTurns) {
       existing.forEach((el) => el.remove());
+      clearHiddenCodexIcons();
       return;
     }
 
-    const composer = document.querySelector('[data-composer-match-home-size], [data-testid="chatgpt-work-home-page"] [class*="ComposerLayoutRoot"], main [class*="ComposerLayoutRoot"], main .composer-surface-chrome');
-    if (!composer || !composer.parentElement) return;
-    const parent = composer.parentElement;
-    let hero = parent.querySelector(":scope > .sc-home-hero");
+    const rawComposer = document.querySelector('[data-composer-match-home-size], [data-testid="chatgpt-work-home-page"] [class*="ComposerLayoutRoot"], main [class*="ComposerLayoutRoot"], main .composer-surface-chrome');
+    if (!(rawComposer instanceof HTMLElement) || !rawComposer.parentElement) return;
+    const composerAnchor = findOutermostComposerAnchor(rawComposer);
+    const scopeRoot = rawComposer.closest('[data-testid="chatgpt-work-home-page"], main') || document.body;
+    const headingInfo = findHomeHeadingAndIcon(scopeRoot, composerAnchor);
+
+    // Hide native Codex icon above the heading so A.R.O.N.A / P.L.A.N.A cleanly replaces it above the title.
+    const nextHiddenIcon = headingInfo && headingInfo.iconNode ? headingInfo.iconNode : null;
+    document.querySelectorAll('[data-shittim-hidden-codex-icon="1"]').forEach((el) => {
+      if (el !== nextHiddenIcon) el.removeAttribute("data-shittim-hidden-codex-icon");
+    });
+    if (nextHiddenIcon && nextHiddenIcon.getAttribute("data-shittim-hidden-codex-icon") !== "1") {
+      nextHiddenIcon.setAttribute("data-shittim-hidden-codex-icon", "1");
+    }
+
+    // Place hero strictly ABOVE the home heading (never between the project rail and composer box).
+    let insertBeforeEl = composerAnchor;
+    let placement = "composer";
+    if (headingInfo && headingInfo.insertTarget && headingInfo.insertTarget.parentElement) {
+      insertBeforeEl = headingInfo.insertTarget;
+      placement = headingInfo.placement || "home-icon";
+    } else if (headingInfo && headingInfo.heading && headingInfo.heading.parentElement) {
+      const h = headingInfo.heading;
+      placement = headingInfo.placement || "heading";
+      if (
+        h.parentElement !== scopeRoot &&
+        h.parentElement.contains(nextHiddenIcon) &&
+        h.parentElement.parentElement &&
+        !h.parentElement.contains(composerAnchor)
+      ) {
+        insertBeforeEl = h.parentElement;
+      } else {
+        insertBeforeEl = h;
+      }
+    }
+    const targetParent = insertBeforeEl.parentElement;
+    if (!targetParent) return;
+
     const persona = resolvePersona();
+    let hero = existing[0] || null;
+    if (existing.length > 1) {
+      for (let i = 1; i < existing.length; i += 1) existing[i].remove();
+    }
     if (!hero) {
       hero = document.createElement("div");
       hero.className = "sc-home-hero";
@@ -478,7 +819,12 @@
         <div class="sc-home-hero-title"></div>
         <div class="sc-home-hero-sub">S.C.H.A.L.E. OS · SHITTIM CHEST</div>
       `;
-      parent.insertBefore(hero, composer);
+    }
+    if (hero.getAttribute("data-sc-hero-placement") !== placement) {
+      hero.setAttribute("data-sc-hero-placement", placement);
+    }
+    if (hero.parentElement !== targetParent || hero.nextElementSibling !== insertBeforeEl) {
+      targetParent.insertBefore(hero, insertBeforeEl);
     }
     if (hero.dataset.scPersona !== persona) {
       hero.dataset.scPersona = persona;
@@ -553,8 +899,31 @@
   }
 
   function syncProjectSelectorBar(composerCards) {
+    const stackedWrappers = new Set();
     // Only tag a fallback project bar when it is neither inside nor wrapping a native data-composer-rail.
     composerCards.forEach((card) => {
+      // Elevate the composer wrapper sitting beside a native/fallback rail so the rail NEVER overlaps on top of the composer.
+      let stackNode = card;
+      for (let d = 0; d < 4; d += 1) {
+        const parent = stackNode.parentElement;
+        if (!parent || parent === document.body || parent.tagName === "MAIN") break;
+        const sibRail = Array.from(parent.children).find(
+          (ch) =>
+            ch !== stackNode &&
+            ch instanceof HTMLElement &&
+            (ch.matches("[data-composer-rail], [data-sc-project-bar='1']") ||
+              Boolean(ch.querySelector("[data-composer-rail], [data-composer-utility-rail]")))
+        );
+        if (sibRail) {
+          stackedWrappers.add(stackNode);
+          if (stackNode.getAttribute("data-sc-composer-stack") !== "top") {
+            stackNode.setAttribute("data-sc-composer-stack", "top");
+          }
+          break;
+        }
+        stackNode = parent;
+      }
+
       const container = card.closest('[class*="ComposerLayoutRoot"], .thread-composer-column, form') || card.parentElement;
       if (!container) return;
       const siblings = [container.nextElementSibling, card.nextElementSibling].filter(Boolean);
@@ -573,8 +942,18 @@
           if (sib.getAttribute("data-sc-project-bar") !== "1") {
             sib.setAttribute("data-sc-project-bar", "1");
           }
+          stackedWrappers.add(container === sib.parentElement ? card : container);
+          const elevTarget = sib === container.nextElementSibling ? container : card;
+          if (elevTarget.getAttribute("data-sc-composer-stack") !== "top") {
+            elevTarget.setAttribute("data-sc-composer-stack", "top");
+            stackedWrappers.add(elevTarget);
+          }
         }
       });
+    });
+
+    document.querySelectorAll('[data-sc-composer-stack="top"]').forEach((el) => {
+      if (!stackedWrappers.has(el)) el.removeAttribute("data-sc-composer-stack");
     });
   }
 
@@ -657,6 +1036,25 @@
       ...document.querySelectorAll("[data-final-response]")
     ];
 
+    // Catch composer-anchored & in-#root floating "+" popups/submenus that omit standard ARIA/data-slot attributes.
+    const rootScoped = document.querySelectorAll('#root [data-state="open"], [data-codex-composer-reference-drop-target] *, [class*="ComposerLayoutRoot"] ~ div');
+    for (const el of rootScoped) {
+      if (!(el instanceof HTMLElement) || raw.has(el)) continue;
+      if (el.closest('#shittim-codex-popover, [data-settings-panel], .app-shell-left-panel, [role="tooltip"]')) continue;
+      if (el.matches('[data-sc-doodle-host="1"], [data-composer-rail], [data-sc-project-bar="1"], button, a, svg, img')) continue;
+      if (el.querySelector('textarea, [contenteditable="true"], [data-sc-doodle-host="1"]')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" && cs.position !== "absolute") continue;
+      if (cs.backgroundColor === "rgba(0, 0, 0, 0)" || cs.backgroundColor === "transparent") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 140 || r.width > 900 || r.height < 64 || r.height > window.innerHeight * 0.88) continue;
+      const itemCount = el.querySelectorAll('[role="menuitem"], [role="option"], button, a, [role="button"]').length;
+      if (itemCount >= 3 && el.querySelector("svg, img")) {
+        raw.add(el);
+        explicitSet.add(el);
+      }
+    }
+
     const filtered = [];
     const seen = new Set();
     for (const el of rawCandidates) {
@@ -719,6 +1117,92 @@
     return h;
   }
 
+  function resolveFloatingPopups() {
+    const baseSelector = [
+      '[role="menu"]',
+      '[role="listbox"]',
+      '[role="dialog"]',
+      '[role="alertdialog"]',
+      "[data-radix-menu-content]",
+      "[data-radix-popover-content]",
+      "[data-radix-popper-content-wrapper] > *",
+      '[data-slot="popover-content"]',
+      '[data-slot="dropdown-menu-content"]',
+      '[data-slot="dropdown-menu-sub-content"]',
+      '[data-slot="menu-popup"]',
+      "[data-popover-content]",
+      "[data-menu-content]",
+      "[data-floating-ui-portal] [data-side]",
+      "[data-base-ui-portal] [data-side]",
+      "[data-side][data-align]"
+    ].join(", ");
+
+    const raw = new Set(document.querySelectorAll(baseSelector));
+    const explicitSet = new Set(raw);
+
+    // Catch portal-rendered "+" menus & submenus that omit standard ARIA/data-slot attributes.
+    if (document.body) {
+      for (const child of Array.from(document.body.children)) {
+        if (!(child instanceof HTMLElement)) continue;
+        if (
+          child.id === "root" ||
+          child.id.startsWith("shittim-codex-") ||
+          child.matches("script, style, link, [data-settings-panel], [role='tooltip']")
+        ) {
+          continue;
+        }
+        const portalCandidates = [child, ...Array.from(child.querySelectorAll("div, section"))].slice(0, 24);
+        for (const el of portalCandidates) {
+          if (!(el instanceof HTMLElement) || raw.has(el)) continue;
+          const cs = getComputedStyle(el);
+          if (cs.position !== "fixed" && cs.position !== "absolute") continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 140 || r.width > 620 || r.height < 64 || r.height > window.innerHeight * 0.88) continue;
+          const itemCount = el.querySelectorAll('[role="menuitem"], [role="option"], button, a').length;
+          if (itemCount >= 3 && el.querySelector("svg, img")) {
+            raw.add(el);
+          }
+        }
+      }
+    }
+
+    // Catch composer-anchored & in-#root floating "+" popups/submenus that omit standard ARIA/data-slot attributes.
+    const rootScoped = document.querySelectorAll('#root [data-state="open"], [data-codex-composer-reference-drop-target] *, [class*="ComposerLayoutRoot"] ~ div');
+    for (const el of rootScoped) {
+      if (!(el instanceof HTMLElement) || raw.has(el)) continue;
+      if (el.closest('#shittim-codex-popover, [data-settings-panel], .app-shell-left-panel, [role="tooltip"]')) continue;
+      if (el.matches('[data-sc-doodle-host="1"], [data-composer-rail], [data-sc-project-bar="1"], button, a, svg, img')) continue;
+      if (el.querySelector('textarea, [contenteditable="true"], [data-sc-doodle-host="1"]')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" && cs.position !== "absolute") continue;
+      if (cs.backgroundColor === "rgba(0, 0, 0, 0)" || cs.backgroundColor === "transparent") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 140 || r.width > 900 || r.height < 64 || r.height > window.innerHeight * 0.88) continue;
+      const itemCount = el.querySelectorAll('[role="menuitem"], [role="option"], button, a, [role="button"]').length;
+      if (itemCount >= 3 && el.querySelector("svg, img")) {
+        raw.add(el);
+        explicitSet.add(el);
+      }
+    }
+
+    const filtered = [];
+    raw.forEach((el) => {
+      if (!(el instanceof HTMLElement)) return;
+      if (el.closest('#shittim-codex-popover, [data-settings-panel], .monaco-editor, .cm-editor, .xterm, [role="tooltip"], .app-shell-left-panel')) return;
+      if (!explicitSet.has(el) && el.closest("main")) return;
+      const closed = el.hidden || el.getAttribute("aria-hidden") === "true" || el.getAttribute("data-state") === "closed";
+      if (closed) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 130 || r.height < 56 || (r.width > window.innerWidth * 0.86 && r.height > window.innerHeight * 0.86)) return;
+      filtered.push({ el, r });
+    });
+
+    // Keep distinct sibling submenus, but skip outer wrapper shells that tightly hug a single themed inner menu card.
+    return filtered
+      .filter(({ el, r }) => !filtered.some((other) => other.el !== el && el.contains(other.el) && Math.abs(other.r.width - r.width) < 16 && Math.abs(other.r.height - r.height) < 16))
+      .map(({ el }) => el);
+  }
+
   function clearMenuStickers() {
     document.querySelectorAll(".sc-menu-crayon-layer").forEach((el) => el.remove());
     document.querySelectorAll('[data-sc-crayon-host="1"]').forEach((el) => {
@@ -731,22 +1215,35 @@
   }
 
   function syncMenuStickers() {
+    const activePopups = new Set(resolveFloatingPopups());
+
+    // Always tag active floating popovers/submenus so Shittim glass CSS covers them even if stickers are toggled off.
+    document.querySelectorAll('[data-sc-popup-surface="1"]').forEach((el) => {
+      if (!activePopups.has(el)) el.removeAttribute("data-sc-popup-surface");
+    });
+    activePopups.forEach((el) => {
+      if (el.getAttribute("data-sc-popup-surface") !== "1") {
+        el.setAttribute("data-sc-popup-surface", "1");
+      }
+    });
+
     if (config.showMenuDecorations === false) {
       clearMenuStickers();
       return;
     }
-    const candidates = document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]');
-    candidates.forEach((el) => {
-      if (!(el instanceof HTMLElement)) return;
-      if (el.closest("#shittim-codex-popover, [data-settings-panel], .monaco-editor, .cm-editor, .xterm")) return;
-      const closed = el.hidden || el.getAttribute("aria-hidden") === "true" || el.getAttribute("data-state") === "closed";
-      const r = el.getBoundingClientRect();
-      const tooSmallOrFull = r.width < 140 || r.height < 64 || (r.width > window.innerWidth * 0.86 && r.height > window.innerHeight * 0.86);
-      if (closed || tooSmallOrFull) {
+
+    document.querySelectorAll('[data-sc-crayon-host="1"]').forEach((el) => {
+      if (!activePopups.has(el)) {
         el.querySelector(":scope > .sc-menu-crayon-layer")?.remove();
         el.removeAttribute("data-sc-crayon-host");
-        return;
+        if (el.getAttribute("data-sc-crayon-rel") === "1") {
+          el.style.removeProperty("position");
+          el.removeAttribute("data-sc-crayon-rel");
+        }
       }
+    });
+
+    activePopups.forEach((el) => {
       if (el.getAttribute("data-sc-crayon-host") === "1" && el.querySelector(":scope > .sc-menu-crayon-layer")) {
         return;
       }
@@ -756,7 +1253,8 @@
       }
       el.setAttribute("data-sc-crayon-host", "1");
 
-      const role = el.getAttribute("role") || "menu";
+      const r = el.getBoundingClientRect();
+      const role = el.getAttribute("role") || el.getAttribute("data-slot") || "menu";
       const seed = hashString(`${role}:${Math.round(r.width / 40)}:${el.children.length}`);
       const preset = MENU_STICKER_PRESETS[seed % MENU_STICKER_PRESETS.length];
       const layer = document.createElement("div");

@@ -22,7 +22,7 @@
   --sc-sidebar-rgb: 242, 249, 255;
   --sc-card-rgb: 255, 255, 255;
   --sc-opaque-surface: #eef6ff;
-  --sc-opaque-composer: rgba(252, 254, 255, 0.95);
+  --sc-opaque-composer: rgba(252, 254, 255, 0.97);
   --sc-opaque-dialog: #f8fbff;
   --sc-code-bg: rgba(240, 247, 255, 0.92);
   --sc-code-header-bg: rgba(223, 239, 255, 0.88);
@@ -30,7 +30,24 @@
   --sc-border-strong: rgba(46, 134, 222, 0.42);
   --sc-text-brand: #1366ba;
   --sc-text-muted: rgba(24, 58, 98, 0.74);
+  --sc-popup-text: #17253d;
+  --sc-popup-hover: rgba(47, 151, 255, 0.16);
   --sc-rim-gradient: linear-gradient(90deg, rgba(107, 200, 255, 0.14), rgba(47, 151, 255, 0.9) 38%, rgba(164, 227, 255, 0.95) 62%, rgba(47, 151, 255, 0.14));
+
+  /* Antigravity 1:1 Sidebar Folder Tokens (Arona Day) */
+  --sc-folder-text-closed: #284970;
+  --sc-folder-text-open: #0c2545;
+  --sc-folder-edge-closed: rgba(18, 138, 250, 0.44);
+  --sc-folder-slant-bg: rgba(18, 138, 250, 0.04);
+  --sc-folder-slant-bg-open: rgba(18, 138, 250, 0.09);
+  --sc-folder-slant-bg-hover: rgba(18, 138, 250, 0.14);
+  --sc-folder-slant-tint: rgba(18, 138, 250, 0.055);
+  --sc-folder-slant-tint-open: rgba(18, 138, 250, 0.13);
+  --sc-folder-slant-border-idle: rgba(18, 138, 250, 0.17);
+  --sc-folder-slant-border-open: rgba(18, 138, 250, 0.36);
+  --sc-folder-accent-hud: #4dc2ff;
+  --sc-folder-highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --sc-folder-glow: rgba(18, 138, 250, 0.28);
 
   /* Clear host opaque shell fills & top content fade veil */
   --app-shell-page-window-fill: transparent !important;
@@ -65,7 +82,7 @@
   --sc-sidebar-rgb: 17, 14, 38;
   --sc-card-rgb: 28, 23, 58;
   --sc-opaque-surface: #14102b;
-  --sc-opaque-composer: rgba(28, 22, 64, 0.95);
+  --sc-opaque-composer: rgba(28, 22, 64, 0.97);
   --sc-opaque-dialog: #1c1640;
   --sc-code-bg: rgba(20, 17, 46, 0.92);
   --sc-code-header-bg: rgba(34, 28, 74, 0.92);
@@ -73,7 +90,24 @@
   --sc-border-strong: rgba(206, 182, 255, 0.48);
   --sc-text-brand: #dfd0ff;
   --sc-text-muted: rgba(214, 206, 245, 0.78);
+  --sc-popup-text: #eee9ff;
+  --sc-popup-hover: rgba(194, 168, 255, 0.18);
   --sc-rim-gradient: linear-gradient(90deg, rgba(118, 199, 255, 0.14), rgba(183, 148, 255, 0.92) 40%, rgba(255, 168, 226, 0.92) 64%, rgba(118, 199, 255, 0.14));
+
+  /* Antigravity 1:1 Sidebar Folder Tokens (Plana Night) */
+  --sc-folder-text-closed: #cfc2ed;
+  --sc-folder-text-open: #f7f2ff;
+  --sc-folder-edge-closed: rgba(194, 168, 255, 0.46);
+  --sc-folder-slant-bg: rgba(194, 168, 255, 0.05);
+  --sc-folder-slant-bg-open: rgba(194, 168, 255, 0.11);
+  --sc-folder-slant-bg-hover: rgba(194, 168, 255, 0.17);
+  --sc-folder-slant-tint: rgba(194, 168, 255, 0.07);
+  --sc-folder-slant-tint-open: rgba(194, 168, 255, 0.16);
+  --sc-folder-slant-border-idle: rgba(194, 168, 255, 0.18);
+  --sc-folder-slant-border-open: rgba(194, 168, 255, 0.40);
+  --sc-folder-accent-hud: #6ee7ff;
+  --sc-folder-highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --sc-folder-glow: rgba(194, 168, 255, 0.34);
 }
 
 :root[data-shittim-codex="1"][data-shittim-glass="lite"] {
@@ -322,15 +356,15 @@ html[data-shittim-codex="1"] .app-shell-left-panel > :not(.sc-sidebar-decor-laye
   z-index: 1;
 }
 
-/* Selected / Active Conversation Row */
-html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [data-sidebar-active-conversation="true"]) {
+/* Selected / Active Conversation Row (exclude project folder rows so folders keep their slanted card) */
+html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [data-sidebar-active-conversation="true"]):not([data-sc-project-folder="1"]):not([data-sidebar-project-expandable]) {
   position: relative !important;
   background: linear-gradient(90deg, rgba(var(--sc-accent-rgb), 0.24), rgba(var(--sc-accent-rgb), 0.08) 78%, transparent) !important;
   border-radius: 10px !important;
   box-shadow: inset 0 0 0 1px var(--sc-border-subtle) !important;
 }
 
-html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [data-sidebar-active-conversation="true"])::before {
+html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [data-sidebar-active-conversation="true"]):not([data-sc-project-folder="1"]):not([data-sidebar-project-expandable])::before {
   content: "";
   position: absolute;
   left: 2px;
@@ -343,7 +377,7 @@ html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [d
   pointer-events: none;
 }
 
-html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [data-sidebar-active-conversation="true"])::after {
+html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [data-sidebar-active-conversation="true"]):not([data-sc-project-folder="1"]):not([data-sidebar-project-expandable])::after {
   content: "▸";
   position: absolute;
   right: 8px;
@@ -355,15 +389,149 @@ html[data-shittim-codex="1"] .app-shell-left-panel :is([aria-current="page"], [d
   pointer-events: none;
 }
 
-html[data-shittim-codex="1"] [data-sidebar-project-expandable] {
-  border-radius: 10px !important;
-  border: 1px solid transparent;
-  transition: background 150ms ease, border-color 150ms ease;
+/* Antigravity 1:1 Project Folder Card (skewX -10deg + left edge bar + right lattice triangles + dual-tone folder SVG) */
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"] {
+  position: relative !important;
+  isolation: isolate !important;
+  overflow: visible !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  color: var(--sc-folder-text-closed) !important;
+  font-weight: 600 !important;
+  transition: color 0.14s ease !important;
 }
 
-html[data-shittim-codex="1"] [data-sidebar-project-expandable]:hover {
-  background: rgba(var(--sc-accent-rgb), 0.1) !important;
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"][data-sc-folder-open="1"] {
+  color: var(--sc-folder-text-open) !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"]:is(:hover, :active, :focus-within) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"] :is(button, a, [role="button"], div, span):not([data-sc-folder-icon="1"]):not([data-sc-project-action="1"]),
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"] :is(button, a, [role="button"], div, span):not([data-sc-folder-icon="1"]):not([data-sc-project-action="1"]):is(:hover, :active, :focus) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"]::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 1px 4px !important;
+  left: 2px !important;
+  right: 4px !important;
+  top: 1px !important;
+  bottom: 1px !important;
+  width: auto !important;
+  height: auto !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+  border-radius: 4px !important;
+  transform: skewX(-10deg) !important;
+  overflow: hidden !important;
+  background-color: var(--sc-folder-slant-bg) !important;
+  background-image: var(--sc-folder-lattice-idle, none), linear-gradient(90deg, var(--sc-folder-slant-tint) 0%, transparent 72%) !important;
+  background-size: 136px 100%, 100% 100% !important;
+  background-position: right center, 0 0 !important;
+  background-repeat: no-repeat, no-repeat !important;
+  border: 1px solid var(--sc-folder-slant-border-idle) !important;
+  box-shadow: inset 3px 0 0 var(--sc-folder-edge-closed) !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"]::after {
+  content: none !important;
+  display: none !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"][data-sc-folder-open="1"]::before {
+  background-color: var(--sc-folder-slant-bg-open) !important;
+  background-image: var(--sc-folder-lattice-active, none), linear-gradient(90deg, var(--sc-folder-slant-tint-open) 0%, transparent 76%) !important;
+  background-size: 136px 100%, 100% 100% !important;
+  background-position: right center, 0 0 !important;
+  background-repeat: no-repeat, no-repeat !important;
+  border-color: var(--sc-folder-slant-border-open) !important;
+  box-shadow: inset 3px 0 0 var(--sc-accent), var(--sc-folder-highlight-inset), 0 0 10px var(--sc-folder-glow) !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"]:is(:hover, :active)::before {
+  background-color: var(--sc-folder-slant-bg-hover) !important;
+  background-image: var(--sc-folder-lattice-active, none), linear-gradient(90deg, var(--sc-folder-slant-tint-open) 0%, transparent 82%) !important;
+  background-size: 136px 100%, 100% 100% !important;
+  background-position: right center, 0 0 !important;
+  background-repeat: no-repeat, no-repeat !important;
+  border-color: var(--sc-border-strong) !important;
+  box-shadow: inset 3px 0 0 var(--sc-accent), inset 0 -1.5px 0 var(--sc-folder-accent-hud), var(--sc-folder-highlight-inset), 0 0 10px var(--sc-folder-glow) !important;
+}
+
+html[data-shittim-codex="1"][data-shittim-decor="0"] .app-shell-left-panel [data-sc-project-folder="1"]::before {
+  background-image: linear-gradient(90deg, var(--sc-folder-slant-tint) 0%, transparent 72%) !important;
+  background-size: 100% 100% !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-folder-icon="1"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  margin-left: 4px !important;
+  flex-shrink: 0 !important;
+  background-color: transparent !important;
+  background-image: var(--sc-folder-closed-svg, none) !important;
+  background-size: contain !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  filter: drop-shadow(0 0 3px var(--sc-folder-glow)) !important;
+  transition: transform 0.16s ease, filter 0.16s ease !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-folder-icon="1"] > svg,
+html[data-shittim-codex="1"] .app-shell-left-panel svg[data-sc-folder-icon="1"] > * {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"][data-sc-folder-open="1"] [data-sc-folder-icon="1"] {
+  background-image: var(--sc-folder-open-svg, none) !important;
+  filter: drop-shadow(0 0 5px var(--sc-folder-glow)) !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-folder="1"]:hover [data-sc-folder-icon="1"] {
+  transform: scale(1.06) !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-action="1"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+}
+
+html[data-shittim-codex="1"] .app-shell-left-panel [data-sc-project-action="1"]:is(:hover, :focus-visible, [data-state="open"]) {
+  background-color: rgba(var(--sc-accent-rgb), 0.2) !important;
   border-color: var(--sc-border-subtle) !important;
+  color: var(--sc-text-brand) !important;
+}
+
+html[data-shittim-codex="1"] [data-sidebar-project-expandable] {
+  border-radius: 8px !important;
 }
 
 /* Battle Pass New Chat Button: zoomed 114%x136% to crop out the PNG's baked-in outer dark border/shadow */
@@ -409,17 +577,26 @@ html[data-shittim-codex="1"] [data-sidebar-collapsed="true"] [data-shittim-new-s
 /* --------------------------------------------------------------------------
    4. Empty-Session Hero (Arona Day / Plana Night + Breathing Halo)
    -------------------------------------------------------------------------- */
+html[data-shittim-codex="1"][data-shittim-decor="1"] [data-shittim-hidden-codex-icon="1"] {
+  display: none !important;
+}
+
 .sc-home-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 0 auto 14px;
-  padding: 6px 12px;
+  margin: 0 auto 10px;
+  padding: 4px 12px 2px;
   pointer-events: none;
   user-select: none;
   animation: scHeroIn 300ms ease-out both;
+}
+
+.sc-home-hero[data-sc-hero-placement="home-icon"] {
+  margin: 0 auto 0;
+  padding: 0 12px;
 }
 
 @keyframes scHeroIn {
@@ -496,18 +673,49 @@ html[data-shittim-codex="1"] [class*="ComposerLayoutRoot"]:not([data-sc-doodle-h
   border: 0 !important;
 }
 
+/* Guarantee the composer card and its wrapper always stack strictly above the tucked project/plugin rail */
+html[data-shittim-codex="1"] [data-sc-composer-stack="top"] {
+  position: relative !important;
+  z-index: 5 !important;
+}
+
 html[data-shittim-codex="1"] [data-sc-doodle-host="1"] {
   position: relative !important;
+  z-index: 5 !important;
+  isolation: isolate !important;
   overflow: visible !important;
   border-radius: 24px !important;
-  background: var(--sc-opaque-composer) !important;
-  border: 1.5px solid var(--sc-border-strong) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Paint the rounded glass composer shell on ::before (z-index: 2) so any tucked [data-composer-rail]
+   nested inside ComposerLayoutRoot (z-index: 1) stays strictly behind the composer surface & border,
+   while doodles (z-index: 6) and [data-composer-body] (z-index: 10) remain cleanly above. */
+html[data-shittim-codex="1"] [data-sc-doodle-host="1"]::before {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 24px;
+  background: var(--sc-opaque-composer);
+  border: 1.5px solid var(--sc-border-strong);
   box-shadow:
     0 12px 30px rgba(12, 24, 54, 0.14),
     0 0 0 1px rgba(var(--sc-accent-rgb), 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
-  backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
-  -webkit-backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%);
+  pointer-events: none;
+}
+
+html[data-shittim-codex="1"] [data-sc-doodle-host="1"] [data-composer-body] {
+  position: relative !important;
+  z-index: 10 !important;
 }
 
 /* Neutralize inner nested boxes inside the rounded composer card so corners never double up */
@@ -517,11 +725,13 @@ html[data-shittim-codex="1"] [data-sc-doodle-host="1"] :is(.composer-surface-chr
   border-radius: inherit !important;
 }
 
-/* Style ONLY the single outermost project/utility rail beneath the composer (no stacked nested borders) */
+/* Style ONLY the single outermost project/utility rail (no stacked nested borders) and keep it below composer z-index */
 html[data-shittim-codex="1"] [data-composer-rail]:not([data-composer-rail] [data-composer-rail]),
 html[data-shittim-codex="1"] [data-sc-project-bar="1"]:not([data-composer-rail] *):not(:has([data-composer-rail])) {
+  position: relative !important;
+  z-index: 1 !important;
   border-radius: 14px !important;
-  background: rgba(var(--sc-card-rgb), 0.78) !important;
+  background: rgba(var(--sc-card-rgb), 0.84) !important;
   border: 1px solid var(--sc-border-subtle) !important;
   backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
   -webkit-backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
@@ -725,11 +935,90 @@ html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response]
 }
 
 /* --------------------------------------------------------------------------
-   8. Menus, Popovers, Dialogs: Opaque Readability + Crayon Stickers
+   8. Menus, Popovers, Dialogs: Glass Theme + Submenus + Crayon Stickers
    -------------------------------------------------------------------------- */
-html[data-shittim-codex="1"] :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]) {
+html[data-shittim-codex="1"] :is(
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-radix-menu-content],
+  [data-radix-popover-content],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="menu-popup"],
+  [data-popover-content],
+  [data-menu-content],
+  [data-floating-ui-portal] [data-side],
+  [data-base-ui-portal] [data-side],
+  [data-sc-popup-surface="1"]
+):not(#shittim-codex-popover):not([data-settings-panel]):not([role="tooltip"]) {
   background-color: var(--sc-opaque-dialog) !important;
-  border-color: var(--sc-border-strong) !important;
+  background-image: linear-gradient(165deg, rgba(var(--sc-card-rgb), 0.94), rgba(var(--sc-surface-rgb), 0.92)) !important;
+  border: 1px solid var(--sc-border-strong) !important;
+  border-radius: 14px !important;
+  box-shadow:
+    0 14px 36px rgba(8, 16, 40, 0.28),
+    0 0 0 1px rgba(var(--sc-accent-rgb), 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
+  color: var(--sc-popup-text) !important;
+}
+
+/* Clear nested dark-gray inner panel backgrounds inside themed popovers while preserving icons/chips */
+html[data-shittim-codex="1"] [data-sc-popup-surface="1"] :is([role="group"], [data-slot*="group"], [data-slot*="viewport"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-shittim-codex="1"] :is(
+  [role="menu"],
+  [role="listbox"],
+  [data-sc-popup-surface="1"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"]
+) :is([role="menuitem"], [role="option"], [data-slot*="item"], button, a):is(:hover, :focus-visible, [data-highlighted], [data-active="true"], [aria-selected="true"]) {
+  background-color: var(--sc-popup-hover) !important;
+  border-radius: 8px !important;
+}
+
+html[data-shittim-codex="1"] :is([role="menu"], [role="listbox"], [data-sc-popup-surface="1"]) :is(kbd, [data-slot="shortcut"]) {
+  background: var(--sc-accent-soft) !important;
+  border: 1px solid var(--sc-border-subtle) !important;
+  color: var(--sc-text-brand) !important;
+  border-radius: 6px !important;
+}
+
+html[data-shittim-codex="1"] [role="tooltip"] {
+  background-color: var(--sc-opaque-dialog) !important;
+  border: 1px solid var(--sc-border-subtle) !important;
+  color: var(--sc-popup-text) !important;
+  box-shadow: 0 6px 18px rgba(8, 16, 40, 0.24) !important;
+}
+
+html[data-shittim-codex="1"] :is([role="menu"], [role="listbox"], [data-sc-popup-surface="1"])::-webkit-scrollbar,
+html[data-shittim-codex="1"] [data-sc-popup-surface="1"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-shittim-codex="1"] :is([role="menu"], [role="listbox"], [data-sc-popup-surface="1"])::-webkit-scrollbar-track,
+html[data-shittim-codex="1"] [data-sc-popup-surface="1"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-shittim-codex="1"] :is([role="menu"], [role="listbox"], [data-sc-popup-surface="1"])::-webkit-scrollbar-thumb,
+html[data-shittim-codex="1"] [data-sc-popup-surface="1"] ::-webkit-scrollbar-thumb {
+  background: rgba(var(--sc-accent-rgb), 0.36);
+  border-radius: 999px;
+}
+
+html[data-shittim-codex="1"] :is([role="menu"], [role="listbox"], [data-sc-popup-surface="1"])::-webkit-scrollbar-thumb:hover,
+html[data-shittim-codex="1"] [data-sc-popup-surface="1"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--sc-accent-rgb), 0.56);
 }
 
 html[data-shittim-codex="1"] :is(.monaco-editor, .cm-editor, .xterm, [data-terminal], [data-diff-view], [data-app-shell-trailing-sidebar]) {
@@ -842,19 +1131,20 @@ html[data-shittim-codex="1"] [data-settings-standard-rows] {
    10. Compact 30px Bottom-Right Button + Anchored Non-Blocking Popover Card
    -------------------------------------------------------------------------- */
 #shittim-codex-fab {
+  box-sizing: border-box;
   position: fixed;
   right: 14px;
   bottom: 14px;
   z-index: 2147482010;
-  width: 30px;
-  height: 30px;
-  padding: 1.5px;
-  border-radius: 999px;
-  border: 1.5px solid var(--sc-accent);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid var(--sc-accent);
   background: rgba(var(--sc-card-rgb), 0.94);
   box-shadow: 0 4px 14px rgba(10, 24, 56, 0.22), 0 0 10px var(--sc-accent-glow);
-  display: grid;
-  place-items: center;
+  display: block;
   cursor: pointer;
   opacity: 0.88 !important;
   pointer-events: auto !important;
@@ -870,9 +1160,16 @@ html[data-shittim-codex="1"] [data-settings-standard-rows] {
 }
 
 #shittim-codex-fab img {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: 999px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: block;
+  border-radius: 50%;
   object-fit: cover;
   object-position: center 20%;
   pointer-events: none;
