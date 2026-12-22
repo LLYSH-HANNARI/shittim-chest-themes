@@ -6,6 +6,13 @@
 > - 为实现主界面外观定制，安装程序会对 Antigravity 客户端本地的 `app.asar` 进行就地增量修补。虽然目前公开案例未见纯本地 UI 美化触发账号风控，但修改客户端程序文件在理论上可能超出官方服务条款（ToS）允许范围，或受未来客户端完整性校验影响。
 > - **请自行评估风险后使用**（主力/付费账号建议谨慎），且**切勿**在同一账号下混用第三方 OAuth 反代/刷量工具。随时可通过安装包内置的「卸载还原」功能一键恢复官方原版文件。
 
+## 支持版本与适配状态
+
+| 客户端 / 宿主 | 已验证支持版本 | 支持平台 | 安装与更新方式 | 备注 |
+| --- | --- | --- | --- | --- |
+| **Antigravity 桌面端** | `2.x` – **`2.42.0`**（最新已验证） | Windows x64（主力）<br>macOS arm64 / x64、Linux x64 | GitHub Releases 一键安装包 + 后台自动更新 | 自 Antigravity `2.42.0` 起，官方在 Windows / Linux 下默认关闭 `Run in Background`，未开启时系统托盘不会显示图标；在 Antigravity 设置中开启 **Run in Background（后台运行）** 即可自动显示什亭之匣托盘图标与名称。 |
+| **DeepSeek Harness（DSH）** | `@deepseek-ai/dsh` `>=0.2.2-rc.3 <0.2.3-0` | 桌面端 / Web 客户端 | 原生插件 `dsh-skin-shittim-chest`（当前 `v0.8.0`，npm / 插件页更新） | 零改包原生插件，详见 [`adapters/dsh/README.md`](adapters/dsh/README.md)。 |
+
 ## 第一步：安装指南（推荐下载 Release 一键安装）
 
 ### 方式一：下载独立安装包（最简单 · 最推荐）
