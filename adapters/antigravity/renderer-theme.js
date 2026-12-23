@@ -9,6 +9,8 @@
   }
 
   const activeObjectUrls = new Set();
+  const normalizeSidebarAnimMode = (val) =>
+    val === "off" || val === "lite" || val === "smart" || val === "full" || val === "unleashed" ? val : "smart";
   const canvasToAssetUrl = (cvs, mime, quality) =>
     new Promise((resolve) => {
       try {
@@ -66,6 +68,102 @@
 
   let __lastHostIsDarkSent = null;
   let __lastCursorFxSig = "";
+  let __lastAppliedFastMeta = null;
+  let __bgTransitionRestoreTimer = null;
+  const BG_LAYER_BASE_TRANSITION = "opacity 0.28s ease, background-image 0.45s ease";
+  const uiTargetColorCache = new WeakMap();
+  const SURFACE_ALPHA_VARS = [
+    "--shittim-surface-chrome",
+    "--shittim-surface-topbar",
+    "--shittim-surface-composer",
+    "--shittim-surface-read",
+    "--shittim-surface-card-solid",
+    "--shittim-surface-bubble",
+    "--shittim-surface-code",
+  ];
+
+  // O(1) 原地更新 7 个随 uiAlpha 变化的表面透明度变量，避免重写整个 tokens 样式表并冲毁预光栅化 PNG 缓存
+  const applySurfaceAlphaVars = (uiAlpha, isNight, isLite) => {
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle) return;
+    const k = Math.max(0, Math.min(1, uiAlpha));
+    const calcAlpha = (floorVal, ceilVal, liteBoost = 0) => {
+      const base = floorVal + (ceilVal - floorVal) * k;
+      return Math.min(0.98, base + (isLite ? liteBoost : 0)).toFixed(3);
+    };
+    const chromeAlpha = calcAlpha(isNight ? 0.60 : 0.62, isNight ? 0.92 : 0.94, isNight ? 0.05 : 0.04);
+    const topbarAlpha = calcAlpha(isNight ? 0.72 : 0.70, 0.90, 0.04);
+    const composerAlpha = calcAlpha(isNight ? 0.70 : 0.72, isNight ? 0.94 : 0.96, isNight ? 0.04 : 0.03);
+    const readAlpha = calcAlpha(isNight ? 0.36 : 0.38, isNight ? 0.68 : 0.72, 0.06);
+    const cardSolidAlpha = calcAlpha(isNight ? 0.74 : 0.76, isNight ? 0.92 : 0.94, isNight ? 0.04 : 0.03);
+    const bubbleAlpha = calcAlpha(isNight ? 0.56 : 0.60, isNight ? 0.80 : 0.84, isNight ? 0.04 : 0.03);
+    const codeAlpha = calcAlpha(isNight ? 0.80 : 0.82, isNight ? 0.94 : 0.96, isNight ? 0.03 : 0.02);
+
+    if (isNight) {
+      rootStyle.setProperty("--shittim-surface-chrome", "rgba(24, 18, 54, " + chromeAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-topbar", "rgba(22, 16, 50, " + topbarAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-composer", "rgba(28, 20, 62, " + composerAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-read", "rgba(20, 15, 46, " + readAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-card-solid", "rgba(29, 21, 64, " + cardSolidAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-bubble", "rgba(54, 38, 108, " + bubbleAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-code", "rgba(16, 12, 38, " + codeAlpha + ")");
+    } else {
+      rootStyle.setProperty("--shittim-surface-chrome", "rgba(248, 252, 255, " + chromeAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-topbar", "rgba(244, 250, 255, " + topbarAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-composer", "rgba(252, 254, 255, " + composerAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-read", "rgba(255, 255, 255, " + readAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-card-solid", "rgba(250, 253, 255, " + cardSolidAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-bubble", "rgba(223, 242, 255, " + bubbleAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-code", "rgba(244, 249, 255, " + codeAlpha + ")");
+    }
+  };
+
+  const clearSurfaceAlphaVars = () => {
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle) return;
+    for (let i = 0; i < SURFACE_ALPHA_VARS.length; i += 1) {
+      rootStyle.removeProperty(SURFACE_ALPHA_VARS[i]);
+    }
+  };
+
+  // 原地重算已打标内联背景节点的透明度（零 getComputedStyle / 零全页重扫）
+  const updateTaggedUiTargetsAlpha = (uiAlpha) => {
+    const tagged = document.querySelectorAll('[data-shittim-ui-target="1"]');
+    if (!tagged || tagged.length === 0) return;
+    const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
+    for (let i = 0; i < tagged.length; i += 1) {
+      const el = tagged[i];
+      const meta = uiTargetColorCache.get(el);
+      if (!meta) continue;
+      const finalAlpha = meta.isSideItem
+        ? Math.max(0.18, Math.min(1, meta.baseA * sideItemAlpha))
+        : Math.max(0, Math.min(1, meta.baseA * uiAlpha));
+      el.style.setProperty(
+        "background-color",
+        "rgba(" + meta.outR + ", " + meta.outG + ", " + meta.outB + ", " + finalAlpha.toFixed(3) + ")",
+        "important"
+      );
+    }
+  };
+
+  // 高频拖动背景透明度时临时关闭 0.28s 缓动防止打断闪烁，停手后平滑恢复
+  const setBgLayerOpacityFast = (layer, nextOpacity) => {
+    if (!layer) return;
+    if (layer.style.transition !== "none") {
+      layer.style.transition = "none";
+    }
+    layer.style.opacity = String(nextOpacity);
+    if (__bgTransitionRestoreTimer !== null) {
+      clearTimeout(__bgTransitionRestoreTimer);
+    }
+    __bgTransitionRestoreTimer = setTimeout(() => {
+      __bgTransitionRestoreTimer = null;
+      const curLayer = document.getElementById("shittim-arona-bg-layer");
+      if (curLayer && curLayer.style.transition === "none") {
+        curLayer.style.transition = BG_LAYER_BASE_TRANSITION;
+      }
+    }, 180);
+  };
 
   const ensureLayer = () => {
               let layer = document.getElementById("shittim-arona-bg-layer");
@@ -134,6 +232,7 @@
               document.querySelectorAll("[data-shittim-ui-target='1']").forEach((el) => {
                 el.style.removeProperty("background-color");
                 el.removeAttribute("data-shittim-ui-target");
+                uiTargetColorCache.delete(el);
               });
               document.querySelectorAll("[data-shittim-topbar='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-topbar");
@@ -338,6 +437,7 @@
               if (!enabled) {
                 if (tokensStyleEl) tokensStyleEl.remove();
                 if (styleEl) styleEl.remove();
+                clearSurfaceAlphaVars();
                 document.documentElement.removeAttribute("data-shittim-persona");
                 document.documentElement.removeAttribute("data-shittim-mismatch");
                 return;
@@ -357,9 +457,12 @@
               const isNight = Boolean(theme && theme.isNight);
               const persona = theme && theme.persona ? theme.persona : (isNight ? "plana" : "arona");
               const mismatch = Boolean(theme && theme.mismatch);
-              const isLite = glassLevel === "lite" || uiAlpha >= 0.95;
               const useDecor = showDecorations !== false;
-              const isFullSidebarAnim = sidebarAnimation === "full";
+              const animMode = normalizeSidebarAnimMode(sidebarAnimation);
+              const isStaticAnim = animMode === "off";
+              const isUnleashed = animMode === "unleashed";
+              const isContinuousAnim = animMode === "smart" || animMode === "full" || isUnleashed;
+              const isLite = glassLevel === "lite" || (!isUnleashed && uiAlpha >= 0.95);
               const pa = processedAssets || {};
               const processedReady = Boolean(processedAssets);
 
@@ -380,11 +483,14 @@
                 document.documentElement.removeAttribute("data-shittim-mismatch");
               }
 
+              // 仅通过根行内变量原地更新 7 项透明度材质，不把 uiAlpha 写入 tokenKey 以防重建整张样式表并冲毁预光栅化 PNG 缓存
+              applySurfaceAlphaVars(uiAlpha, isNight, isLite);
+
               const tokenKey = [
                 isNight ? "night" : "day",
-                uiAlpha.toFixed(2),
                 isLite ? "lite" : "std",
                 useDecor ? "d1" : "d0",
+                isUnleashed ? "u1" : "u0",
                 processedReady ? "p1" : "p0"
               ].join(":");
 
@@ -394,7 +500,7 @@
                 mismatch ? "m1" : "m0",
                 isLite ? "lite" : "std",
                 useDecor ? "d1" : "d0",
-                isFullSidebarAnim ? "sf" : "sl",
+                "anim-" + animMode,
                 processedReady ? "p1" : "p0"
               ].join(":");
 
@@ -403,23 +509,28 @@
               if (!needTokensUpdate && !needRulesUpdate) return;
 
               // 定制什亭之匣双色几何档案夹矢量图标（展开/收起双态 × 日/夜双生）
+              // 底层内置纯矢量半透明柔边光晕（零运行时 CSS filter: drop-shadow 离屏模糊开销），满屏密集文件夹共享单张小纹理缓存
               const buildShittimFolderSvgUri = (nightMode, isOpen) => {
                 const bodyFill = nightMode ? "#2C1E5C" : "#DCEFFF";
                 const bodyFill2 = nightMode ? "#3B2878" : "#F0F8FF";
                 const stroke = nightMode ? "#C2A8FF" : "#128AFA";
+                const glowStroke = nightMode ? "#C2A8FF" : "#4DC2FF";
                 const tabFill = nightMode ? "#6EE7FF" : "#2CA8FF";
                 const subAccent = nightMode ? "#6EE7FF" : "#FF88BC";
                 const starFill = nightMode ? "#E5DAFF" : "#0B6ED6";
                 const sheetFill = nightMode ? "#F2EBFF" : "#FFFFFF";
                 const inner = isOpen
-                  ? '<path d="M2.3 5.0 C2.3 4.1 3.0 3.5 3.9 3.5 L7.6 3.5 L9.1 5.0 L15.6 5.0 C16.3 5.0 16.9 5.6 16.9 6.3 L16.9 15.6 L2.3 15.6 Z" fill="' + bodyFill + '" stroke="' + stroke + '" stroke-width="1.15" stroke-linejoin="round"/>' +
+                  ? '<path d="M2.3 5.0 C2.3 4.1 3.0 3.5 3.9 3.5 L7.6 3.5 L9.1 5.0 L15.6 5.0 C16.3 5.0 16.9 5.6 16.9 6.3 L16.9 15.6 L2.3 15.6 Z" stroke="' + glowStroke + '" stroke-opacity="0.28" stroke-width="3.2" stroke-linejoin="round"/>' +
+                    '<path d="M2.2 16.5 L4.1 9.8 L18.4 9.8 L16.7 16.5 Z" stroke="' + glowStroke + '" stroke-opacity="0.30" stroke-width="3.4" stroke-linejoin="round"/>' +
+                    '<path d="M2.3 5.0 C2.3 4.1 3.0 3.5 3.9 3.5 L7.6 3.5 L9.1 5.0 L15.6 5.0 C16.3 5.0 16.9 5.6 16.9 6.3 L16.9 15.6 L2.3 15.6 Z" fill="' + bodyFill + '" stroke="' + stroke + '" stroke-width="1.15" stroke-linejoin="round"/>' +
                     '<rect x="4.5" y="6.2" width="10.8" height="6.2" rx="1" fill="' + sheetFill + '" stroke="' + stroke + '" stroke-opacity="0.65" stroke-width="0.85"/>' +
                     '<rect x="12.2" y="5.6" width="2.6" height="1.4" rx="0.5" fill="' + subAccent + '"/>' +
                     '<line x1="6.1" y1="8.1" x2="11.2" y2="8.1" stroke="' + stroke + '" stroke-opacity="0.55" stroke-width="0.9" stroke-linecap="round"/>' +
                     '<line x1="6.1" y1="9.6" x2="9.6" y2="9.6" stroke="' + subAccent + '" stroke-opacity="0.8" stroke-width="0.9" stroke-linecap="round"/>' +
                     '<path d="M2.2 16.5 L4.1 9.8 L18.4 9.8 L16.7 16.5 Z" fill="' + bodyFill2 + '" stroke="' + stroke + '" stroke-width="1.25" stroke-linejoin="round"/>' +
                     '<path d="M10.4 11.4 L11.0 12.7 L12.3 13.3 L11.0 13.9 L10.4 15.2 L9.8 13.9 L8.5 13.3 L9.8 12.7 Z" fill="' + starFill + '"/>'
-                  : '<path d="M2.5 5.2 C2.5 4.3 3.2 3.6 4.1 3.6 L7.8 3.6 L9.3 5.2 L16.2 5.2 C16.9 5.2 17.5 5.8 17.5 6.5 L17.5 8.5 L2.5 8.5 Z" fill="' + tabFill + '" fill-opacity="0.35" stroke="' + stroke + '" stroke-width="1.15" stroke-linejoin="round"/>' +
+                  : '<path d="M2.5 6.6 L16.4 6.6 C17.1 6.6 17.6 7.1 17.6 7.8 L17.6 14.3 L15.5 16.4 L3.7 16.4 C3.0 16.4 2.5 15.9 2.5 15.2 Z" stroke="' + glowStroke + '" stroke-opacity="0.22" stroke-width="3.0" stroke-linejoin="round"/>' +
+                    '<path d="M2.5 5.2 C2.5 4.3 3.2 3.6 4.1 3.6 L7.8 3.6 L9.3 5.2 L16.2 5.2 C16.9 5.2 17.5 5.8 17.5 6.5 L17.5 8.5 L2.5 8.5 Z" fill="' + tabFill + '" fill-opacity="0.35" stroke="' + stroke + '" stroke-width="1.15" stroke-linejoin="round"/>' +
                     '<path d="M2.5 6.6 L16.4 6.6 C17.1 6.6 17.6 7.1 17.6 7.8 L17.6 14.3 L15.5 16.4 L3.7 16.4 C3.0 16.4 2.5 15.9 2.5 15.2 Z" fill="' + bodyFill + '" stroke="' + stroke + '" stroke-width="1.25" stroke-linejoin="round"/>' +
                     '<line x1="3.8" y1="8.3" x2="15.8" y2="8.3" stroke="' + sheetFill + '" stroke-opacity="0.72" stroke-width="0.9" stroke-linecap="round"/>' +
                     '<rect x="13.8" y="7.8" width="2.2" height="1.2" rx="0.5" fill="' + subAccent + '"/>' +
@@ -607,21 +718,6 @@
               };
 
               if (needTokensUpdate) {
-                const k = Math.max(0, Math.min(1, uiAlpha));
-                const calcAlpha = (floorVal, ceilVal, liteBoost = 0) => {
-                  const base = floorVal + (ceilVal - floorVal) * k;
-                  return Math.min(0.98, base + (isLite ? liteBoost : 0)).toFixed(3);
-                };
-
-                // 主次材质反差：外框双翼高实利落 BA 卡，中央 AI 对话流轻卡片通透流，产物卡/气泡/代码块实卡浮出
-                const chromeAlpha = calcAlpha(isNight ? 0.60 : 0.62, isNight ? 0.92 : 0.94, isNight ? 0.05 : 0.04);
-                const topbarAlpha = calcAlpha(isNight ? 0.72 : 0.70, 0.90, 0.04);
-                const composerAlpha = calcAlpha(isNight ? 0.70 : 0.72, isNight ? 0.94 : 0.96, isNight ? 0.04 : 0.03);
-                const readAlpha = calcAlpha(isNight ? 0.36 : 0.38, isNight ? 0.68 : 0.72, 0.06);
-                const cardSolidAlpha = calcAlpha(isNight ? 0.74 : 0.76, isNight ? 0.92 : 0.94, isNight ? 0.04 : 0.03);
-                const bubbleAlpha = calcAlpha(isNight ? 0.56 : 0.60, isNight ? 0.80 : 0.84, isNight ? 0.04 : 0.03);
-                const codeAlpha = calcAlpha(isNight ? 0.80 : 0.82, isNight ? 0.94 : 0.96, isNight ? 0.03 : 0.02);
-
                 const blurChrome = isLite ? "none" : "blur(14px) saturate(155%)";
                 const blurComposer = isLite ? "none" : "blur(18px) saturate(165%)";
                 const blurFloat = isLite ? "none" : "blur(24px) saturate(170%)";
@@ -640,13 +736,9 @@
                       "--shittim-warm: rgba(255, 217, 194, 0.55);",
                       "--shittim-persona-ring: #C2A8FF;",
                       "--shittim-persona-glow: rgba(194, 168, 255, 0.30);",
-                      "--shittim-surface-chrome: rgba(24, 18, 54, " + chromeAlpha + ");",
-                      "--shittim-surface-topbar: rgba(22, 16, 50, " + topbarAlpha + ");",
-                      "--shittim-surface-composer: rgba(28, 20, 62, " + composerAlpha + ");",
-                      "--shittim-surface-read: rgba(20, 15, 46, " + readAlpha + ");",
-                      "--shittim-surface-card-solid: rgba(29, 21, 64, " + cardSolidAlpha + ");",
-                      "--shittim-surface-bubble: rgba(54, 38, 108, " + bubbleAlpha + ");",
-                      "--shittim-surface-code: rgba(16, 12, 38, " + codeAlpha + ");",
+                      "--shittim-surface-trace: rgba(18, 13, 44, 0.24);",
+                      "--shittim-trace-rail: rgba(110, 231, 255, 0.34);",
+                      "--shittim-trace-rail-active: rgba(194, 168, 255, 0.68);",
                       "--shittim-surface-popup: rgba(24, 18, 54, 0.94);",
                       "--shittim-surface-capsule: #120D2C;",
                       "--shittim-surface-frosted: rgba(32, 24, 70, 0.84);",
@@ -680,7 +772,10 @@
                       "--shittim-folder-slant-tint-open: rgba(194, 168, 255, 0.16);",
                       "--shittim-folder-slant-border-idle: rgba(194, 168, 255, 0.18);",
                       "--shittim-folder-slant-border-open: rgba(194, 168, 255, 0.40);",
-                      "--shittim-surface-sticky-mask: rgba(24, 18, 54, 0.94);"
+                      "--shittim-surface-sticky-mask: rgba(24, 18, 54, 0.96);",
+                      "--shittim-surface-sticky-mid: rgba(24, 18, 54, 0.84);",
+                      "--shittim-surface-sticky-soft: rgba(24, 18, 54, 0.38);",
+                      "--shittim-surface-sticky-fade: rgba(24, 18, 54, 0);"
                     ]
                   : [
                       "--shittim-base-top: #C9ECFF;",
@@ -695,13 +790,9 @@
                       "--shittim-warm: #FFD9C2;",
                       "--shittim-persona-ring: #128AFA;",
                       "--shittim-persona-glow: rgba(18, 138, 250, 0.24);",
-                      "--shittim-surface-chrome: rgba(248, 252, 255, " + chromeAlpha + ");",
-                      "--shittim-surface-topbar: rgba(244, 250, 255, " + topbarAlpha + ");",
-                      "--shittim-surface-composer: rgba(252, 254, 255, " + composerAlpha + ");",
-                      "--shittim-surface-read: rgba(255, 255, 255, " + readAlpha + ");",
-                      "--shittim-surface-card-solid: rgba(250, 253, 255, " + cardSolidAlpha + ");",
-                      "--shittim-surface-bubble: rgba(223, 242, 255, " + bubbleAlpha + ");",
-                      "--shittim-surface-code: rgba(244, 249, 255, " + codeAlpha + ");",
+                      "--shittim-surface-trace: rgba(244, 250, 255, 0.26);",
+                      "--shittim-trace-rail: rgba(18, 138, 250, 0.36);",
+                      "--shittim-trace-rail-active: rgba(18, 138, 250, 0.72);",
                       "--shittim-surface-popup: rgba(250, 253, 255, 0.94);",
                       "--shittim-surface-capsule: #E6F3FF;",
                       "--shittim-surface-frosted: rgba(246, 251, 255, 0.86);",
@@ -735,10 +826,28 @@
                       "--shittim-folder-slant-tint-open: rgba(18, 138, 250, 0.13);",
                       "--shittim-folder-slant-border-idle: rgba(18, 138, 250, 0.17);",
                       "--shittim-folder-slant-border-open: rgba(18, 138, 250, 0.36);",
-                      "--shittim-surface-sticky-mask: rgba(244, 250, 255, 0.94);"
+                      "--shittim-surface-sticky-mask: rgba(246, 251, 255, 0.96);",
+                      "--shittim-surface-sticky-mid: rgba(246, 251, 255, 0.84);",
+                      "--shittim-surface-sticky-soft: rgba(246, 251, 255, 0.38);",
+                      "--shittim-surface-sticky-fade: rgba(246, 251, 255, 0);"
                     ];
 
-                // 共用几何、磨砂分级、矢量角纹与向后兼容旧变量别名
+                const svgFolderClosed = buildShittimFolderSvgUri(isNight, false);
+                const svgFolderOpen = buildShittimFolderSvgUri(isNight, true);
+                const svgTriA = useDecor ? buildSidebarTriangleSvgUri(isNight, 0) : "none";
+                const svgTriB = useDecor ? buildSidebarTriangleSvgUri(isNight, 1) : "none";
+                const svgSelectedTri = useDecor ? buildSelectedRowTriSvgUri(isNight) : "none";
+                const svgLatticeIdle = useDecor ? buildFolderLatticeSvgUri(isNight, false) : "none";
+                const svgLatticeActive = useDecor ? buildFolderLatticeSvgUri(isNight, true) : "none";
+
+                const rasterKey = (isNight ? "night" : "day") + ":" + (useDecor ? "d1" : "d0");
+                if (!window.__shittimSidebarRasterCache) {
+                  window.__shittimSidebarRasterCache = {};
+                }
+                const rasterEntry = isUnleashed ? null : window.__shittimSidebarRasterCache[rasterKey];
+                const tex = !isUnleashed && rasterEntry && rasterEntry.status === "ready" ? rasterEntry.data : null;
+
+                // 共用几何、磨砂分级与预光栅化纹理（制约解除模式保留原生矢量 SVG 全精度；常规模式首帧 SVG、后台预光栅化为静态 PNG）
                 tokens.push(
                   "--shittim-blur-chrome: " + blurChrome + ";",
                   "--shittim-blur-composer: " + blurComposer + ";",
@@ -747,27 +856,108 @@
                   "--shittim-radius-md: 6px;",
                   "--shittim-radius-sm: 4px;",
                   "--shittim-skew: -12deg;",
-                  "--shittim-folder-closed-svg: " + buildShittimFolderSvgUri(isNight, false) + ";",
-                  "--shittim-folder-open-svg: " + buildShittimFolderSvgUri(isNight, true) + ";",
-                  "--shittim-tri-layer-a: " + (useDecor ? buildSidebarTriangleSvgUri(isNight, 0) : "none") + ";",
-                  "--shittim-tri-layer-b: " + (useDecor ? buildSidebarTriangleSvgUri(isNight, 1) : "none") + ";",
-                  "--shittim-selected-tri-svg: " + (useDecor ? buildSelectedRowTriSvgUri(isNight) : "none") + ";",
-                  "--shittim-folder-lattice-idle: " + (useDecor ? buildFolderLatticeSvgUri(isNight, false) : "none") + ";",
-                  "--shittim-folder-lattice-active: " + (useDecor ? buildFolderLatticeSvgUri(isNight, true) : "none") + ";",
-                  "--shittim-campaign-text: " + (isNight ? "#F2F8FF" : (activeDayBtnBannerUrl ? "#16325C" : "#FFFFFF")) + ";",
-                  "--shittim-surface-sidebar: var(--shittim-surface-chrome);",
-                  "--shittim-surface-card: var(--shittim-surface-read);",
-                  "--shittim-border-subtle: var(--shittim-hairline);",
-                  "--shittim-cta-bg: var(--shittim-accent);",
-                  "--shittim-cta-bg-hover: var(--shittim-accent-strong);",
-                  "--shittim-cta-border: var(--shittim-border);",
-                  "--shittim-cta-text: var(--shittim-text-on-accent);"
+                  "--shittim-folder-closed-svg: " + (tex && tex.folderClosed ? tex.folderClosed : svgFolderClosed) + ";",
+                  "--shittim-folder-open-svg: " + (tex && tex.folderOpen ? tex.folderOpen : svgFolderOpen) + ";",
+                  "--shittim-tri-layer-a: " + (useDecor ? (tex && tex.triA ? tex.triA : svgTriA) : "none") + ";",
+                  "--shittim-tri-layer-b: " + (useDecor ? (tex && tex.triB ? tex.triB : svgTriB) : "none") + ";",
+                  "--shittim-selected-tri-svg: " + (useDecor ? (tex && tex.selectedTri ? tex.selectedTri : svgSelectedTri) : "none") + ";",
+                  "--shittim-folder-lattice-idle: " + (useDecor ? (tex && tex.latticeIdle ? tex.latticeIdle : svgLatticeIdle) : "none") + ";",
+                  "--shittim-folder-lattice-active: " + (useDecor ? (tex && tex.latticeActive ? tex.latticeActive : svgLatticeActive) : "none") + ";",
+                  "--shittim-campaign-text: " + (isNight ? "#F2F8FF" : (activeDayBtnBannerUrl ? "#16325C" : "#FFFFFF")) + ";"
                 );
 
                 tokensStyleEl.dataset.tokenKey = tokenKey;
                 const nextTokensCss = ":root { " + tokens.join(" ") + " }";
                 if (tokensStyleEl.textContent !== nextTokensCss) {
                   tokensStyleEl.textContent = nextTokensCss;
+                }
+
+                // 后台一次性将侧栏高频平铺/斜切 SVG 纹理预光栅化为 PNG Blob 位图，消除滚动期 Skia 矢量仿射重光栅化
+                if (!isUnleashed && !rasterEntry && typeof Image === "function" && typeof document.createElement === "function") {
+                  const pendingEntry = { status: "pending", data: null, urls: [] };
+                  window.__shittimSidebarRasterCache[rasterKey] = pendingEntry;
+                  const extractRawUri = (cssUrl) => {
+                    if (!cssUrl || cssUrl === "none") return "";
+                    const m = cssUrl.match(/^url\("(.+)"\)$/);
+                    return m ? m[1] : "";
+                  };
+                  const rasterSpecs = [
+                    { key: "folderClosed", cssVar: "--shittim-folder-closed-svg", origCssVal: svgFolderClosed, raw: extractRawUri(svgFolderClosed), w: 20, h: 20 },
+                    { key: "folderOpen", cssVar: "--shittim-folder-open-svg", origCssVal: svgFolderOpen, raw: extractRawUri(svgFolderOpen), w: 20, h: 20 }
+                  ];
+                  if (useDecor) {
+                    rasterSpecs.push(
+                      { key: "triA", cssVar: "--shittim-tri-layer-a", origCssVal: svgTriA, raw: extractRawUri(svgTriA), w: 240, h: 240 },
+                      { key: "triB", cssVar: "--shittim-tri-layer-b", origCssVal: svgTriB, raw: extractRawUri(svgTriB), w: 180, h: 180 },
+                      { key: "selectedTri", cssVar: "--shittim-selected-tri-svg", origCssVal: svgSelectedTri, raw: extractRawUri(svgSelectedTri), w: 64, h: 32 },
+                      { key: "latticeIdle", cssVar: "--shittim-folder-lattice-idle", origCssVal: svgLatticeIdle, raw: extractRawUri(svgLatticeIdle), w: 140, h: 34 },
+                      { key: "latticeActive", cssVar: "--shittim-folder-lattice-active", origCssVal: svgLatticeActive, raw: extractRawUri(svgLatticeActive), w: 140, h: 34 }
+                    );
+                  }
+                  const dpr = Math.max(1, Math.min(2, Number(window.devicePixelRatio) || 1));
+                  const rasterizeOne = (spec) =>
+                    new Promise((resolve) => {
+                      if (!spec.raw) {
+                        resolve(null);
+                        return;
+                      }
+                      const img = new Image();
+                      img.onload = async () => {
+                        try {
+                          const cvs = document.createElement("canvas");
+                          cvs.width = Math.round(spec.w * dpr);
+                          cvs.height = Math.round(spec.h * dpr);
+                          const ctx = cvs.getContext("2d");
+                          if (!ctx) {
+                            resolve(null);
+                            return;
+                          }
+                          ctx.clearRect(0, 0, cvs.width, cvs.height);
+                          ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+                          const pngUrl = await canvasToAssetUrl(cvs, "image/png");
+                          if (pngUrl) {
+                            if (pngUrl.startsWith("blob:")) pendingEntry.urls.push(pngUrl);
+                            resolve('url("' + pngUrl + '")');
+                            return;
+                          }
+                        } catch (_) {}
+                        resolve(null);
+                      };
+                      img.onerror = () => resolve(null);
+                      img.src = spec.raw;
+                    });
+                  void Promise.all(rasterSpecs.map(rasterizeOne)).then((results) => {
+                    const out = {};
+                    let count = 0;
+                    for (let i = 0; i < rasterSpecs.length; i += 1) {
+                      if (results[i]) {
+                        out[rasterSpecs[i].key] = results[i];
+                        count += 1;
+                      }
+                    }
+                    if (count === 0) {
+                      pendingEntry.status = "failed";
+                      return;
+                    }
+                    pendingEntry.data = out;
+                    pendingEntry.status = "ready";
+                    const liveTokensEl = document.getElementById("shittim-arona-tokens-style");
+                    if (liveTokensEl && liveTokensEl.dataset.tokenKey === tokenKey) {
+                      let patched = liveTokensEl.textContent || "";
+                      for (let i = 0; i < rasterSpecs.length; i += 1) {
+                        const sp = rasterSpecs[i];
+                        const nextVal = out[sp.key];
+                        if (!nextVal || !sp.origCssVal) continue;
+                        const exactTarget = sp.cssVar + ": " + sp.origCssVal + ";";
+                        if (patched.includes(exactTarget)) {
+                          patched = patched.split(exactTarget).join(sp.cssVar + ": " + nextVal + ";");
+                        }
+                      }
+                      if (patched && patched !== liveTokensEl.textContent) {
+                        liveTokensEl.textContent = patched;
+                      }
+                    }
+                  });
                 }
               }
 
@@ -782,7 +972,7 @@
                 ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]):not([role="navigation"] [data-testid="conversation-list-sidebar"]):not([data-shittim-sidebar="1"] [data-shittim-sidebar="1"])';
 
               const newConvBtnSelector =
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):not([aria-label*="in Project" i]):not([aria-label*="in Folder" i]):not([aria-label*="in Workspace" i]):not([title*="in Project" i]):not([data-testid*="in-project" i]):not([data-testid*="project-new" i]):not([data-shittim-project-action="1"]):not([data-shittim-project-folder="1"] *)';
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):not([aria-label*="in Project" i]):not([aria-label*="in Folder" i]):not([aria-label*="in Workspace" i]):not([title*="in Project" i]):not([data-testid*="in-project" i]):not([data-testid*="project-new" i]):not([data-shittim-project-action="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-section-btn="1"]):not([data-shittim-section-new-btn="1"]):not([data-shittim-section-header="1"] *)';
 
               const sidePanelBtnMatch =
                 ':is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])';
@@ -994,7 +1184,7 @@
                 "  background: " + baseLayerBg + " fixed !important;",
                 "}",
 
-                /* 0. 顶部导航栏（日夜双生横幅底条 + 洁净无框菜单 + 右侧精致功能胶囊） */
+                /* 0. 顶部导航栏（日夜双生横幅底条 + 洁净无框菜单 + 右侧无框功能图标） */
                 '[data-shittim-topbar="1"] {',
                 "  position: relative !important;",
                 "  z-index: 900 !important;",
@@ -1079,24 +1269,32 @@
                 "  overflow: visible !important;",
                 "}",
                 topbarRightBtnSelector + " {",
-                "  background-color: var(--shittim-surface-popup) !important;",
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
                 "  background-image: none !important;",
-                "  border: 1px solid var(--shittim-border) !important;",
+                "  border: none !important;",
                 "  border-radius: 5px !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "  box-shadow: none !important;",
                 "  backdrop-filter: none !important;",
                 "  -webkit-backdrop-filter: none !important;",
                 "  color: var(--shittim-text-primary) !important;",
-                "  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease !important;",
+                "  opacity: 0.84 !important;",
+                "  transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease !important;",
                 "}",
-                topbarRightBtnSelector + ':is(:hover, [data-state="open"]) {',
-                "  background-color: var(--shittim-surface-active) !important;",
-                "  border-color: var(--shittim-accent) !important;",
+                topbarRightBtnSelector + ':is([aria-pressed="true"], [aria-expanded="true"], [data-state="on"], [data-state="open"]) {',
+                "  background-color: transparent !important;",
+                "  box-shadow: none !important;",
                 "  color: var(--shittim-accent-strong) !important;",
-                "  box-shadow: var(--shittim-highlight-inset), var(--shittim-shadow-sm) !important;",
+                "  opacity: 1 !important;",
+                "}",
+                topbarRightBtnSelector + ":is(:hover, :active, :focus-visible) {",
+                "  background-color: var(--shittim-surface-active) !important;",
+                "  color: var(--shittim-accent-strong) !important;",
+                "  opacity: 1 !important;",
+                "  box-shadow: inset 0 0 0 1px var(--shittim-hairline) !important;",
                 "}",
                 topbarRightBtnSelector + ":active {",
-                "  transform: translateY(1px) scale(0.98) !important;",
+                "  transform: translateY(1px) scale(0.96) !important;",
                 "}",
                 chromeHostScope + ' :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [class*="bg-background"], [class*="bg-sidebar"], [class*="bg-card"], [class*="bg-secondary"], [class*="bg-muted"], [class*="bg-accent"], [class*="bg-zinc"], [class*="bg-neutral"], [class*="bg-slate"], [class*="bg-black"], [class*="bg-["], [style*="linear-gradient"], [style*="background"], [class*="pointer-events-none"])' + popupAndCtrlExclude + ",",
                 '[data-shittim-topbar-controls="1"] :is(div, span)' + popupAndCtrlExclude + ",",
@@ -1173,50 +1371,72 @@
                 "}",
                 useDecor
                   ? [
-                      "@keyframes shittimTriDriftA { from { transform: translate3d(0px, 0px, 0px); } to { transform: translate3d(240px, 240px, 0px); } }",
-                      "@keyframes shittimTriDriftB { from { transform: translate3d(0px, 0px, 0px); } to { transform: translate3d(-180px, 180px, 0px); } }",
+                      isStaticAnim ? "" : "@keyframes shittimTriDriftA { from { transform: translate3d(0px, 0px, 0px); } to { transform: translate3d(240px, 240px, 0px); } }",
+                      isStaticAnim ? "" : "@keyframes shittimTriDriftB { from { transform: translate3d(0px, 0px, 0px); } to { transform: translate3d(-180px, 180px, 0px); } }",
                       sidebarRootSelector + "::before {",
                       '  content: "" !important;',
                       "  position: absolute !important;",
-                      "  inset: -240px !important;",
+                      "  top: -240px !important;",
+                      "  left: -240px !important;",
+                      "  right: 0 !important;",
+                      "  bottom: 0 !important;",
                       "  z-index: -1 !important;",
                       "  pointer-events: none !important;",
                       "  background-image: var(--shittim-tri-layer-a) !important;",
                       "  background-repeat: repeat !important;",
                       "  background-size: 240px 240px !important;",
                       "  opacity: 0.86 !important;",
-                      isFullSidebarAnim ? "  will-change: transform;" : "",
-                      "  animation: shittimTriDriftA 38s linear infinite !important;",
-                      "  animation-play-state: " + (isFullSidebarAnim ? "running" : "paused") + " !important;",
+                      isContinuousAnim ? "  will-change: transform;" : "",
+                      isStaticAnim ? "" : "  animation: shittimTriDriftA 38s linear infinite !important;",
+                      isStaticAnim ? "" : ("  animation-play-state: " + (isContinuousAnim ? "running" : "paused") + " !important;"),
                       "  transition: opacity 0.32s ease !important;",
                       "}",
                       sidebarRootSelector + "::after {",
                       '  content: "" !important;',
                       "  position: absolute !important;",
-                      "  inset: -180px !important;",
+                      "  top: -180px !important;",
+                      "  right: -180px !important;",
+                      "  left: 0 !important;",
+                      "  bottom: 0 !important;",
                       "  z-index: -1 !important;",
                       "  pointer-events: none !important;",
                       "  background-image: var(--shittim-tri-layer-b) !important;",
                       "  background-repeat: repeat !important;",
                       "  background-size: 180px 180px !important;",
                       "  opacity: 0.88 !important;",
-                      isFullSidebarAnim ? "  will-change: transform;" : "",
-                      "  animation: shittimTriDriftB 26s linear infinite !important;",
-                      "  animation-play-state: " + (isFullSidebarAnim ? "running" : "paused") + " !important;",
+                      isContinuousAnim ? "  will-change: transform;" : "",
+                      isStaticAnim ? "" : "  animation: shittimTriDriftB 26s linear infinite !important;",
+                      isStaticAnim ? "" : ("  animation-play-state: " + (isContinuousAnim ? "running" : "paused") + " !important;"),
                       "  transition: opacity 0.32s ease !important;",
                       "}",
-                      sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after {",
-                      "  will-change: transform;",
-                      "  animation-play-state: running !important;",
-                      "  opacity: 1 !important;",
-                      "}",
-                      'html[data-shittim-hidden="1"] ' + sidebarRootSelector + "::before, " + 'html[data-shittim-hidden="1"] ' + sidebarRootSelector + "::after {",
-                      "  animation-play-state: paused !important;",
-                      "  will-change: auto !important;",
-                      "}",
-                      isFullSidebarAnim
+                      animMode === "lite"
+                        ? [
+                            'html:not([data-shittim-hidden="1"]):not([data-shittim-anim-sleep="1"]) ' + sidebarRootSelector + ":hover::before, " +
+                              'html:not([data-shittim-hidden="1"]):not([data-shittim-anim-sleep="1"]) ' + sidebarRootSelector + ":hover::after {",
+                            "  will-change: transform;",
+                            "  animation-play-state: running !important;",
+                            "  opacity: 1 !important;",
+                            "}"
+                          ].join(" ")
+                        : [
+                            sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after {",
+                            "  opacity: 1 !important;",
+                            "}"
+                          ].join(" "),
+                      (isStaticAnim || isUnleashed)
                         ? ""
-                        : "@media (prefers-reduced-motion: reduce) { " + sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after { animation-play-state: paused !important; } }"
+                        : [
+                            'html[data-shittim-hidden="1"] ' + sidebarRootSelector + "::before, " +
+                              'html[data-shittim-hidden="1"] ' + sidebarRootSelector + "::after, " +
+                              'html[data-shittim-anim-sleep="1"] ' + sidebarRootSelector + "::before, " +
+                              'html[data-shittim-anim-sleep="1"] ' + sidebarRootSelector + "::after {",
+                            "  animation-play-state: paused !important;",
+                            "  will-change: auto !important;",
+                            "}"
+                          ].join(" "),
+                      animMode === "lite"
+                        ? "@media (prefers-reduced-motion: reduce) { " + sidebarRootSelector + ":hover::before, " + sidebarRootSelector + ":hover::after { animation-play-state: paused !important; } }"
+                        : ""
                     ].join(" ")
                   : "",
                 'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-shittim-sidebar="1"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="settings-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
@@ -1502,26 +1722,72 @@
                       "  flex-shrink: 0 !important;",
                       "  background: linear-gradient(135deg, var(--shittim-accent) 0%, var(--shittim-accent-sub) 100%) !important;",
                       "  clip-path: polygon(0 0, 100% 50%, 0 100%) !important;",
-                      "  filter: drop-shadow(0 0 3px var(--shittim-persona-glow)) !important;",
                       "}"
                     ].join(" ")
                   : "",
                 '[data-shittim-section-btn="1"] {',
+                "  position: relative !important;",
+                "  isolation: isolate !important;",
+                "  overflow: visible !important;",
+                "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
-                "  border: 1px solid transparent !important;",
-                "  border-radius: 5px !important;",
+                "  border: none !important;",
+                "  border-radius: 0 !important;",
+                "  box-shadow: none !important;",
                 "  color: var(--shittim-text-secondary) !important;",
-                "  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;",
+                "  transition: color 0.14s ease, transform 0.12s ease !important;",
                 "}",
-                '[data-shittim-section-btn="1"]:is(:hover, :focus-visible, [data-state="open"]) {',
+                '[data-shittim-section-btn="1"]::before {',
+                '  content: "" !important;',
+                "  position: absolute !important;",
+                "  inset: 1px !important;",
+                "  z-index: -1 !important;",
+                "  pointer-events: none !important;",
+                "  border-radius: 4px !important;",
+                "  transform: skewX(-10deg) !important;",
+                "  background-color: transparent !important;",
+                "  border: 1px solid transparent !important;",
+                "  box-shadow: none !important;",
+                "  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;",
+                "}",
+                '[data-shittim-section-btn="1"]::after {',
+                "  content: none !important;",
+                "  display: none !important;",
+                "}",
+                '[data-shittim-section-btn="1"]:is(:hover, :active, :focus-visible, [data-state="open"]) {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  box-shadow: none !important;",
+                "  color: var(--shittim-accent-strong) !important;",
+                "}",
+                '[data-shittim-section-btn="1"]:is(:hover, :focus-visible, [data-state="open"])::before {',
                 "  background-color: var(--shittim-surface-active) !important;",
                 "  border-color: var(--shittim-border) !important;",
-                "  color: var(--shittim-accent-strong) !important;",
                 "  box-shadow: var(--shittim-highlight-inset), 0 0 8px var(--shittim-persona-glow) !important;",
+                "}",
+                '[data-shittim-section-btn="1"]:active {',
+                "  transform: translateY(1px) scale(0.95) !important;",
+                "}",
+                '[data-shittim-section-new-btn="1"] {',
+                "  color: var(--shittim-accent) !important;",
+                "}",
+                '[data-shittim-section-new-btn="1"]::before {',
+                "  background-color: var(--shittim-accent-soft) !important;",
+                "  border-color: var(--shittim-hairline) !important;",
+                "  box-shadow: var(--shittim-highlight-inset) !important;",
+                "}",
+                '[data-shittim-section-new-btn="1"]:is(:hover, :focus-visible, [data-state="open"])::before {',
+                "  background-color: var(--shittim-surface-active) !important;",
+                "  background-image: linear-gradient(135deg, var(--shittim-selected-start) 0%, var(--shittim-accent-sub-soft) 100%) !important;",
+                "  border-color: var(--shittim-border-active) !important;",
+                "  box-shadow: var(--shittim-highlight-inset), 0 0 10px var(--shittim-persona-glow) !important;",
                 "}",
                 '[data-shittim-project-folder="1"] {',
                 "  isolation: isolate !important;",
+                "  contain: layout style;",
                 "  overflow: visible !important;",
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
@@ -1610,8 +1876,10 @@
                 "  background-size: contain !important;",
                 "  background-position: center center !important;",
                 "  background-repeat: no-repeat !important;",
-                "  filter: drop-shadow(0 0 3px var(--shittim-persona-glow)) !important;",
-                "  transition: transform 0.16s ease, filter 0.16s ease !important;",
+                isUnleashed
+                  ? ("  filter: drop-shadow(0 0 4px " + (isNight ? "rgba(194, 168, 255, 0.56)" : "rgba(18, 138, 250, 0.44)") + ") !important;")
+                  : "",
+                "  transition: transform 0.16s ease !important;",
                 "}",
                 '[data-shittim-project-folder="1"] [data-shittim-folder-icon="1"] {',
                 "  margin-left: 4px !important;",
@@ -1622,7 +1890,6 @@
                 "}",
                 '[data-shittim-project-folder="1"][data-shittim-folder-open="1"] [data-shittim-folder-icon="1"] {',
                 "  background-image: var(--shittim-folder-open-svg) !important;",
-                "  filter: drop-shadow(0 0 5px var(--shittim-persona-glow)) !important;",
                 "}",
                 '[data-shittim-project-folder="1"]:hover [data-shittim-folder-icon="1"] {',
                 "  transform: scale(1.06) !important;",
@@ -1647,10 +1914,26 @@
                 "  color: var(--shittim-accent-strong) !important;",
                 "}",
                 '[data-shittim-sticky-pinned="1"], [data-shittim-sticky-pinned="1"][data-shittim-project-folder="1"], [data-shittim-sticky-pinned="1"][data-shittim-section-header="1"] {',
-                "  background-color: var(--shittim-surface-sticky-mask) !important;",
-                (isLite ? "" : "  backdrop-filter: blur(12px) saturate(140%) !important; -webkit-backdrop-filter: blur(12px) saturate(140%) !important;"),
-                "  box-shadow: 0 2px 8px rgba(4, 10, 32, 0.16), inset 0 -1px 0 var(--shittim-hairline) !important;",
-                "  z-index: 6 !important;",
+                "  isolation: isolate !important;",
+                "  overflow: visible !important;",
+                "  background-color: transparent !important;",
+                "  background-image: linear-gradient(180deg, var(--shittim-surface-sticky-mask) 0%, var(--shittim-surface-sticky-mask) 80%, var(--shittim-surface-sticky-mid) 100%) !important;",
+                "  background-size: 100% 100% !important;",
+                "  background-position: 0 0 !important;",
+                "  background-repeat: no-repeat !important;",
+                "  box-shadow: 0 -4px 0 0 var(--shittim-surface-sticky-mask), inset 0 -1px 0 var(--shittim-hairline) !important;",
+                "  z-index: 8 !important;",
+                "}",
+                '[data-shittim-sticky-pinned="1"]::after {',
+                '  content: "" !important;',
+                "  position: absolute !important;",
+                "  left: 0 !important;",
+                "  right: 0 !important;",
+                "  top: 100% !important;",
+                "  height: 14px !important;",
+                "  z-index: -1 !important;",
+                "  pointer-events: none !important;",
+                "  background: linear-gradient(180deg, var(--shittim-surface-sticky-mid) 0%, var(--shittim-surface-sticky-soft) 46%, var(--shittim-surface-sticky-fade) 100%) !important;",
                 "}",
 
                 /* 2. 底部输入框与交互接管卡片（8px 利落高实 BA 卡，移除四角 HUD 括号与刻度，让位 15 枚手绘涂鸦） */
@@ -1894,20 +2177,59 @@
                 "  box-shadow: none !important;",
                 "}",
 
-                /* 4b. Worked / Thought / Files changed 折叠条：洁净 OS 日志行 */
-                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([aria-expanded], [data-state], [class*="hover:bg-"], [class*="justify-between"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble) {',
+                /* 4b. Worked / Thought / Thinking / Working 步骤区：差异化「什亭 OS 轨迹日志」轻风格，严格仅命中步骤折叠触发器与思考/工作状态，不误伤内部工具调用与文件芯片按钮 */
+                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-trigger="1"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
                 "  border-radius: var(--shittim-radius-sm) !important;",
-                "  box-shadow: inset 2px 0 0 var(--shittim-hairline) !important;",
-                "  color: var(--shittim-text-primary) !important;",
-                "  transition: background-color 0.15s ease, box-shadow 0.15s ease !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-trace-rail) !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "  transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease !important;",
                 "}",
-                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([aria-expanded], [data-state], [class*="hover:bg-"], [class*="justify-between"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble):is(:hover, :active) {',
+                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-trigger="1"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble):is(:hover, :active, [aria-expanded="true"], [data-state="open"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
-                "  box-shadow: inset 2px 0 0 var(--shittim-accent) !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-trace-rail-active) !important;",
+                "  color: var(--shittim-text-primary) !important;",
+                "}",
+                'div[data-testid="conversation-view"] [data-shittim-step-status="1"] {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-left: 2px solid var(--shittim-trace-rail) !important;",
+                "  border-radius: 0 !important;",
+                "  padding: 2px 8px 2px 10px !important;",
+                "  box-shadow: none !important;",
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-testid="worked-for-collapsible"], [data-testid*="worked-for" i], [data-testid*="thinking" i]:not([data-testid="thinking-collapsible-trigger"]), [data-testid="thinking-collapsible-trigger"] + *, [data-testid*="working" i], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"]):is([data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div),',
+                'div[data-testid="conversation-view"] :is([data-testid="worked-for-collapsible"], [data-testid*="worked-for" i], [data-testid*="thinking" i]:not([data-testid="thinking-collapsible-trigger"]), [data-testid="thinking-collapsible-trigger"] + *, [data-testid*="working" i], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"]) :is([data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div):not(label):not([data-shittim-step-status="1"]) {',
+                "  background-color: var(--shittim-surface-trace) !important;",
+                "  background-image: none !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "  border: none !important;",
+                "  border-left: 1.5px dashed var(--shittim-trace-rail) !important;",
+                "  border-radius: 0 6px 6px 0 !important;",
+                "  padding: 6px 10px 6px 12px !important;",
+                "  box-shadow: none !important;",
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"] + *, [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"]) :is([data-markdown-root], .leading-relaxed, [class*="prose"]) :is([data-markdown-root], .leading-relaxed, [class*="prose"]),',
+                'div[data-testid="conversation-view"] :is([data-testid="thinking-collapsible-trigger"], [data-shittim-step-trigger="1"]):is([data-markdown-root], div.leading-relaxed, [class*="prose"]),',
+                'div[data-testid="conversation-view"] :is([data-testid="thinking-collapsible-trigger"], [data-shittim-step-trigger="1"]) :is([data-markdown-root], div.leading-relaxed, [class*="prose"]) {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-left: none !important;",
+                "  border-radius: 0 !important;",
+                "  padding: 0 !important;",
+                "  box-shadow: none !important;",
                 "}",
 
                 /* 5. 代码块与行内代码（高实 BA 代码块 + 顶部 2px 强调线） */
@@ -2328,6 +2650,11 @@
               });
 
               // 2. 扫描布局容器：全屏底色透出 + 左侧边栏 + 右侧 Overview + 中间对话气泡及外层黑边
+              // 前置廉价属性/祖先短路：在调用 getBoundingClientRect / getComputedStyle 之前过滤掉正文内部与已清理壳层，大幅降低长对话同步回流开销
+              const FAST_SKIP_ANCESTOR_SEL =
+                '[data-testid="custom-window-controls"], [data-window-controls], [data-shittim-topbar="1"], [data-markdown-root], pre, code, table, .shittim-gemini-header, [data-shittim-project-folder="1"]';
+              const SHELL_WRAPPER_SEL =
+                '.agy-shell, .agy-inset-shell, .agy-sheet, .browser-hole-opaque, .browser-hole-ancestor, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"], [data-split-sash], .agy-home, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]';
               const allEls = document.body
                 ? document.body.querySelectorAll("div, aside, section, nav, main, header, footer, article, ul, form")
                 : [];
@@ -2341,9 +2668,13 @@
                   el.classList.contains("shittim-menu-crayon-layer") ||
                   el.classList.contains("shittim-crayon-sticker") ||
                   el.classList.contains("shittim-panel-crayon-peek") ||
-                  el.closest('[data-testid="custom-window-controls"], [data-window-controls]') ||
-                  el.closest('[data-shittim-topbar="1"]')
+                  el.closest(FAST_SKIP_ANCESTOR_SEL)
                 ) {
+                  return;
+                }
+                // 2.32.2 新增中间容器与主布局壳层：前置归入全透包装层，避免不必要的几何与样式计算
+                if (el.matches(SHELL_WRAPPER_SEL)) {
+                  fullWrappers.add(el);
                   return;
                 }
                 const rect = el.getBoundingClientRect();
@@ -2355,16 +2686,6 @@
                 const isStickyBar = cs.position === "sticky" && rect.height <= 220 && rect.width >= 180;
                 const inSidebar = Boolean(el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"]'));
                 const inConvContent = Boolean(el.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL));
-
-                // 2.32.2 新增中间容器与主布局壳层：强制归入全透包装层，避免因 12px 圆角被误判为对话气泡
-                if (
-                  el.matches(
-                    '.agy-shell, .agy-inset-shell, .agy-sheet, .browser-hole-opaque, .browser-hole-ancestor, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"], [data-split-sash], .agy-home, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]'
-                  )
-                ) {
-                  fullWrappers.add(el);
-                  return;
-                }
 
                 // 对话区或顶栏内的渐变遮罩条 / sticky 吸顶条（无论侧边栏是否收起、无论是否全宽，全部清理）
                 if (!inSidebar && (hasGradient || isStickyBar) && (rect.width >= 180 || (hasGradient && rect.top >= -4 && rect.top <= 96 && rect.height <= 64 && rect.right >= vw - 480)) && rect.height <= 240 && !el.matches('[data-testid="user-message-bubble"], .agy-user-bubble')) {
@@ -2557,7 +2878,7 @@
                 if (!node || node.nodeType !== 1) return false;
                 if (
                   node.matches(
-                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
+                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
                   )
                 ) {
                   return true;
@@ -2565,7 +2886,7 @@
                 if (node.matches('[class~="bg-card"]') && node.closest('[data-testid="agent-input-box"], [data-testid="lifted-context-menu-trigger"], [data-testid="user-input-step"]')) {
                   return true;
                 }
-                return Boolean(node.closest('[data-testid="agent-input-box"] [class~="bg-card"], .surface-composer-card, .agy-takeover-card, [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, .artifact-card, .agy-card, .animate-overview-panel, [data-side-panel-body], [data-shittim-topbar="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-section-header="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'));
+                return Boolean(node.closest('[data-testid="agent-input-box"] [class~="bg-card"], .surface-composer-card, .agy-takeover-card, [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, .artifact-card, .agy-card, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-section-header="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'));
               };
 
               const isTopbarOrPaneGradientOverlay = (node) => {
@@ -2723,6 +3044,44 @@
                   }
                 }
               });
+
+              // 补扫新版右上角窗口控制区（custom-window-controls / legacy-window-controls-reserve / 无传统顶栏的悬浮右上控件带）
+              const rightWindowAnchors = document.querySelectorAll(
+                '[data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"]'
+              );
+              const clearTopRightBox = (el) => {
+                if (!el || el.nodeType !== 1 || !isClearableChromeNode(el)) return;
+                if (el.matches(skipCtrlBoundary)) return;
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height < 18 || r.height > 64 || r.width > 420 || r.top < -4 || r.top > 96 || r.bottom <= 0) return;
+                if (r.right < vw - 480) return;
+                const cs = getComputedStyle(el);
+                const hasBg = Boolean(parseRgba(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage.includes("gradient")));
+                if (!hasBg && el.getAttribute("data-shittim-topbar-controls") !== "1") return;
+                if (el.getAttribute("data-shittim-topbar-controls") !== "1") {
+                  el.setAttribute("data-shittim-topbar-controls", "1");
+                }
+                if (isBgEnabled && hasBg) {
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                  el.style.setProperty("background-image", "none", "important");
+                  el.style.setProperty("box-shadow", "none", "important");
+                }
+              };
+              rightWindowAnchors.forEach((anchor) => {
+                if (!anchor || !anchor.isConnected) return;
+                let p = anchor.parentElement;
+                for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
+                  if (p.matches(skipCtrlBoundary) || p.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
+                  clearTopRightBox(p);
+                  if (p.parentElement && p.parentElement !== document.body) {
+                    Array.from(p.parentElement.children).forEach(clearTopRightBox);
+                  }
+                }
+                if (anchor.matches('[data-main-content-header], [data-testid="pane-titlebar-toolbar"]')) {
+                  anchor.querySelectorAll("div, span").forEach(clearTopRightBox);
+                }
+              });
             };
             window.__shittimSyncTopbarControls = () => {
               const c = window.__shittimBgConfig;
@@ -2794,8 +3153,11 @@
               const glassLevel = cur.glassLevel || "standard";
               const showThemeDecorations = cur.showThemeDecorations !== false;
               const showComposerDoodles = cur.showComposerDoodles !== false;
-              const sidebarAnimation = cur.sidebarAnimation === "full" ? "full" : "lite";
+              const sidebarAnimation = normalizeSidebarAnimMode(cur.sidebarAnimation);
               const themeEnabled = isBgEnabled || needUiAlpha;
+              if (window.__shittimAnimSleepController && typeof window.__shittimAnimSleepController.setMode === "function") {
+                window.__shittimAnimSleepController.setMode(themeEnabled ? sidebarAnimation : "off");
+              }
               const processedAssets = themeEnabled && showThemeDecorations ? getProcessedThemeAssets(cur) : null;
               ensureGlassThemeStyle(
                 themeEnabled,
@@ -2809,6 +3171,7 @@
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
               syncMenuCrayonDoodles(themeEnabled && showComposerDoodles, cur.crayonDecorUrls || null);
               applyShittimHomeHero(cur);
+              tagConversationStepBlocks(themeEnabled);
               applyGeminiAvatars(cur);
               if (window.__shittimCursorFx && cur.cursorFx) {
                 const cfxPayload = { ...cur.cursorFx, isNight: useNight };
@@ -2822,18 +3185,45 @@
               const stateKey = [
                 cur.mode,
                 glassLevel,
-                uiAlpha.toFixed(2),
+                needUiAlpha ? "ua1" : "ua0",
                 useNight ? 1 : 0,
                 theme.hostIsDark ? 1 : 0
               ].join("|");
+              const cursorFxSigForFast = cur.cursorFx ? JSON.stringify(cur.cursorFx) : "";
+              const isLiteForFast = glassLevel === "lite" || (sidebarAnimation !== "unleashed" && uiAlpha >= 0.95);
+              __lastAppliedFastMeta = {
+                structuralSig: [
+                  cur.mode,
+                  glassLevel,
+                  isLiteForFast ? 1 : 0,
+                  needUiAlpha ? 1 : 0,
+                  cur.showAvatar !== false ? 1 : 0,
+                  showComposerDoodles ? 1 : 0,
+                  showThemeDecorations ? 1 : 0,
+                  sidebarAnimation,
+                  cur.hostIsDarkHint ? 1 : 0,
+                  cursorFxSigForFast,
+                ].join("|"),
+                isBgEnabled,
+                useNight,
+                isLite: isLiteForFast,
+                themeEnabled,
+                needUiAlpha,
+                lastOpacity: cur.opacity,
+                lastUiOpacity: uiAlpha,
+              };
               const startupNeedAnchors = themeEnabled && Boolean(window.__shittimStartupHydrating) && (
                 !document.querySelector('[data-shittim-topbar="1"]') ||
                 !document.querySelector('[data-shittim-sidebar="1"]')
               );
               if (!forceRescan && !startupNeedAnchors && window.__shittimAppliedKey === stateKey) {
+                if (needUiAlpha) {
+                  updateTaggedUiTargetsAlpha(uiAlpha);
+                }
                 syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
                 syncSidebarFolders(themeEnabled);
                 syncSettingsCapsuleToggles(themeEnabled);
+                tagConversationStepBlocks(themeEnabled);
                 if (typeof window.__shittimCheckStartupHydration === "function") {
                   window.__shittimCheckStartupHydration();
                 }
@@ -2884,6 +3274,7 @@
                   const outG = isNeutral ? chromeRgb[1] : rgba.g;
                   const outB = isNeutral ? chromeRgb[2] : rgba.b;
                   el.setAttribute("data-shittim-ui-target", "1");
+                  uiTargetColorCache.set(el, { outR, outG, outB, baseA: rgba.a, isSideItem: false });
                   el.style.setProperty(
                     "background-color",
                     "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
@@ -2902,6 +3293,7 @@
                   const outG = isNeutral ? chromeRgb[1] : rgba.g;
                   const outB = isNeutral ? chromeRgb[2] : rgba.b;
                   el.setAttribute("data-shittim-ui-target", "1");
+                  uiTargetColorCache.set(el, { outR, outG, outB, baseA: rgba.a, isSideItem: true });
                   el.style.setProperty(
                     "background-color",
                     "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
@@ -3101,6 +3493,9 @@
                   }
                   card.appendChild(wrap);
                 });
+                if (typeof window.__shittimCheckStartupHydration === "function") {
+                  window.__shittimCheckStartupHydration();
+                }
               });
             };
 
@@ -4113,6 +4508,7 @@
               document.querySelectorAll("[data-shittim-section-header='1']").forEach((el) => el.removeAttribute("data-shittim-section-header"));
               document.querySelectorAll("[data-shittim-section-label='1']").forEach((el) => el.removeAttribute("data-shittim-section-label"));
               document.querySelectorAll("[data-shittim-section-btn='1']").forEach((el) => el.removeAttribute("data-shittim-section-btn"));
+              document.querySelectorAll("[data-shittim-section-new-btn='1']").forEach((el) => el.removeAttribute("data-shittim-section-new-btn"));
               document.querySelectorAll("[data-shittim-project-folder='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-project-folder");
                 el.removeAttribute("data-shittim-folder-open");
@@ -4331,40 +4727,206 @@
               return curCfg.mode !== "off" || uiAlphaNow < 0.999;
             };
 
+            const stickyHostMetaCache = typeof WeakMap === "function" ? new WeakMap() : null;
+            const SIDEBAR_SECTION_TITLE_RE = /^(projects|pinned|recents?|recent chats?|conversations?|workspaces?|folders?|archived|favorites?|starred|all chats?|history|项目|置顶|最近|会话|对话|工作区|文件夹|归档)$/i;
+
+            // 文件夹 SVG 形态判定（复用至全量重扫与虚拟滚动增量快速路径，零重复闭包分配）
+            const classifyFolderSvg = (svg) => {
+              const meta = [
+                svg.getAttribute("class") || "",
+                svg.getAttribute("data-lucide") || "",
+                svg.getAttribute("data-icon") || "",
+                svg.getAttribute("aria-label") || ""
+              ].join(" ").toLowerCase();
+              if (/(folder-plus|folder-add|folder-minus|folder-x|folder-search|file-plus|plus|more|dots|ellipsis|chevron|arrow|trash|edit|pencil)/.test(meta)) {
+                return null;
+              }
+              if (/folder-open/.test(meta)) return "open";
+              if (/\bfolder\b/.test(meta)) return "closed";
+
+              const paths = Array.from(svg.querySelectorAll("path")).map((p) => p.getAttribute("d") || "").join(" ");
+              const lines = Array.from(svg.querySelectorAll("line")).map((l) => [l.getAttribute("x1"), l.getAttribute("y1"), l.getAttribute("x2"), l.getAttribute("y2")].join(",")).join(" ");
+              const circles = svg.querySelectorAll("circle").length;
+              if (circles >= 3 && !paths) return null;
+              if (!paths || paths.length < 24) return null;
+              // 排除纯折线小箭头 chevron（如 "M9 18 6-6" / "m6 9 6 6 6-6"）
+              if (/^\s*m\s*[\d.]+[,\s]+[\d.]+(?:\s*l?\s*[-\d.]+[,\s]+[-\d.]+){2,3}\s*$/i.test(paths)) {
+                return null;
+              }
+              if (/(m12\s*10v6|m9\s*13h6|m12\s*11v6|m9\s*14h6|m15\s*19v-6|m12\s*16h6)/i.test(paths) || /12,10,12,16|9,13,15,13/.test(lines)) {
+                return null;
+              }
+              if (/(m6\s*14|1\.5-2\.9|1\.45-2\.9|1\.94\s*2\.86|20a2\s+2\s+0\s+0\s+1-1\.94|9\.24\s*10h20)/i.test(paths)) {
+                return "open";
+              }
+              if (/(h4a2\s+2\s+0\s+0\s+1-2-2v5|v5a2\s+2\s+0\s+0\s+1\s+2-2h3\.9|h3\.93a2|20a2\s+2\s+0\s+0\s+0\s+2-2v8|m4\s+20h16a2|m2\s+6a2\s+2\s+0\s+0\s+1\s+2-2h5l2\s+2|m10\s*4h4|m14\.5\s*3|m20\s*6h-8)/i.test(paths)) {
+                return "closed";
+              }
+              return "unknown";
+            };
+
+            // 虚拟滚动增量快速打标：返回 "handled"（已精准打标或确认纯普通占位/空文案节点无需重扫）或 "rescan"（命中分组头/吸顶条需回退全量同步）
+            const tryIncrementalTagFolderNode = (sidebar, node, sRect) => {
+              if (!node || node.nodeType !== 1) return "handled";
+              if (node.matches('[class*="sticky"], [data-shittim-section-header="1"]') || node.querySelector('[class*="sticky"], [data-shittim-section-header="1"]')) {
+                return "rescan";
+              }
+              const txtShort = (node.textContent || "").replace(/\s+/g, " ").trim();
+              if (txtShort && txtShort.length <= 24 && SIDEBAR_SECTION_TITLE_RE.test(txtShort)) {
+                return "rescan";
+              }
+              // 若新增节点不含任何 svg（例如 "No conversations yet" 空提示、分隔线、虚拟列表 spacer），直接跳过不触发全量重扫
+              const svgs = node.tagName === "SVG" ? [node] : Array.from(node.querySelectorAll("svg"));
+              if (svgs.length === 0) return "handled";
+
+              const sWidth = sRect ? sRect.width : sidebar.getBoundingClientRect().width;
+              for (let i = 0; i < svgs.length; i += 1) {
+                const svg = svgs[i];
+                if (svg.getAttribute("data-shittim-folder-icon") === "1") continue;
+                if (svg.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-section-header="1"]')) {
+                  continue;
+                }
+                const nearBtn = svg.closest("button, a, [role='button']");
+                if (nearBtn) {
+                  const lbl = (nearBtn.getAttribute("aria-label") || nearBtn.textContent || "").trim();
+                  if (/new\s+(conversation|chat)/i.test(lbl)) continue;
+                }
+                const svgKind = classifyFolderSvg(svg);
+                if (svgKind === null) continue;
+                const sr = svg.getBoundingClientRect();
+                if (sr.width < 11 || sr.width > 24 || sr.height < 11 || sr.height > 24) continue;
+
+                // 仅在新增节点内部向上查找单行文件夹容器，保证零跨节点误伤
+                let row = null;
+                let rowRect = null;
+                let curr = svg.parentElement;
+                for (let d = 0; curr && d < 5 && curr !== sidebar && curr !== document.body; d += 1, curr = curr.parentElement) {
+                  if (curr.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
+                  const cr = curr.getBoundingClientRect();
+                  if (cr.width < sWidth * 0.42 || cr.height < 20 || cr.height > 52) {
+                    if (curr === node) break;
+                    continue;
+                  }
+                  if (sr.left - cr.left > 52) {
+                    if (curr === node) break;
+                    continue;
+                  }
+                  const rTxt = (curr.textContent || "").replace(/\s+/g, " ").trim();
+                  if (!rTxt || rTxt.length > 180) {
+                    if (curr === node) break;
+                    continue;
+                  }
+                  row = curr;
+                  rowRect = cr;
+                  if (curr === node) break;
+                }
+                if (!row || !rowRect) continue;
+
+                // 兼容 "unknown" 图标路径：需具备折叠属性、项目 testid 或行内新建项目对话按钮才认定为文件夹行
+                if (svgKind === "unknown") {
+                  const hasMeta = Boolean(
+                    row.matches('[aria-expanded], [data-state], [data-testid*="project" i], [data-testid*="folder" i]') ||
+                    row.querySelector('[aria-expanded], [data-state], [aria-label*="in Project" i], [aria-label*="in Workspace" i], [aria-label*="in Folder" i]')
+                  );
+                  if (!hasMeta) continue;
+                }
+
+                if (row.getAttribute("data-shittim-ui-target") === "1") {
+                  row.style.removeProperty("background-color");
+                  row.removeAttribute("data-shittim-ui-target");
+                }
+                if (row.getAttribute("data-shittim-project-folder") !== "1") {
+                  row.setAttribute("data-shittim-project-folder", "1");
+                }
+                const expNode = row.matches("[aria-expanded]") ? row : row.querySelector("[aria-expanded]");
+                const dsNode = row.matches("[data-state]") ? row : row.querySelector("[data-state]");
+                const expAttr = expNode ? expNode.getAttribute("aria-expanded") : null;
+                const dsAttr = dsNode ? dsNode.getAttribute("data-state") : null;
+                const isOpen = expAttr === "true" || dsAttr === "open" ? true : (expAttr === "false" || dsAttr === "closed" ? false : svgKind === "open");
+                const openVal = isOpen ? "1" : "0";
+                if (row.getAttribute("data-shittim-folder-open") !== openVal) {
+                  row.setAttribute("data-shittim-folder-open", openVal);
+                }
+                if (svg.getAttribute("data-shittim-folder-icon") !== "1") {
+                  svg.setAttribute("data-shittim-folder-icon", "1");
+                }
+                if (
+                  !row.matches('[class*="sticky"], [class*="absolute"], [class*="fixed"]') &&
+                  !(row.style && (row.style.position === "absolute" || row.style.position === "sticky" || row.style.position === "fixed")) &&
+                  row.getAttribute("data-shittim-pos-rel") !== "1"
+                ) {
+                  row.setAttribute("data-shittim-pos-rel", "1");
+                }
+                row.querySelectorAll("button, [role='button']").forEach((btn) => {
+                  if (btn === row || btn.contains(row)) return;
+                  const br = btn.getBoundingClientRect();
+                  if (br.width >= 12 && br.width <= 38 && br.height >= 12 && br.height <= 38 && br.left > rowRect.left + rowRect.width * 0.45) {
+                    if (btn.getAttribute("data-shittim-project-action") !== "1") {
+                      btn.setAttribute("data-shittim-project-action", "1");
+                    }
+                  }
+                });
+              }
+              return "handled";
+            };
+
             const updateSidebarStickyPins = (sidebarEl) => {
               const sb = sidebarEl || document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
               if (!sb) return;
-              const watched = sb.querySelectorAll("[data-shittim-sticky-watch='1']");
+              const watched = Array.isArray(sb.__shittimStickyWatched)
+                ? sb.__shittimStickyWatched
+                : sb.querySelectorAll("[data-shittim-sticky-watch='1']");
               for (let i = 0; i < watched.length; i += 1) {
                 const host = watched[i];
-                const hCs = getComputedStyle(host);
-                if (hCs.position !== "sticky") {
+                if (!host || !host.isConnected) continue;
+                let meta = stickyHostMetaCache ? stickyHostMetaCache.get(host) : null;
+                if (!meta || (meta.sp && !meta.sp.isConnected)) {
+                  const hCs = getComputedStyle(host);
+                  if (hCs.position !== "sticky") {
+                    if (host.hasAttribute("data-shittim-sticky-pinned")) {
+                      host.removeAttribute("data-shittim-sticky-pinned");
+                    }
+                    continue;
+                  }
+                  let sp = host.parentElement;
+                  while (sp && sp !== document.body && sp !== document.documentElement) {
+                    const spCs = getComputedStyle(sp);
+                    const ov = spCs.overflowY;
+                    if ((ov === "auto" || ov === "scroll" || ov === "overlay") && sp.scrollHeight > sp.clientHeight + 2) {
+                      break;
+                    }
+                    if (sp === sb) break;
+                    sp = sp.parentElement;
+                  }
+                  const rawTop = parseFloat(hCs.top);
+                  meta = {
+                    sp: sp && sp !== document.body && sp !== document.documentElement ? sp : null,
+                    stickyTop: Number.isFinite(rawTop) ? rawTop : 0
+                  };
+                  if (stickyHostMetaCache && meta.sp) {
+                    stickyHostMetaCache.set(host, meta);
+                  }
+                }
+                const sp = meta.sp;
+                if (!sp || sp.scrollTop <= 2) {
                   if (host.hasAttribute("data-shittim-sticky-pinned")) {
                     host.removeAttribute("data-shittim-sticky-pinned");
                   }
                   continue;
                 }
-                let sp = host.parentElement;
-                while (sp && sp !== document.body && sp !== document.documentElement) {
-                  const spCs = getComputedStyle(sp);
-                  const ov = spCs.overflowY;
-                  if ((ov === "auto" || ov === "scroll" || ov === "overlay") && sp.scrollHeight > sp.clientHeight + 2) {
-                    break;
-                  }
-                  if (sp === sb) break;
-                  sp = sp.parentElement;
-                }
-                if (!sp || sp === document.body || sp === document.documentElement || sp.scrollTop <= 2) {
-                  if (host.hasAttribute("data-shittim-sticky-pinned")) {
-                    host.removeAttribute("data-shittim-sticky-pinned");
-                  }
-                  continue;
-                }
-                const rawTop = parseFloat(hCs.top);
-                const stickyTop = Number.isFinite(rawTop) ? rawTop : 0;
+                const stickyTop = meta.stickyTop;
                 const hostRect = host.getBoundingClientRect();
                 const spRect = sp.getBoundingClientRect();
-                const pinned = hostRect.height > 0 && hostRect.top <= spRect.top + stickyTop + 3;
+                let overlappedByNext = false;
+                let probe = host.nextElementSibling || (host.parentElement && host.parentElement !== sp ? host.parentElement.nextElementSibling : null);
+                for (let step = 0; probe && step < 2; step += 1, probe = probe.nextElementSibling) {
+                  const pr = probe.getBoundingClientRect();
+                  if (pr.height > 0 && pr.top < hostRect.bottom - 2) {
+                    overlappedByNext = true;
+                    break;
+                  }
+                }
+                const pinned = hostRect.height > 0 && (hostRect.top <= spRect.top + stickyTop + 6 || overlappedByNext);
                 if (pinned) {
                   if (host.getAttribute("data-shittim-sticky-pinned") !== "1") {
                     host.setAttribute("data-shittim-sticky-pinned", "1");
@@ -4402,9 +4964,12 @@
               if (!sidebar.dataset.shittimFolderObserved) {
                 sidebar.dataset.shittimFolderObserved = "1";
                 let folderRaf = 0;
+                let folderThrottleTimer = 0;
+                let scrollingUntil = 0;
                 const folderObs = new MutationObserver((mutations) => {
                   const themeActive = resolveFolderThemeActive();
                   let needFolderRescan = false;
+                  const pendingFolderNodes = [];
                   if (Array.isArray(mutations)) {
                     for (let i = 0; i < mutations.length; i += 1) {
                       const m = mutations[i];
@@ -4450,10 +5015,10 @@
                                 }
                               }
                               if (rows.length > 1 || n.children.length > 2 || n.querySelector('[data-shittim-project-folder="1"], [data-shittim-section-header="1"]')) {
-                                needFolderRescan = true;
+                                pendingFolderNodes.push(n);
                               }
                             } else {
-                              needFolderRescan = true;
+                              pendingFolderNodes.push(n);
                             }
                           }
                         }
@@ -4463,10 +5028,12 @@
                         for (let j = 0; j < removed.length; j += 1) {
                           const rn = removed[j];
                           if (!rn || rn.nodeType !== 1) continue;
-                          const isPureRow =
-                            (rn.matches && rn.matches(SIDEBAR_ROW_SEL)) ||
-                            (rn.querySelectorAll && rn.querySelectorAll(SIDEBAR_ROW_SEL).length === 1 && rn.children.length <= 2);
-                          if (!isPureRow) {
+                          // 虚拟滚动移除旧行或旧文件夹节点无需全量重扫；仅在移除分组头或吸顶锚点时才重扫
+                          const removedStructuralAnchor = Boolean(
+                            (rn.matches && rn.matches('[data-shittim-section-header="1"], [data-shittim-sticky-watch="1"]')) ||
+                            (rn.querySelector && rn.querySelector('[data-shittim-section-header="1"], [data-shittim-sticky-watch="1"]'))
+                          );
+                          if (removedStructuralAnchor) {
                             needFolderRescan = true;
                             break;
                           }
@@ -4482,7 +5049,29 @@
                   } else {
                     needFolderRescan = true;
                   }
-                  if (!needFolderRescan || folderRaf) return;
+
+                  // 优先走 O(新增节点) 增量快速打标，虚拟列表滚动密集文件夹与空文案占位时零全量重扫
+                  if (themeActive && !needFolderRescan && pendingFolderNodes.length > 0) {
+                    const sbRectNow = sidebar.getBoundingClientRect();
+                    for (let i = 0; i < pendingFolderNodes.length; i += 1) {
+                      if (tryIncrementalTagFolderNode(sidebar, pendingFolderNodes[i], sbRectNow) === "rescan") {
+                        needFolderRescan = true;
+                        break;
+                      }
+                    }
+                  }
+
+                  if (!needFolderRescan) return;
+                  // 仅用纯内存时间戳判定滚动期节流，绝不在 sidebar 根节点写属性避免触发整侧栏树 Style Invalidation
+                  if (Date.now() < scrollingUntil) {
+                    if (folderThrottleTimer) return;
+                    folderThrottleTimer = setTimeout(() => {
+                      folderThrottleTimer = 0;
+                      syncSidebarFolders(resolveFolderThemeActive());
+                    }, 140);
+                    return;
+                  }
+                  if (folderRaf) return;
                   folderRaf = requestAnimationFrame(() => {
                     folderRaf = 0;
                     syncSidebarFolders(resolveFolderThemeActive());
@@ -4496,6 +5085,7 @@
                 });
                 let stickyScrollRaf = 0;
                 sidebar.addEventListener("scroll", () => {
+                  scrollingUntil = Date.now() + 200;
                   if (stickyScrollRaf) return;
                   stickyScrollRaf = requestAnimationFrame(() => {
                     stickyScrollRaf = 0;
@@ -4512,6 +5102,7 @@
               const nextHeaders = new Set();
               const nextLabels = new Set();
               const nextSectionBtns = new Set();
+              const nextSectionNewBtns = new Set();
               const nextFolders = new Map();
               const nextProjectActions = new Set();
               const nextFolderIcons = new Set();
@@ -4519,6 +5110,7 @@
               // 1. 识别侧栏分组标题栏（Projects 及同级 Pinned / Recents / Conversations 等）
               const sectionTitleRe = /^(projects|pinned|recents?|recent chats?|conversations?|workspaces?|folders?|archived|favorites?|starred|all chats?|history|项目|置顶|最近|会话|对话|工作区|文件夹|归档)$/i;
               const projectSectionRe = /^(projects|workspaces?|folders?|项目|工作区|文件夹)$/i;
+              const sectionNewBtnRe = /(new\s+(?:conversation|chat)|新建对话|新建会话)/i;
               let projectsHeaderBottom = -1;
 
               const getDirectText = (node) => {
@@ -4531,6 +5123,17 @@
                 return txt.replace(/\s+/g, " ").trim();
               };
 
+              const isCompactNewConvBtn = (btn) => {
+                if (!btn || btn.nodeType !== 1) return false;
+                const meta = [
+                  btn.getAttribute("aria-label") || "",
+                  btn.getAttribute("title") || "",
+                  btn.getAttribute("data-tooltip") || "",
+                  btn.getAttribute("data-testid") || ""
+                ].join(" ");
+                return sectionNewBtnRe.test(meta);
+              };
+
               sidebar.querySelectorAll("span, div, p, h2, h3, h4, label, button").forEach((el) => {
                 if (el.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
                 if (el.childElementCount > 2) return;
@@ -4541,15 +5144,25 @@
                 const r = el.getBoundingClientRect();
                 if (r.width <= 0 || r.height <= 0 || r.height > 36) return;
 
+                // 向上放宽至 5 层以覆盖新版侧栏的嵌套标题行，且绝不在左侧折叠按钮上提前 break 而漏掉右侧 +/排序按钮
                 let headerRow = null;
                 let p = el;
-                for (let d = 0; p && d <= 2 && p !== sidebar && p !== document.body; d += 1, p = p.parentElement) {
+                for (let d = 0; p && d <= 5 && p !== sidebar && p !== document.body; d += 1, p = p.parentElement) {
+                  if (p.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
                   const pr = p.getBoundingClientRect();
-                  if (pr.width >= sRect.width * 0.42 && pr.height >= 14 && pr.height <= 48 && !p.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) {
+                  if (pr.height < 14 || pr.height > 56) {
+                    if (pr.height > 56) break;
+                    continue;
+                  }
+                  if (pr.width >= sRect.width * 0.42) {
                     const totalTxt = (p.textContent || "").replace(/\s+/g, " ").trim();
                     if (totalTxt.length <= 48) {
                       headerRow = p;
-                      if (p.querySelector("button, [role='button'], svg")) {
+                      const isSelfTriggerBtn = p.matches('button, [role="button"]');
+                      const hasActionSiblingBtn = Array.from(p.querySelectorAll("button, a, [role='button']")).some(
+                        (b) => b !== el && !b.contains(el) && b !== p
+                      );
+                      if (!isSelfTriggerBtn && hasActionSiblingBtn && pr.width >= sRect.width * 0.72) {
                         break;
                       }
                     }
@@ -4562,16 +5175,35 @@
                 if (projectSectionRe.test(rawTxt)) {
                   projectsHeaderBottom = Math.max(projectsHeaderBottom, headerRow.getBoundingClientRect().bottom);
                 }
-                headerRow.querySelectorAll("button, [role='button']").forEach((btn) => {
+                headerRow.querySelectorAll("button, a, [role='button']").forEach((btn) => {
                   if (btn === el || btn.contains(el)) return;
                   const br = btn.getBoundingClientRect();
-                  if (br.width < 12 || br.width > 38 || br.height < 12 || br.height > 38) return;
+                  if (br.width < 12 || br.width > 42 || br.height < 12 || br.height > 42) return;
                   const bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
                   if (bTxt.length <= 2) {
                     nextSectionBtns.add(btn);
+                    if (isCompactNewConvBtn(btn)) {
+                      nextSectionNewBtns.add(btn);
+                    }
                   }
                 });
               });
+
+              // 兜底保护：侧栏内任何小型图标级 New Conversation/New Chat 按钮（非顶部宽大主按钮）统一归入微斜切分组按钮，严禁命中大横幅斜切规则
+              sidebar
+                .querySelectorAll('button, a, [role="button"]')
+                .forEach((btn) => {
+                  if (nextSectionBtns.has(btn) || btn.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
+                  if (!isCompactNewConvBtn(btn)) return;
+                  const meta = (btn.getAttribute("aria-label") || btn.getAttribute("title") || btn.getAttribute("data-testid") || "").toLowerCase();
+                  if (/in\s+(project|folder|workspace)|in-project|project-new/.test(meta)) return;
+                  const br = btn.getBoundingClientRect();
+                  const bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+                  if (br.width >= 12 && br.width <= 44 && br.height >= 12 && br.height <= 44 && bTxt.length <= 2) {
+                    nextSectionBtns.add(btn);
+                    nextSectionNewBtns.add(btn);
+                  }
+                });
 
               const isInsideHeader = (node) => {
                 for (const h of nextHeaders) {
@@ -4580,41 +5212,7 @@
                 return false;
               };
 
-              // 2. 识别项目文件夹行、定制双态图标与行内 + / ⋮ 操作按钮（3 级稳健识别）
-              const classifyFolderSvg = (svg) => {
-                const meta = [
-                  svg.getAttribute("class") || "",
-                  svg.getAttribute("data-lucide") || "",
-                  svg.getAttribute("data-icon") || "",
-                  svg.getAttribute("aria-label") || ""
-                ].join(" ").toLowerCase();
-                if (/(folder-plus|folder-add|folder-minus|folder-x|folder-search|file-plus|plus|more|dots|ellipsis|chevron|arrow|trash|edit|pencil)/.test(meta)) {
-                  return null;
-                }
-                if (/folder-open/.test(meta)) return "open";
-                if (/\bfolder\b/.test(meta)) return "closed";
-
-                const paths = Array.from(svg.querySelectorAll("path")).map((p) => p.getAttribute("d") || "").join(" ");
-                const lines = Array.from(svg.querySelectorAll("line")).map((l) => [l.getAttribute("x1"), l.getAttribute("y1"), l.getAttribute("x2"), l.getAttribute("y2")].join(",")).join(" ");
-                const circles = svg.querySelectorAll("circle").length;
-                if (circles >= 3 && !paths) return null;
-                if (!paths || paths.length < 24) return null;
-                // 排除纯折线小箭头 chevron（如 "M9 18 6-6" / "m6 9 6 6 6-6"）
-                if (/^\s*m\s*[\d.]+[,\s]+[\d.]+(?:\s*l?\s*[-\d.]+[,\s]+[-\d.]+){2,3}\s*$/i.test(paths)) {
-                  return null;
-                }
-                if (/(m12\s*10v6|m9\s*13h6|m12\s*11v6|m9\s*14h6|m15\s*19v-6|m12\s*16h6)/i.test(paths) || /12,10,12,16|9,13,15,13/.test(lines)) {
-                  return null;
-                }
-                if (/(m6\s*14|1\.5-2\.9|1\.45-2\.9|1\.94\s*2\.86|20a2\s+2\s+0\s+0\s+1-1\.94|9\.24\s*10h20)/i.test(paths)) {
-                  return "open";
-                }
-                if (/(h4a2\s+2\s+0\s+0\s+1-2-2v5|v5a2\s+2\s+0\s+0\s+1\s+2-2h3\.9|h3\.93a2|20a2\s+2\s+0\s+0\s+0\s+2-2v8|m4\s+20h16a2|m2\s+6a2\s+2\s+0\s+0\s+1\s+2-2h5l2\s+2|m10\s*4h4|m14\.5\s*3|m20\s*6h-8)/i.test(paths)) {
-                  return "closed";
-                }
-                return "unknown";
-              };
-
+              // 2. 识别项目文件夹行、定制双态图标与行内 + / ⋮ 操作按钮（复用顶层 classifyFolderSvg）
               const isLayoutPositionedWrapper = (node) => {
                 if (!node || node.nodeType !== 1) return false;
                 if (node.style && (node.style.transform || node.style.top || node.style.bottom)) {
@@ -4973,6 +5571,7 @@
               syncBoolSet("data-shittim-section-header", nextHeaders);
               syncBoolSet("data-shittim-section-label", nextLabels);
               syncBoolSet("data-shittim-section-btn", nextSectionBtns);
+              syncBoolSet("data-shittim-section-new-btn", nextSectionNewBtns);
               syncBoolSet("data-shittim-project-action", nextProjectActions);
               syncBoolSet("data-shittim-folder-icon", nextFolderIcons);
 
@@ -5007,7 +5606,7 @@
               const nextStickyWatch = new Set();
               const findStickyHost = (el) => {
                 let cur = el;
-                for (let d = 0; cur && d <= 2 && cur !== sidebar && cur !== document.body; d += 1, cur = cur.parentElement) {
+                for (let d = 0; cur && d <= 5 && cur !== sidebar && cur !== document.body; d += 1, cur = cur.parentElement) {
                   if (d > 0) {
                     if (cur.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
                     let multiFolders = 0;
@@ -5031,6 +5630,17 @@
                 const sh = findStickyHost(el);
                 if (sh) nextStickyWatch.add(sh);
               });
+              // 仅按 [class*="sticky"] 轻量兜底捕获吸顶标题条，避免全侧栏数百个普通 div 的 getComputedStyle 开销
+              sidebar.querySelectorAll('[class*="sticky"]').forEach((cand) => {
+                if (nextStickyWatch.has(cand)) return;
+                if (cand.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row') || cand.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
+                if (getComputedStyle(cand).position !== "sticky") return;
+                const cr = cand.getBoundingClientRect();
+                if (cr.width >= sRect.width * 0.42 && cr.height >= 14 && cr.height <= 64) {
+                  nextStickyWatch.add(cand);
+                }
+              });
+              sidebar.__shittimStickyWatched = Array.from(nextStickyWatch);
               syncBoolSet("data-shittim-sticky-watch", nextStickyWatch);
               document.querySelectorAll("[data-shittim-sticky-pinned='1']").forEach((el) => {
                 if (!nextStickyWatch.has(el)) {
@@ -5424,10 +6034,11 @@
               if (window.__shittimAvatarTimer) return;
               const runQuickSync = () => {
                 const cur = window.__shittimBgConfig;
+                const active = Boolean(cur && (cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999));
                 applyShittimHomeHero(cur);
+                tagConversationStepBlocks(active);
                 applyGeminiAvatars(cur);
                 if (cur && cur.showComposerDoodles !== false && !document.querySelector(".shittim-composer-doodles")) {
-                  const active = cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999;
                   syncComposerDoodles(active, cur.composerDecorUrl || "");
                 }
               };
@@ -5523,7 +6134,7 @@
              * 绝不直接修改 React 管理的 textContent 或移除原节点，避免切换会话时触发 React removeChild 异常。
              * 呼吸光晕使用预渲染双层静态贴图 + 纯 GPU opacity 动画，零每帧 filter: drop-shadow 重绘。
              */
-            const ensureHomeHeroStyle = (baseUrl, glowUrl, isNight, breatheEnabled, greetingText) => {
+            const ensureHomeHeroStyle = (baseUrl, glowUrl, isNight, breatheEnabled, greetingText, isUnleashed = false) => {
               let styleEl = document.getElementById("shittim-home-hero-style");
               if (!styleEl && document.head) {
                 styleEl = document.createElement("style");
@@ -5583,9 +6194,15 @@
                   "  will-change: opacity;",
                   "  animation: shittim-home-mark-glow-breathe 3.8s ease-in-out infinite !important;",
                   "}",
-                  'html[data-shittim-hidden="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after {',
-                  "  animation-play-state: paused !important;",
-                  "}"
+                  isUnleashed
+                    ? ""
+                    : [
+                        'html[data-shittim-hidden="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after, ' +
+                          'html[data-shittim-anim-sleep="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after {',
+                        "  animation-play-state: paused !important;",
+                        "  will-change: auto !important;",
+                        "}"
+                      ].join(" ")
                 ].join(" ") : "",
                 '[data-shittim-home-greeting="1"] {',
                 "  color: transparent !important;",
@@ -5628,41 +6245,6 @@
              * - 文案随 Arona（白天）/ Plana（夜晚）双人格自动切换
              */
             const applyShittimHomeHero = (latestCfg) => {
-              const theme = resolveShittimTheme(latestCfg);
-              const rawLang = String((typeof navigator !== "undefined" && navigator.language) || document.documentElement.lang || "en").toLowerCase();
-              const isZh = rawLang.startsWith("zh");
-              const greetingText = theme.persona === "plana"
-                ? (isZh ? "连接稳定，老师。什亭之箱待命中，请下达指令。" : "Connection stable, Sensei. Shittim Chest is standing by.")
-                : (isZh ? "老师，什亭之箱已就绪，今天要构筑什么？" : "Sensei, Shittim Chest is ready. What should we build today?");
-
-              const rawSchaleUrl = latestCfg && latestCfg.schaleUrl ? latestCfg.schaleUrl : "";
-              const markAssets = getProcessedSchaleMarkAssets(rawSchaleUrl);
-              const markBaseUrl = markAssets
-                ? (theme.isNight ? (markAssets.nightBaseUrl || rawSchaleUrl) : (markAssets.dayBaseUrl || rawSchaleUrl))
-                : rawSchaleUrl;
-              const markGlowUrl = markAssets
-                ? (theme.isNight ? (markAssets.nightGlowUrl || "") : (markAssets.dayGlowUrl || ""))
-                : "";
-              const breatheEnabled = !latestCfg || latestCfg.showThemeDecorations !== false;
-
-              ensureHomeHeroStyle(markBaseUrl, markGlowUrl, theme.isNight, breatheEnabled, greetingText);
-
-              const clearHomeLogoMarks = (keepLogo, keepWrap) => {
-                document.querySelectorAll('[data-shittim-home-logo="1"]').forEach((el) => {
-                  if (el !== keepLogo) {
-                    el.removeAttribute("data-shittim-home-logo");
-                  }
-                });
-                document.querySelectorAll('[data-shittim-home-logo-wrap="1"]').forEach((el) => {
-                  if (el !== keepWrap) {
-                    el.removeAttribute("data-shittim-home-logo-wrap");
-                    el.removeAttribute("data-shittim-home-logo-dual");
-                    el.style.removeProperty("--shittim-logo-cx");
-                    el.style.removeProperty("--shittim-logo-cy");
-                  }
-                });
-              };
-
               const pickVisibleScopeRoot = () => {
                 const selectors = [".agy-home", '[data-main-content-body]', 'div[data-testid="conversation-view"]'];
                 for (let s = 0; s < selectors.length; s += 1) {
@@ -5681,6 +6263,56 @@
               const scopeRoot = pickVisibleScopeRoot();
               if (!scopeRoot) return;
 
+              const hasConvMessages = Boolean(
+                scopeRoot.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root], [data-testid="interaction-takeover-card"]')
+              );
+              // 已有真实对话消息且无残留首页标记时 O(1) 快速退出，跳过样式拼接与首页节点遍历
+              if (
+                hasConvMessages &&
+                !document.querySelector('[data-shittim-home-greeting="1"], [data-shittim-home-logo="1"]')
+              ) {
+                return;
+              }
+
+              const theme = resolveShittimTheme(latestCfg);
+              const rawLang = String((typeof navigator !== "undefined" && navigator.language) || document.documentElement.lang || "en").toLowerCase();
+              const isZh = rawLang.startsWith("zh");
+              const greetingText = theme.persona === "plana"
+                ? (isZh ? "连接稳定，老师。什亭之箱待命中，请下达指令。" : "Connection stable, Sensei. Shittim Chest is standing by.")
+                : (isZh ? "老师，什亭之箱已就绪，今天要构筑什么？" : "Sensei, Shittim Chest is ready. What should we build today?");
+
+              const rawSchaleUrl = latestCfg && latestCfg.schaleUrl ? latestCfg.schaleUrl : "";
+              const markAssets = getProcessedSchaleMarkAssets(rawSchaleUrl);
+              const markBaseUrl = markAssets
+                ? (theme.isNight ? (markAssets.nightBaseUrl || rawSchaleUrl) : (markAssets.dayBaseUrl || rawSchaleUrl))
+                : rawSchaleUrl;
+              const markGlowUrl = markAssets
+                ? (theme.isNight ? (markAssets.nightGlowUrl || "") : (markAssets.dayGlowUrl || ""))
+                : "";
+              const heroAnimMode = normalizeSidebarAnimMode(latestCfg && latestCfg.sidebarAnimation);
+              const isHeroUnleashed = heroAnimMode === "unleashed";
+              const breatheEnabled =
+                (!latestCfg || latestCfg.showThemeDecorations !== false) &&
+                (heroAnimMode === "smart" || heroAnimMode === "full" || isHeroUnleashed);
+
+              ensureHomeHeroStyle(markBaseUrl, markGlowUrl, theme.isNight, breatheEnabled, greetingText, isHeroUnleashed);
+
+              const clearHomeLogoMarks = (keepLogo, keepWrap) => {
+                document.querySelectorAll('[data-shittim-home-logo="1"]').forEach((el) => {
+                  if (el !== keepLogo) {
+                    el.removeAttribute("data-shittim-home-logo");
+                  }
+                });
+                document.querySelectorAll('[data-shittim-home-logo-wrap="1"]').forEach((el) => {
+                  if (el !== keepWrap) {
+                    el.removeAttribute("data-shittim-home-logo-wrap");
+                    el.removeAttribute("data-shittim-home-logo-dual");
+                    el.style.removeProperty("--shittim-logo-cx");
+                    el.style.removeProperty("--shittim-logo-cy");
+                  }
+                });
+              };
+
               const isGreetingText = (txt) => {
                 if (!txt || txt.length > 160) return false;
                 return (
@@ -5690,10 +6322,6 @@
                   /^(?:嗨|你好|早上好|下午好|晚上好|欢迎回来|很高兴见到你)[，,\s]+.*(?:今天|接下来|继续|开始|构建|做|写|开发).*$/i.test(txt)
                 );
               };
-
-              const hasConvMessages = Boolean(
-                scopeRoot.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root], [data-testid="interaction-takeover-card"]')
-              );
               const isValidGreetCandidate = (el) => {
                 if (!el || el.closest('[role="navigation"], [data-testid="conversation-list-sidebar"], [role="dialog"], [role="menu"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], [role="article"], button, [role="button"], a')) {
                   return false;
@@ -5851,6 +6479,144 @@
               }
             };
 
+            const STEP_TRIGGER_TEXT_RE = /^(?:thinking|thought(?:\s+for\b|\b)|working|worked\s+for\b|analyzing|planning|思考中|已思考|思考了|正在处理|正在工作|已处理|已工作)/i;
+            const STEP_STATUS_TEXT_RE = /^(?:thinking(?:\.{1,3}|…)?|working(?:\.{1,3}|…)?|thought\s+for\s+\S+.*|worked\s+for\s+\S+.*|analyzing(?:\.{1,3}|…)?|planning(?:\.{1,3}|…)?|思考中(?:…|\.{1,3})?|正在处理(?:…|\.{1,3})?|正在工作(?:…|\.{1,3})?|思考了.+|已思考.+|已工作.+)$/i;
+
+            /**
+             * 为新版 Antigravity 中 Thinking / Working / Thought / Worked 步骤标题、实时状态条与展开面板打轻量标记，
+             * 使步骤区采用「什亭 OS 轨迹日志」轻风格，彻底与正式 AI 回复卡片区分开，严禁误伤正式回复、用户气泡或工具/文件芯片按钮。
+             */
+            const tagConversationStepBlocks = (enabled) => {
+              const clearAll = () => {
+                document.querySelectorAll('[data-shittim-step-trigger="1"]').forEach((el) => el.removeAttribute("data-shittim-step-trigger"));
+                document.querySelectorAll('[data-shittim-step-block="1"]').forEach((el) => el.removeAttribute("data-shittim-step-block"));
+                document.querySelectorAll('[data-shittim-step-body="1"]').forEach((el) => el.removeAttribute("data-shittim-step-body"));
+                document.querySelectorAll('[data-shittim-step-status="1"]').forEach((el) => el.removeAttribute("data-shittim-step-status"));
+              };
+              if (!enabled) {
+                clearAll();
+                return;
+              }
+              const conv = pickActiveConversationView();
+              if (!conv) return;
+
+              const nextTriggers = new Set();
+              const nextBlocks = new Set();
+              const nextBodies = new Set();
+              const nextStatuses = new Set();
+
+              const isUnsafeStepContainer = (el) => {
+                if (!el || el.nodeType !== 1 || el === conv || el === document.body) return true;
+                if (
+                  el.matches(
+                    '.shittim-discord-turn, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]'
+                  )
+                ) {
+                  return true;
+                }
+                if (el.querySelector('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]')) {
+                  return true;
+                }
+                return false;
+              };
+
+              const markTriggerAndPanel = (triggerEl, isExplicitTestId) => {
+                if (!triggerEl || triggerEl.nodeType !== 1) return;
+                if (triggerEl.closest('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"]')) {
+                  return;
+                }
+                nextTriggers.add(triggerEl);
+
+                // 若 trigger 自身就是包裹整个折叠块的容器（如 worked-for-collapsible / tool-group-collapsible）
+                if (
+                  isExplicitTestId &&
+                  !triggerEl.matches('button, [role="button"], summary') &&
+                  !isUnsafeStepContainer(triggerEl)
+                ) {
+                  nextBlocks.add(triggerEl);
+                }
+
+                // 查找紧邻的展开内容面板（仅限共享紧凑折叠容器或明确 region/open-state 的直接兄弟节点）
+                const parent = triggerEl.parentElement;
+                const sibling = triggerEl.nextElementSibling;
+                if (
+                  sibling &&
+                  !isUnsafeStepContainer(sibling) &&
+                  !sibling.matches('.shittim-gemini-header, button, [role="button"]') &&
+                  !sibling.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')
+                ) {
+                  const isCollapsibleParent = Boolean(
+                    parent &&
+                    !isUnsafeStepContainer(parent) &&
+                    (parent.hasAttribute("data-state") ||
+                      parent.tagName === "DETAILS" ||
+                      parent.matches('[data-testid*="thinking" i], [data-testid*="worked" i], [data-testid*="working" i], [data-testid*="collapsible" i]') ||
+                      (parent.children.length <= 2 && parent.firstElementChild === triggerEl))
+                  );
+                  const isExplicitPanel = Boolean(
+                    sibling.matches('[role="region"], [data-state="open"], [data-testid*="thinking" i], [data-testid*="worked" i], [data-testid*="working" i], [data-testid*="step" i]')
+                  );
+                  if (isCollapsibleParent || isExplicitPanel) {
+                    nextBodies.add(sibling);
+                    if (isCollapsibleParent && parent.children.length <= 2) {
+                      nextBlocks.add(parent);
+                    }
+                  }
+                }
+              };
+
+              conv
+                .querySelectorAll('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]')
+                .forEach((el) => markTriggerAndPanel(el, true));
+
+              const candidates = conv.querySelectorAll('button, [role="button"], summary, [aria-expanded], [data-state]');
+              for (let i = 0; i < candidates.length; i += 1) {
+                const el = candidates[i];
+                if (nextTriggers.has(el)) continue;
+                if (el.closest('pre, code, table, [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]')) {
+                  continue;
+                }
+                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                if (!txt || txt.length > 72) continue;
+                if (STEP_TRIGGER_TEXT_RE.test(txt)) {
+                  markTriggerAndPanel(el, false);
+                }
+              }
+
+              // 识别暴露在折叠器外部的实时状态 div（如 Working / Thinking 渲染在 div.leading-relaxed 上，避免命中正式回复重卡片）
+              const statusCandidates = conv.querySelectorAll('div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [data-markdown-root], [class*="prose"]');
+              for (let i = 0; i < statusCandidates.length; i += 1) {
+                const el = statusCandidates[i];
+                if (el.closest('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"], pre, code, table')) {
+                  continue;
+                }
+                if (el.querySelector('ul, ol, pre, table, blockquote, h1, h2, h3, h4')) {
+                  continue;
+                }
+                if (el.querySelectorAll('p').length > 1) {
+                  continue;
+                }
+                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                if (!txt || txt.length > 56) continue;
+                if (STEP_STATUS_TEXT_RE.test(txt)) {
+                  nextStatuses.add(el);
+                }
+              }
+
+              const syncAttrSet = (attr, set) => {
+                conv.querySelectorAll("[" + attr + "='1']").forEach((el) => {
+                  if (!set.has(el)) el.removeAttribute(attr);
+                });
+                set.forEach((el) => {
+                  if (el.getAttribute(attr) !== "1") el.setAttribute(attr, "1");
+                });
+              };
+              syncAttrSet("data-shittim-step-trigger", nextTriggers);
+              syncAttrSet("data-shittim-step-block", nextBlocks);
+              syncAttrSet("data-shittim-step-body", nextBodies);
+              syncAttrSet("data-shittim-step-status", nextStatuses);
+            };
+
             const applyGeminiAvatars = (latestCfg) => {
               const profile = resolveShittimAvatarProfile(latestCfg);
               const activeAvatarUrl = profile.url;
@@ -5869,7 +6635,35 @@
 
               if (!conv.dataset.shittimConvRootObserved) {
                 conv.dataset.shittimConvRootObserved = "1";
-                const rootObs = new MutationObserver(scheduleAvatarOnly);
+                const rootObs = new MutationObserver((mutations) => {
+                  // O(1) 流式输出快速过滤：Markdown/代码块高频打字变更与自注入头栏不触发全回合扫描
+                  let needSync = false;
+                  for (let i = 0; i < mutations.length; i += 1) {
+                    const m = mutations[i];
+                    const tEl = m.target && m.target.nodeType === 1 ? m.target : null;
+                    if (tEl && tEl.closest('[data-markdown-root], pre, code, .shittim-gemini-header')) {
+                      continue;
+                    }
+                    const added = m.addedNodes;
+                    if (added && added.length > 0) {
+                      for (let j = 0; j < added.length; j += 1) {
+                        const an = added[j];
+                        if (!an || an.nodeType !== 1) continue;
+                        if (an.classList && (an.classList.contains("shittim-gemini-header") || an.classList.contains("shittim-composer-doodles"))) {
+                          continue;
+                        }
+                        needSync = true;
+                        break;
+                      }
+                    } else if (m.removedNodes && m.removedNodes.length > 0) {
+                      needSync = true;
+                    }
+                    if (needSync) break;
+                  }
+                  if (needSync) {
+                    scheduleAvatarOnly();
+                  }
+                });
                 rootObs.observe(conv, { childList: true, subtree: true });
                 if (typeof ResizeObserver === "function") {
                   const rObs = new ResizeObserver(scheduleAvatarOnly);
@@ -6029,8 +6823,6 @@
                 }
 
                 turnEl.classList.add("shittim-discord-turn");
-                // 清理旧版直接散落注入的子节点，统一收拢进独立头栏 .shittim-gemini-header
-                turnEl.querySelectorAll(":scope > .shittim-gemini-avatar-col, :scope > .shittim-gemini-name-row, :scope > .shittim-gemini-model-row").forEach((el) => el.remove());
 
                 let headerEl = turnEl.querySelector(":scope > .shittim-gemini-header");
                 if (!headerEl) {
@@ -6293,18 +7085,29 @@
                 }, 140);
               };
 
-              // 仅在点击切换面板/会话或窗口缩放时低频补扫，待机与打字流式输出期间 0 消耗
+              // 仅在必要区域滚动/点击或窗口缩放时低频补扫，待机与打字流式输出期间零无效重扫
               window.addEventListener("scroll", (ev) => {
-                scheduleAvatarOnly();
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 if (t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
-                  scheduleStalePopupCleanup("sidebar-scroll", null);
+                  if (document.querySelector("[data-radix-popper-content-wrapper]")) {
+                    scheduleStalePopupCleanup("sidebar-scroll", null);
+                  }
+                  return;
+                }
+                if (!t || t === document.documentElement || t === document.body || t.closest('[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]')) {
+                  scheduleAvatarOnly();
                 }
               }, { capture: true, passive: true });
               let clickSyncTimer = 0;
               window.addEventListener("click", (ev) => {
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 const inSidebarClick = Boolean(t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]'));
+                const inPureContentClick = Boolean(
+                  t &&
+                  !inSidebarClick &&
+                  !t.closest('button, [role="button"], a, [role="menuitem"], [role="tab"], [role="switch"], [data-shittim-topbar="1"], [data-shittim-topbar-controls="1"]') &&
+                  t.closest('textarea, input, [contenteditable="true"], [data-markdown-root], pre, code')
+                );
                 if (inSidebarClick) {
                   requestAnimationFrame(() => {
                     syncSidebarFolders(resolveFolderThemeActive());
@@ -6315,6 +7118,9 @@
                   // menu click handled by debounced sync below
                 } else if (t) {
                   scheduleStalePopupCleanup("conv-click", t);
+                }
+                if (inPureContentClick) {
+                  return;
                 }
                 requestAnimationFrame(() => {
                   if (typeof window.__shittimSyncTopbarControls === "function") {
@@ -6360,42 +7166,200 @@
                 scheduleStalePopupCleanup("window-blur", null);
               });
               window.addEventListener("resize", scheduleDebouncedRescan, { passive: true });
-              setTimeout(() => syncSidebarFolders(resolveFolderThemeActive()), 650);
 
-              // 启动期轻量挂载监听：React 冷启动异步挂载顶栏、侧栏文件夹与主页徽标/欢迎语期间自动补扫，就绪后即刻断开（待机零开销）
+              // 启动期轻量挂载监听：延迟到 window.__shittimRuntime.apply() 写入配置后再激活，彻底消除“配置未到即提前断开”缺陷；
+              // 覆盖右上角控件带黑底、传统顶栏、侧栏文件夹、输入框涂鸦、主页 Hero 与直达对话页（气泡/头像/步骤日志），就绪后即刻断开（待机零开销）。
               (() => {
-                const startAt = Date.now();
                 const MAX_HYDRATE_MS = 20000;
+                const SIDEBAR_QUERY_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]';
+                const COMPOSER_CARD_SEL = '.surface-composer > .surface-composer-card, [data-testid="agent-input-box"] [class~="bg-card-border"] > [class~="bg-card"], [data-testid="agent-input-box"] > div[class~="bg-card"]';
+                const RIGHT_CTRL_BTN_SEL = '[aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i]';
+                const RIGHT_CTRL_HOST_SEL = '[data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"]';
+
+                let startAt = 0;
                 let hydrateTimer = null;
                 let maxExpireTimer = null;
+                let checkpointTimers = [];
                 let mountObs = null;
-                window.__shittimStartupHydrating = true;
+                window.__shittimStartupHydrating = false;
+                window.__shittimBootHydrationReady = false;
 
-                const isChromeAndFoldersReady = () => {
-                  if (!resolveFolderThemeActive()) return true;
-                  const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
-                  const sidebarEl = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
-                  const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
-                  const hasFolders = Boolean(
+                const clearCheckpointTimers = () => {
+                  for (let i = 0; i < checkpointTimers.length; i += 1) {
+                    clearTimeout(checkpointTimers[i]);
+                  }
+                  checkpointTimers = [];
+                };
+
+                // 合并检测传统全宽顶栏候选与右上角残留实底/渐变控件，单次遍历避免重复布局读取
+                const scanTopChromeState = (hasTopbarEl) => {
+                  const curCfg = window.__shittimBgConfig;
+                  const needBgCheck = Boolean(curCfg && curCfg.mode !== "off");
+                  const vw = window.innerWidth || 1;
+                  const boundarySel =
+                    '.agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
+                  const isUncleanTopRightEl = (el) => {
+                    if (!el || el.nodeType !== 1 || !el.isConnected) return false;
+                    if (el.id === "shittim-arona-bg-layer" || (el.id && el.id.startsWith("shittim-"))) return false;
+                    if (el.matches('button, [role="button"], a, input, textarea, svg, path, img') || el.matches(boundarySel)) return false;
+                    if (el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')) return false;
+                    if (el.getAttribute("data-shittim-topbar-controls") === "1" || el.getAttribute("data-shittim-bg-cleared") === "1") return false;
+                    const pr = el.getBoundingClientRect();
+                    if (pr.width <= 0 || pr.width > 420 || pr.height < 18 || pr.height > 64 || pr.top < -4 || pr.top > 96 || pr.bottom <= 0) return false;
+                    if (pr.right < vw - 480) return false;
+                    const pcs = getComputedStyle(el);
+                    return Boolean(parseRgba(pcs.backgroundColor) || (pcs.backgroundImage && pcs.backgroundImage.includes("gradient")));
+                  };
+
+                  let hasVisibleTopbar = false;
+                  let hasUncleanTopRight = false;
+
+                  if (needBgCheck) {
+                    const anchors = document.querySelectorAll(RIGHT_CTRL_BTN_SEL + ", " + RIGHT_CTRL_HOST_SEL);
+                    for (let i = 0; i < anchors.length && !hasUncleanTopRight; i += 1) {
+                      const anchor = anchors[i];
+                      if (!anchor || !anchor.isConnected) continue;
+                      const ar = anchor.getBoundingClientRect();
+                      if (ar.width <= 0 || ar.height <= 0 || ar.top < -4 || ar.top > 96 || ar.bottom <= 0 || ar.right < vw - 480) continue;
+                      let p = anchor.parentElement;
+                      for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
+                        if (p.matches(boundarySel)) break;
+                        if (isUncleanTopRightEl(p)) {
+                          hasUncleanTopRight = true;
+                          break;
+                        }
+                      }
+                    }
+                  }
+
+                  if (!hasTopbarEl || (needBgCheck && !hasUncleanTopRight)) {
+                    const topNodes = document.querySelectorAll("header, nav, div");
+                    const limit = Math.min(topNodes.length, 200);
+                    for (let i = 0; i < limit; i += 1) {
+                      const el = topNodes[i];
+                      if (!hasTopbarEl && !hasVisibleTopbar && i < 160) {
+                        const rect = el.getBoundingClientRect();
+                        if (isValidTopbarCandidate(el, rect, vw) && parseRgba(getComputedStyle(el).backgroundColor)) {
+                          hasVisibleTopbar = true;
+                        }
+                      }
+                      if (needBgCheck && !hasUncleanTopRight && isUncleanTopRightEl(el)) {
+                        hasUncleanTopRight = true;
+                      }
+                      if ((hasTopbarEl || hasVisibleTopbar) && (!needBgCheck || hasUncleanTopRight)) {
+                        break;
+                      }
+                    }
+                  }
+                  return { hasVisibleTopbar, hasUncleanTopRight };
+                };
+
+                const inspectHydrationState = () => {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg || !resolveFolderThemeActive()) {
+                    return {
+                      ready: true,
+                      needFullRescan: false,
+                      needFolders: false,
+                      needDoodles: false,
+                      needAvatars: false
+                    };
+                  }
+
+                  const hasTopbarEl = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
+                  const topChromeState = scanTopChromeState(hasTopbarEl);
+                  const topbarReady = hasTopbarEl || !topChromeState.hasVisibleTopbar;
+                  const hasRightBtn = Boolean(document.querySelector(RIGHT_CTRL_BTN_SEL));
+                  const hasRightHost = Boolean(document.querySelector(RIGHT_CTRL_HOST_SEL));
+                  const topbarControlsReady =
+                    (!hasRightBtn || Boolean(document.querySelector('[data-shittim-topbar-controls="1"]'))) &&
+                    !topChromeState.hasUncleanTopRight &&
+                    (hasTopbarEl || hasRightBtn || hasRightHost);
+
+                  const sidebarEl = document.querySelector(SIDEBAR_QUERY_SEL);
+                  const sidebarVisible = Boolean(sidebarEl && sidebarEl.getBoundingClientRect().width >= 100);
+                  const hasSidebarTag = Boolean(sidebarEl && sidebarEl.getAttribute("data-shittim-sidebar") === "1");
+                  const sidebarObserved = Boolean(sidebarEl && sidebarEl.dataset.shittimFolderObserved === "1");
+                  const hasTaggedFolder = Boolean(sidebarEl && sidebarEl.querySelector('[data-shittim-project-folder="1"]'));
+                  const hasTaggedHeader = Boolean(sidebarEl && sidebarEl.querySelector('[data-shittim-section-header="1"]'));
+                  const hasUntaggedProjectCandidate = Boolean(
                     sidebarEl &&
-                    sidebarEl.dataset.shittimFolderObserved === "1" &&
-                    sidebarEl.querySelector('[data-shittim-project-folder="1"], [data-shittim-section-header="1"]')
+                    !hasTaggedFolder &&
+                    (sidebarEl.querySelector('[aria-label*="New Conversation in Project" i], [aria-label*="in Project" i], [aria-label*="in Workspace" i], [aria-label*="in Folder" i]') ||
+                      (hasTaggedHeader && Array.from(sidebarEl.querySelectorAll("svg")).some((svg) => {
+                        if (svg.closest('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-section-header="1"], [data-shittim-folder-icon="1"]')) return false;
+                        const btn = svg.closest("button, a, [role='button']");
+                        if (btn && /new\s+(conversation|chat)/i.test((btn.getAttribute("aria-label") || btn.textContent || "").trim())) return false;
+                        const sr = svg.getBoundingClientRect();
+                        return sr.width >= 11 && sr.width <= 24 && sr.height >= 11 && sr.height <= 24;
+                      })))
                   );
-                  const hasTopbarControls = Boolean(
-                    !document.querySelector('[aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"]') ||
-                    document.querySelector('[data-shittim-topbar-controls="1"]')
-                  );
+                  // 若可见侧栏尚未挂出，或未打标/未挂 folderObs，或有尚未识别的文件夹图标，继续等待补扫
+                  const foldersReady =
+                    !sidebarVisible ||
+                    (hasSidebarTag && sidebarObserved && (hasTaggedFolder || (hasTaggedHeader && !hasUntaggedProjectCandidate)));
+
+                  const wantDoodles = curCfg.showComposerDoodles !== false && Boolean(curCfg.composerDecorUrl);
+                  let composerCards = [];
+                  if (wantDoodles) {
+                    composerCards = Array.from(document.querySelectorAll(COMPOSER_CARD_SEL)).filter((card) => {
+                      if (card.closest('[role="menu"], [role="listbox"], [role="dialog"], .agy-takeover-card')) return false;
+                      if (card.matches(".agy-takeover-card") || card.querySelector(COMPOSER_CARD_SEL)) return false;
+                      const r = card.getBoundingClientRect();
+                      return r.width >= 180 && r.height >= 44;
+                    });
+                  }
+                  const hasMissingDoodle =
+                    wantDoodles &&
+                    composerCards.some((card) => !card.querySelector(":scope > .shittim-composer-doodles"));
+
                   const activeConv = pickActiveConversationView();
                   const hasConvMessages = Boolean(
                     activeConv &&
                     activeConv.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root]')
                   );
+                  const hasAssistantContent = Boolean(
+                    activeConv &&
+                    activeConv.querySelector('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-markdown-root]')
+                  );
+                  const hasAvatarAsset = Boolean(resolveShittimAvatarProfile(curCfg).url);
+                  const needAvatars = Boolean(
+                    curCfg.showAvatar !== false &&
+                    hasAvatarAsset &&
+                    hasAssistantContent &&
+                    !activeConv.querySelector(".shittim-gemini-header")
+                  );
                   const hasHomeHeroReady = Boolean(
                     (document.querySelector('[data-shittim-home-greeting="1"]') && document.querySelector('[data-shittim-home-logo="1"]')) ||
-                    hasConvMessages
+                    (hasConvMessages && !needAvatars)
                   );
-                  return hasTopbar && hasTopbarControls && hasSidebar && hasFolders && hasHomeHeroReady;
+                  // 输入框尚未挂载（冷启动早期）或涂鸦未挂齐时均视为未就绪
+                  const doodlesReady = !wantDoodles || (composerCards.length > 0 && !hasMissingDoodle);
+
+                  const needFullRescan =
+                    !topbarReady ||
+                    !topbarControlsReady ||
+                    (sidebarVisible && !hasSidebarTag) ||
+                    (!sidebarVisible && !hasConvMessages && !document.querySelector('[data-shittim-home-greeting="1"]'));
+
+                  const ready =
+                    topbarReady &&
+                    topbarControlsReady &&
+                    Boolean(sidebarVisible ? hasSidebarTag : true) &&
+                    foldersReady &&
+                    doodlesReady &&
+                    hasHomeHeroReady;
+
+                  return {
+                    ready,
+                    needFullRescan,
+                    needFolders: sidebarVisible && !foldersReady,
+                    needDoodles: wantDoodles && (composerCards.length === 0 || hasMissingDoodle),
+                    needAvatars
+                  };
                 };
+
+                const isChromeAndFoldersReady = () => inspectHydrationState().ready;
 
                 const stopHydrationWatch = () => {
                   window.__shittimStartupHydrating = false;
@@ -6407,6 +7371,7 @@
                     clearTimeout(maxExpireTimer);
                     maxExpireTimer = null;
                   }
+                  clearCheckpointTimers();
                   if (mountObs) {
                     mountObs.disconnect();
                     mountObs = null;
@@ -6414,32 +7379,54 @@
                 };
 
                 window.__shittimCheckStartupHydration = () => {
-                  if (!window.__shittimStartupHydrating) return;
-                  if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
+                  const st = inspectHydrationState();
+                  if (st.ready) {
+                    window.__shittimBootHydrationReady = true;
+                    if (window.__shittimStartupHydrating) {
+                      stopHydrationWatch();
+                    }
+                    return true;
+                  }
+                  if (window.__shittimStartupHydrating && startAt > 0 && Date.now() - startAt >= MAX_HYDRATE_MS) {
                     stopHydrationWatch();
                   }
+                  return false;
                 };
 
                 const runHydrationCheck = () => {
                   hydrateTimer = null;
                   if (!window.__shittimStartupHydrating) return;
-                  applyShittimHomeHero(window.__shittimBgConfig);
-                  if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg) return;
+                  const st = inspectHydrationState();
+                  if (st.ready) {
+                    window.__shittimBootHydrationReady = true;
                     stopHydrationWatch();
                     return;
                   }
-                  const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
-                  const hasTopbarControls = Boolean(
-                    !document.querySelector('[aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"]') ||
-                    document.querySelector('[data-shittim-topbar-controls="1"]')
-                  );
-                  const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
-                  if (!hasTopbar || !hasTopbarControls || !hasSidebar) {
-                    scheduleApply(true);
-                  } else {
-                    syncSidebarFolders(resolveFolderThemeActive());
-                    window.__shittimCheckStartupHydration();
+                  if (startAt > 0 && Date.now() - startAt >= MAX_HYDRATE_MS) {
+                    stopHydrationWatch();
+                    return;
                   }
+                  if (st.needFullRescan) {
+                    scheduleApply(true);
+                    return;
+                  }
+                  if (typeof window.__shittimSyncTopbarControls === "function") {
+                    window.__shittimSyncTopbarControls();
+                  }
+                  if (st.needFolders) {
+                    syncSidebarFolders(resolveFolderThemeActive());
+                  }
+                  if (st.needDoodles) {
+                    syncComposerDoodles(true, curCfg.composerDecorUrl || "");
+                  }
+                  applyShittimHomeHero(curCfg);
+                  tagConversationStepBlocks(resolveFolderThemeActive());
+                  if (st.needAvatars) {
+                    applyGeminiAvatars(curCfg);
+                  }
+                  window.__shittimCheckStartupHydration();
                 };
 
                 const scheduleHydrationCheck = (mutations) => {
@@ -6477,20 +7464,84 @@
                     if (!hasAppDom) return;
                   }
                   if (hydrateTimer) return;
-                  hydrateTimer = setTimeout(runHydrationCheck, 100);
+                  hydrateTimer = setTimeout(runHydrationCheck, 80);
                 };
 
-                if (!isChromeAndFoldersReady()) {
+                const ensureStartupHydrationWatch = () => {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg || !resolveFolderThemeActive()) {
+                    stopHydrationWatch();
+                    window.__shittimBootHydrationReady = true;
+                    return;
+                  }
+                  if (isChromeAndFoldersReady()) {
+                    window.__shittimBootHydrationReady = true;
+                    stopHydrationWatch();
+                    return;
+                  }
+                  window.__shittimBootHydrationReady = false;
+                  if (window.__shittimStartupHydrating && mountObs) {
+                    if (!hydrateTimer) {
+                      hydrateTimer = setTimeout(runHydrationCheck, 80);
+                    }
+                    return;
+                  }
+                  stopHydrationWatch();
+                  startAt = Date.now();
+                  window.__shittimStartupHydrating = true;
                   const targetRoot = document.getElementById("root") || document.body || document.documentElement;
                   if (targetRoot && typeof MutationObserver === "function") {
                     mountObs = new MutationObserver(scheduleHydrationCheck);
                     mountObs.observe(targetRoot, { childList: true, subtree: true, characterData: true });
                   }
                   maxExpireTimer = setTimeout(stopHydrationWatch, MAX_HYDRATE_MS);
-                  setTimeout(runHydrationCheck, 150);
-                } else {
-                  stopHydrationWatch();
-                }
+                  // 3 个轻量定时兜底检查点（就绪后立即清除），防止纯样式/布局晚到或无 DOM 变更窗口漏扫
+                  checkpointTimers = [120, 450, 1100].map((delayMs) =>
+                    setTimeout(() => {
+                      if (window.__shittimStartupHydrating) {
+                        runHydrationCheck();
+                      }
+                    }, delayMs)
+                  );
+                };
+
+                window.__shittimEnsureStartupHydration = ensureStartupHydrationWatch;
+                window.__shittimBootSyncAndCheck = () => {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg) return false;
+                  if (!resolveFolderThemeActive()) {
+                    window.__shittimBootHydrationReady = true;
+                    return Boolean(window.__shittimFirstPaintReady);
+                  }
+                  const stBefore = inspectHydrationState();
+                  if (!stBefore.ready) {
+                    if (stBefore.needFullRescan) {
+                      applyLayer(true);
+                    } else {
+                      if (typeof window.__shittimSyncTopbarControls === "function") {
+                        window.__shittimSyncTopbarControls();
+                      }
+                      if (stBefore.needFolders) {
+                        syncSidebarFolders(true);
+                      }
+                      if (stBefore.needDoodles) {
+                        syncComposerDoodles(true, curCfg.composerDecorUrl || "");
+                      }
+                      applyShittimHomeHero(curCfg);
+                      tagConversationStepBlocks(true);
+                      if (stBefore.needAvatars) {
+                        applyGeminiAvatars(curCfg);
+                      }
+                    }
+                    ensureStartupHydrationWatch();
+                  }
+                  const readyNow = isChromeAndFoldersReady();
+                  if (readyNow) {
+                    window.__shittimBootHydrationReady = true;
+                    stopHydrationWatch();
+                  }
+                  return Boolean(window.__shittimFirstPaintReady && readyNow);
+                };
               })();
 
               // 主页内容区轻量监听：启动异步重绘或切回主页（含空白 conversation-view 及文本更新）时立即重绑夏莱徽标与欢迎语；
@@ -6500,7 +7551,7 @@
                 if (!heroRoot || typeof MutationObserver !== "function") return;
                 let heroRaf = 0;
                 const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header';
-                const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], .animate-overview-panel, [data-side-panel-body], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
+                const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], [data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], .animate-overview-panel, [data-side-panel-body], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
                 let chromeRaf = 0;
                 const scheduleChromeSync = () => {
                   if (chromeRaf) return;
@@ -6514,9 +7565,18 @@
                     }
                   });
                 };
+                let stepTagRaf = 0;
+                const scheduleStepBlockSync = () => {
+                  if (stepTagRaf) return;
+                  stepTagRaf = requestAnimationFrame(() => {
+                    stepTagRaf = 0;
+                    tagConversationStepBlocks(resolveFolderThemeActive());
+                  });
+                };
                 const homeObs = new MutationObserver((mutations) => {
                   let needSync = false;
                   let needChromeSync = false;
+                  let needStepSync = false;
                   for (let i = 0; i < mutations.length; i += 1) {
                     const m = mutations[i];
                     const tEl = m.target && m.target.nodeType === 1 ? m.target : (m.target && m.target.parentElement ? m.target.parentElement : null);
@@ -6538,6 +7598,21 @@
                     if (tEl && tEl.closest(ignoredZoneSel)) continue;
                     const convAncestor = tEl ? tEl.closest('[data-testid="conversation-view"]') : null;
                     if (convAncestor && convAncestor.querySelector('[role="article"], [data-testid="user-input-step"], [data-markdown-root]')) {
+                      if (!needStepSync && m.addedNodes && m.addedNodes.length > 0) {
+                        for (let k = 0; k < m.addedNodes.length; k += 1) {
+                          const an = m.addedNodes[k];
+                          if (!an || an.nodeType !== 1) continue;
+                          if (an.id && an.id.startsWith("shittim-")) continue;
+                          if (an.classList && (an.classList.contains("shittim-gemini-header") || an.classList.contains("shittim-composer-doodles"))) continue;
+                          if (
+                            (an.matches && an.matches('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], button, [role="button"], [data-state], .leading-relaxed, [class*="prose"]')) ||
+                            (an.querySelector && an.querySelector('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], button[aria-expanded], [data-state], .leading-relaxed'))
+                          ) {
+                            needStepSync = true;
+                            break;
+                          }
+                        }
+                      }
                       continue;
                     }
                     if (m.type === "characterData") {
@@ -6572,10 +7647,22 @@
                   if (needChromeSync) {
                     scheduleChromeSync();
                   }
+                  if (needStepSync) {
+                    scheduleStepBlockSync();
+                  }
                   if (!needSync || heroRaf) return;
                   heroRaf = requestAnimationFrame(() => {
                     heroRaf = 0;
-                    applyShittimHomeHero(window.__shittimBgConfig);
+                    const curCfg = window.__shittimBgConfig;
+                    const active = resolveFolderThemeActive();
+                    applyShittimHomeHero(curCfg);
+                    if (active && curCfg && curCfg.showComposerDoodles !== false && curCfg.composerDecorUrl && !document.querySelector(".shittim-composer-doodles")) {
+                      syncComposerDoodles(true, curCfg.composerDecorUrl);
+                    }
+                    const sbNow = document.querySelector('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
+                    if (active && sbNow && sbNow.getBoundingClientRect().width >= 100 && (sbNow.getAttribute("data-shittim-sidebar") !== "1" || sbNow.dataset.shittimFolderObserved !== "1")) {
+                      scheduleApply(true);
+                    }
                   });
                 });
                 homeObs.observe(heroRoot, { childList: true, subtree: true, characterData: true });
@@ -6609,13 +7696,141 @@
 
             if (!window.__shittimVisibilityBound && typeof document !== "undefined") {
               window.__shittimVisibilityBound = true;
-              const syncDocVisibility = () => {
-                if (document.documentElement) {
-                  document.documentElement.setAttribute("data-shittim-hidden", document.hidden ? "1" : "0");
+              const IDLE_SLEEP_MS = 5000;
+              const ACTIVITY_THROTTLE_MS = 500;
+              let sleepMode = "smart";
+              let isHidden = Boolean(document.hidden);
+              let isFocused = typeof document.hasFocus === "function" ? Boolean(document.hasFocus()) : true;
+              let isIdle = false;
+              let sleeping = null;
+              let idleTimer = null;
+              let lastActivityAt = 0;
+
+              const clearIdleTimer = () => {
+                if (idleTimer !== null) {
+                  clearTimeout(idleTimer);
+                  idleTimer = null;
                 }
               };
+
+              const computeSleeping = () => {
+                if (sleepMode === "unleashed") return false;
+                if (isHidden || sleepMode === "off" || !isFocused) return true;
+                if (sleepMode === "smart" && isIdle) return true;
+                return false;
+              };
+
+              const syncSleepAttr = () => {
+                const nextSleeping = computeSleeping();
+                if (nextSleeping === sleeping) return;
+                sleeping = nextSleeping;
+                if (!document.documentElement) return;
+                if (nextSleeping) {
+                  document.documentElement.setAttribute("data-shittim-anim-sleep", "1");
+                } else {
+                  document.documentElement.removeAttribute("data-shittim-anim-sleep");
+                }
+              };
+
+              const armIdleTimer = () => {
+                clearIdleTimer();
+                if (sleepMode !== "smart" || isHidden || !isFocused) return;
+                idleTimer = setTimeout(() => {
+                  idleTimer = null;
+                  if (sleepMode === "smart" && !isHidden && isFocused) {
+                    isIdle = true;
+                    syncSleepAttr();
+                  }
+                }, IDLE_SLEEP_MS);
+              };
+
+              const syncDocVisibility = () => {
+                isHidden = Boolean(document.hidden);
+                if (document.documentElement) {
+                  document.documentElement.setAttribute("data-shittim-hidden", isHidden ? "1" : "0");
+                }
+                if (isHidden) {
+                  clearIdleTimer();
+                } else if (isFocused) {
+                  isIdle = false;
+                  armIdleTimer();
+                }
+                syncSleepAttr();
+              };
+
+              const onWindowBlur = () => {
+                isFocused = false;
+                clearIdleTimer();
+                syncSleepAttr();
+              };
+
+              const onWindowFocus = () => {
+                isFocused = true;
+                isIdle = false;
+                lastActivityAt = Date.now();
+                syncSleepAttr();
+                armIdleTimer();
+              };
+
+              const onUserActivity = () => {
+                if (sleepMode !== "smart" || isHidden) return;
+                if (!isFocused) {
+                  if (typeof document.hasFocus === "function" && document.hasFocus()) {
+                    isFocused = true;
+                  } else {
+                    return;
+                  }
+                }
+                const now = Date.now();
+                if (isIdle) {
+                  isIdle = false;
+                  lastActivityAt = now;
+                  syncSleepAttr();
+                  armIdleTimer();
+                  return;
+                }
+                if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return;
+                lastActivityAt = now;
+                armIdleTimer();
+              };
+
+              const setMode = (nextRawMode) => {
+                const nextMode = normalizeSidebarAnimMode(nextRawMode);
+                const changed = nextMode !== sleepMode;
+                sleepMode = nextMode;
+                if (sleepMode === "smart") {
+                  if (!isHidden && isFocused) {
+                    if (changed || (!isIdle && idleTimer === null)) {
+                      isIdle = false;
+                      lastActivityAt = Date.now();
+                      armIdleTimer();
+                    }
+                  } else {
+                    clearIdleTimer();
+                  }
+                } else {
+                  clearIdleTimer();
+                  isIdle = false;
+                }
+                syncSleepAttr();
+              };
+
+              window.__shittimAnimSleepController = {
+                setMode,
+                getState: () => ({ mode: sleepMode, isHidden, isFocused, isIdle, sleeping: Boolean(sleeping) }),
+              };
+
               syncDocVisibility();
               document.addEventListener("visibilitychange", syncDocVisibility);
+              if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+                window.addEventListener("blur", onWindowBlur);
+                window.addEventListener("focus", onWindowFocus);
+              }
+              const activityOpts = { capture: true, passive: true };
+              document.addEventListener("pointermove", onUserActivity, activityOpts);
+              document.addEventListener("pointerdown", onUserActivity, activityOpts);
+              document.addEventListener("wheel", onUserActivity, activityOpts);
+              document.addEventListener("keydown", onUserActivity, activityOpts);
             }
 
   global.__shittimRuntime = {
@@ -6627,7 +7842,53 @@
     apply(cfg) {
       const merged = Object.assign({}, global.__shittimAssetBank || {}, cfg || {});
       window.__shittimBgConfig = merged;
+
+      // 纯透明度调节 O(1) 极速通路：未跨结构/阈值边界时直接原地更新，跳过整页 DOM 扫描与样式表重建
+      if (__lastAppliedFastMeta && !window.__shittimStartupHydrating) {
+        const uiAlpha = typeof merged.uiOpacity === "number" ? merged.uiOpacity : 0.88;
+        const glassLevel = merged.glassLevel || "standard";
+        const animModeNow = normalizeSidebarAnimMode(merged.sidebarAnimation);
+        const isLiteNow = glassLevel === "lite" || (animModeNow !== "unleashed" && uiAlpha >= 0.95);
+        const needUiAlphaNow = uiAlpha < 0.999;
+        const nextStructuralSig = [
+          merged.mode,
+          glassLevel,
+          isLiteNow ? 1 : 0,
+          needUiAlphaNow ? 1 : 0,
+          merged.showAvatar !== false ? 1 : 0,
+          merged.showComposerDoodles !== false ? 1 : 0,
+          merged.showThemeDecorations !== false ? 1 : 0,
+          animModeNow,
+          merged.hostIsDarkHint ? 1 : 0,
+          merged.cursorFx ? JSON.stringify(merged.cursorFx) : "",
+        ].join("|");
+        if (nextStructuralSig === __lastAppliedFastMeta.structuralSig) {
+          const opacityChanged = merged.opacity !== __lastAppliedFastMeta.lastOpacity;
+          const uiOpacityChanged = uiAlpha !== __lastAppliedFastMeta.lastUiOpacity;
+          if (opacityChanged || uiOpacityChanged) {
+            if (opacityChanged && __lastAppliedFastMeta.isBgEnabled) {
+              const layer = document.getElementById("shittim-arona-bg-layer");
+              if (layer) {
+                setBgLayerOpacityFast(layer, merged.opacity);
+              }
+            }
+            if (uiOpacityChanged && __lastAppliedFastMeta.themeEnabled) {
+              applySurfaceAlphaVars(uiAlpha, __lastAppliedFastMeta.useNight, __lastAppliedFastMeta.isLite);
+              if (needUiAlphaNow) {
+                updateTaggedUiTargetsAlpha(uiAlpha);
+              }
+            }
+            __lastAppliedFastMeta.lastOpacity = merged.opacity;
+            __lastAppliedFastMeta.lastUiOpacity = uiAlpha;
+            return;
+          }
+        }
+      }
+
       applyLayer(false);
+      if (typeof window.__shittimEnsureStartupHydration === "function") {
+        window.__shittimEnsureStartupHydration();
+      }
     },
   };
   global.__shittimRuntimeVersion = 2;

@@ -257,14 +257,77 @@
       background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
       box-shadow: var(--btn-shadow);
     }
-    .seg-inline {
+    .seg-btn-unleashed {
+      grid-column: 1 / -1;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      flex-shrink: 0;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 10px;
+      letter-spacing: 0.6px;
+      color: var(--text-primary);
     }
-    .seg-inline .seg-btn {
-      padding: 5px 10px;
+    .seg-btn-unleashed::before {
+      border-color: rgba(255, 138, 61, 0.42);
+      background: rgba(255, 122, 26, 0.08);
+    }
+    .seg-btn-unleashed:hover::before {
+      border-color: rgba(255, 138, 61, 0.72);
+      background: rgba(255, 122, 26, 0.16);
+    }
+    .seg-btn-unleashed.active {
+      color: #ffffff;
+    }
+    .seg-btn-unleashed.active::before {
+      border-color: #ff6b2b;
+      background: linear-gradient(100deg, #ff7a1a 0 82%, #ff3d6e 82% 100%);
+      box-shadow: 0 3px 12px rgba(255, 92, 58, 0.36);
+    }
+    .anim-warn-text {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: #ff9a3c !important;
+      font-weight: 600;
+    }
+    body:not(.dark) .anim-warn-text {
+      color: #d94e00 !important;
+    }
+    .anim-warn-icon {
+      flex-shrink: 0;
+      width: 13px;
+      height: 13px;
+    }
+    .qw-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .qw-status-badge {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.5;
+      border: 1px solid var(--row-border);
+      background: var(--accent-soft);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .qw-status-badge.is-visible { display: inline-flex; }
+    .qw-status-badge.is-running {
+      border-color: rgba(56, 217, 169, 0.48);
+      background: rgba(56, 217, 169, 0.14);
+      color: #38d9a9;
+    }
+    body:not(.dark) .qw-status-badge.is-running {
+      border-color: rgba(12, 156, 108, 0.38);
+      background: rgba(12, 156, 108, 0.12);
+      color: #0b8a5f;
     }
     .slider-wrap {
       background: var(--row-bg);
@@ -500,14 +563,20 @@
           </div>
           <button class="btn" id="toggleDecorBtn"></button>
         </div>
-        <div class="row">
-          <div class="row-info">
-            <div class="row-title">侧边栏动画</div>
-            <div class="row-desc">精简仅指针悬停播放；完整动画在指针离开后也持续播放</div>
+        <div class="slider-wrap">
+          <div class="slider-head" style="margin-bottom:3px;">
+            <span>界面动效与性能</span>
           </div>
-          <div class="seg-inline" id="sidebarAnimGroup">
-            <button class="seg-btn" data-sidebar-anim="lite">精简</button>
-            <button class="seg-btn" data-sidebar-anim="full">完整动画</button>
+          <div class="row-desc" id="sidebarAnimDesc" style="margin-bottom:7px;">前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠</div>
+          <div class="seg-group" id="sidebarAnimGroup" style="margin-bottom:2px;">
+            <button class="seg-btn" data-sidebar-anim="off">静态关闭</button>
+            <button class="seg-btn" data-sidebar-anim="lite">仅悬停</button>
+            <button class="seg-btn" data-sidebar-anim="smart">智能休眠</button>
+            <button class="seg-btn" data-sidebar-anim="full">仅后台休眠</button>
+            <button class="seg-btn seg-btn-unleashed" data-sidebar-anim="unleashed">
+              <svg class="anim-warn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.6L14.8 13.8H1.2L8 1.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M8 5.6V9.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.7" r="0.85" fill="currentColor"/></svg>
+              <span>制约解除</span>
+            </button>
           </div>
         </div>
       </div>
@@ -574,13 +643,16 @@
       </div>
 
       <div class="section">
-        <div class="section-label">扩展挂件联动 · 什亭额度挂件</div>
+        <div class="section-label">生态应用联动 · 什亭额度挂件</div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">阿罗娜 / 普拉娜 Spine 额度挂件</div>
-            <div class="row-desc" id="quotaWidgetDesc">独立可选扩展插件（不装不影响本主题）：实时查看模型额度、本机用量与双语互动</div>
+            <div class="row-title qw-title-row">
+              <span>阿罗娜 / 普拉娜 桌面额度挂件</span>
+              <span class="qw-status-badge" id="quotaWidgetBadge"></span>
+            </div>
+            <div class="row-desc" id="quotaWidgetDesc">独立可选桌面伴生应用（不装不影响本主题）：自动同步日夜主题，实时查看额度与双语互动</div>
           </div>
-          <button class="btn is-off" id="toggleQuotaWidgetBtn">未安装 · 前往下载</button>
+          <button class="btn is-off" id="toggleQuotaWidgetBtn">下载独立应用</button>
         </div>
         <div class="fx-sub-wrap" id="quotaWidgetSubWrap" style="display:none;">
           <div class="seg-group" id="quotaCharModeGroup" style="grid-template-columns:repeat(3,1fr);">
@@ -589,10 +661,10 @@
             <button class="seg-btn" data-qw-char="plana">始终普拉娜</button>
           </div>
           <div class="seg-group" id="quotaDisplayModeGroup" style="grid-template-columns:repeat(2,1fr);margin-bottom:4px;">
-            <button class="seg-btn" data-qw-display="host">仅在窗口内显示</button>
+            <button class="seg-btn" data-qw-display="host">窗口内嵌显示</button>
             <button class="seg-btn" data-qw-display="desktop">桌面常驻置顶</button>
           </div>
-          <div class="row-desc" style="padding:2px 4px 0;">详细设置（尺寸、双语语音、本机自动刷新与手动额度）可在右侧 Overview → Plugins → 什亭额度挂件 或右键挂件菜单调整。</div>
+          <div class="row-desc" style="padding:2px 4px 0;">更多详细设置（尺寸、双语语音、表情包、三端自启与额度监控）请在独立桌面挂件右键菜单或设置面板中调整。</div>
         </div>
       </div>
 
@@ -667,7 +739,7 @@
         showGeminiAvatar: true,
         showComposerDoodles: true,
         showThemeDecorations: true,
-        sidebarAnimation: "lite",
+        sidebarAnimation: "smart",
         cursorFxEnabled: true,
         cursorFxClickEnabled: true,
         cursorFxTrailEnabled: true,
@@ -695,6 +767,9 @@
       };
       let quotaWidget = {
         installed: false,
+        standalone: false,
+        running: false,
+        appVersion: null,
         pluginEnabled: false,
         enabled: false,
         characterMode: "auto",
@@ -717,6 +792,9 @@
       let isDraggingRange = false;
       let lastSliderPushAt = 0;
       let sliderFlushTimer = null;
+      let sliderPushInFlight = false;
+      let pendingSliderPartial = null;
+      let configMutationSeq = 0;
 
       const panelAssetBank = {
         bannerDay: "",
@@ -950,10 +1028,28 @@
         toggleDecorBtn.textContent = decorOn ? "已启用" : "已禁用";
         toggleDecorBtn.classList.toggle("is-off", !decorOn);
 
-        const sidebarAnimMode = state.sidebarAnimation === "full" ? "full" : "lite";
+        const sidebarAnimDescMap = {
+          off: "关闭侧栏漂移与首页徽标呼吸动效，保留静态装饰（常态 0% GPU）",
+          lite: "侧栏仅指针悬停时播放漂移，首页徽标静态显示（非悬停 0% GPU）",
+          smart: "前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠（推荐）",
+          full: "前台全时流畅播放，仅窗口失焦或隐藏时暂停休眠"
+        };
+        const sidebarAnimMode = ["off", "lite", "smart", "full", "unleashed"].includes(state.sidebarAnimation)
+          ? state.sidebarAnimation
+          : "smart";
         document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
           btn.classList.toggle("active", btn.dataset.sidebarAnim === sidebarAnimMode);
         });
+        const sidebarAnimDescEl = document.getElementById("sidebarAnimDesc");
+        if (sidebarAnimDescEl) {
+          if (sidebarAnimMode === "unleashed") {
+            sidebarAnimDescEl.classList.add("anim-warn-text");
+            sidebarAnimDescEl.innerHTML = '<svg class="anim-warn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.6L14.8 13.8H1.2L8 1.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M8 5.6V9.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.7" r="0.85" fill="currentColor"/></svg><span>完全解除所有限制，展示所有效果</span>';
+          } else {
+            sidebarAnimDescEl.classList.remove("anim-warn-text");
+            sidebarAnimDescEl.textContent = sidebarAnimDescMap[sidebarAnimMode] || sidebarAnimDescMap.smart;
+          }
+        }
 
         document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
           btn.classList.toggle("active", btn.dataset.mode === state.backgroundMode);
@@ -1012,25 +1108,53 @@
         const qwBtn = document.getElementById("toggleQuotaWidgetBtn");
         const qwDesc = document.getElementById("quotaWidgetDesc");
         const qwSub = document.getElementById("quotaWidgetSubWrap");
+        const qwBadge = document.getElementById("quotaWidgetBadge");
         if (qwBtn && qwDesc && qwSub) {
+          const verTag = quotaWidget.appVersion ? (" · v" + quotaWidget.appVersion) : "";
           if (!quotaWidget.installed) {
-            qwBtn.textContent = "未安装 · 前往下载";
+            qwBtn.textContent = "下载独立应用";
             qwBtn.classList.add("is-off");
             qwBtn.disabled = false;
-            qwDesc.textContent = "独立可选扩展插件（不装不影响本主题）：实时查看模型额度、本机用量与双语互动";
+            qwDesc.textContent = "独立可选桌面伴生应用（不装不影响本主题）：自动同步日夜主题，实时查看额度与双语互动";
             qwSub.style.display = "none";
-          } else if (!quotaWidget.pluginEnabled) {
+            if (qwBadge) {
+              qwBadge.className = "qw-status-badge";
+              qwBadge.textContent = "";
+            }
+          } else if (!quotaWidget.standalone && !quotaWidget.pluginEnabled) {
             qwBtn.textContent = "插件已禁用";
             qwBtn.classList.add("is-off");
             qwBtn.disabled = true;
-            qwDesc.textContent = "请先在 Antigravity 插件页启用「什亭额度挂件」插件";
+            qwDesc.textContent = "检测到旧版挂件插件已禁用，建议启用或升级至独立桌面应用";
             qwSub.style.display = "none";
+            if (qwBadge) {
+              qwBadge.className = "qw-status-badge is-visible";
+              qwBadge.textContent = "旧版插件";
+            }
           } else {
             const qOn = Boolean(quotaWidget.enabled);
-            qwBtn.textContent = qOn ? "已启用" : "已禁用";
+            const isRunning = Boolean(quotaWidget.running);
+            const isStandalone = Boolean(quotaWidget.standalone);
+            qwBtn.textContent = qOn ? "挂件已启用" : "挂件已隐藏";
             qwBtn.classList.toggle("is-off", !qOn);
             qwBtn.disabled = false;
-            qwDesc.textContent = "已与独立插件实时双向同步 · 快捷键 Ctrl+Alt+S 随时唤回";
+            if (qwBadge) {
+              if (isRunning) {
+                qwBadge.className = "qw-status-badge is-visible is-running";
+                qwBadge.textContent = "运行中" + verTag;
+              } else if (isStandalone) {
+                qwBadge.className = "qw-status-badge is-visible";
+                qwBadge.textContent = "已配置 · 未运行" + verTag;
+              } else {
+                qwBadge.className = "qw-status-badge is-visible";
+                qwBadge.textContent = "已联动";
+              }
+            }
+            qwDesc.textContent = isRunning
+              ? "独立桌面应用运行中，已与日夜主题自动联动 · 下方快捷调节实时热生效"
+              : (isStandalone
+                ? "已检测到本机独立应用配置，下方快捷调节已持久化，启动桌面挂件后自动生效"
+                : "已与挂件配置双向同步 · 快捷键 Ctrl+Alt+S 随时唤回");
             qwSub.style.display = "block";
             qwSub.classList.toggle("is-disabled", !qOn);
             document.querySelectorAll("#quotaCharModeGroup .seg-btn").forEach((b) => {
@@ -1079,6 +1203,7 @@
       };
 
       async function pushConfig(partial) {
+        const seq = ++configMutationSeq;
         Object.assign(state, partial);
         renderState();
         try {
@@ -1088,6 +1213,9 @@
           });
           if (res.ok) {
             const data = await res.json();
+            if (seq !== configMutationSeq || isDraggingRange) {
+              return;
+            }
             if (data && data.config) {
               state = Object.assign({}, state, data.config);
             }
@@ -1101,28 +1229,71 @@
         } catch (_) {}
       }
 
-      function scheduleSliderPush(partial) {
-        Object.assign(state, partial);
+      // 单飞串行滑块推送：在途期间只合并保留最新值，杜绝并发 POST 乱序回写导致的滑块回跳与背景闪烁
+      async function flushSliderPush(forceImmediate = false) {
+        if (sliderFlushTimer) {
+          clearTimeout(sliderFlushTimer);
+          sliderFlushTimer = null;
+        }
+        if (sliderPushInFlight || !pendingSliderPartial) return;
         const now = Date.now();
-        if (now - lastSliderPushAt >= 40) {
-          lastSliderPushAt = now;
-          void pushConfig(partial);
+        const waitMs = forceImmediate ? 0 : Math.max(0, 24 - (now - lastSliderPushAt));
+        if (waitMs > 0) {
+          sliderFlushTimer = setTimeout(() => {
+            sliderFlushTimer = null;
+            void flushSliderPush(true);
+          }, waitMs);
           return;
         }
-        if (sliderFlushTimer) clearTimeout(sliderFlushTimer);
-        sliderFlushTimer = setTimeout(() => {
-          lastSliderPushAt = Date.now();
-          void pushConfig(partial);
-        }, 42);
+        const batch = pendingSliderPartial;
+        pendingSliderPartial = null;
+        sliderPushInFlight = true;
+        lastSliderPushAt = Date.now();
+        const seq = ++configMutationSeq;
+        try {
+          const res = await apiFetch("/api/config", {
+            method: "POST",
+            body: JSON.stringify(batch),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            // 仅在无后续更新且已松手时轻度同步规范化结果，绝不覆盖正在拖动中的滑块状态
+            if (seq === configMutationSeq && !pendingSliderPartial && !isDraggingRange) {
+              if (data && data.config) {
+                state = Object.assign({}, state, data.config);
+              }
+              if (data && data.customAvatar) {
+                customAvatar = Object.assign({}, customAvatar, data.customAvatar);
+              }
+            }
+          }
+        } catch (_) {
+        } finally {
+          sliderPushInFlight = false;
+          if (pendingSliderPartial) {
+            void flushSliderPush(false);
+          }
+        }
+      }
+
+      function scheduleSliderPush(partial) {
+        Object.assign(state, partial);
+        pendingSliderPartial = Object.assign(pendingSliderPartial || {}, partial);
+        if (partial && ("cursorFxScale" in partial || "cursorFxOpacity" in partial || "cursorFxCustomColor" in partial)) {
+          syncSidecarCursorFx();
+        }
+        void flushSliderPush(false);
       }
 
       let lastPulledStateJson = "";
       async function pullState() {
-        if (isDraggingRange) return;
+        if (isDraggingRange || sliderPushInFlight || pendingSliderPartial) return;
+        const pullSeq = configMutationSeq;
         try {
           const res = await apiFetch("/api/state", { method: "GET" });
           if (!res.ok) return;
           const rawText = await res.text();
+          if (isDraggingRange || sliderPushInFlight || pendingSliderPartial || pullSeq !== configMutationSeq) return;
           if (rawText === lastPulledStateJson) return;
           lastPulledStateJson = rawText;
           const data = JSON.parse(rawText);
@@ -1212,7 +1383,10 @@
       });
       document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          void pushConfig({ sidebarAnimation: btn.dataset.sidebarAnim === "full" ? "full" : "lite" });
+          const nextMode = ["off", "lite", "smart", "full", "unleashed"].includes(btn.dataset.sidebarAnim)
+            ? btn.dataset.sidebarAnim
+            : "smart";
+          void pushConfig({ sidebarAnimation: nextMode });
         });
       });
 
@@ -1247,9 +1421,17 @@
         document.getElementById("cursorCustomColorHex").textContent = hex;
         scheduleSliderPush({ cursorFxCustomColor: hex });
       });
+      const endRangeDrag = () => {
+        if (!isDraggingRange) return;
+        isDraggingRange = false;
+        void flushSliderPush(true);
+      };
+      window.addEventListener("pointerup", endRangeDrag, { passive: true });
+      window.addEventListener("pointercancel", endRangeDrag, { passive: true });
+
       const cursorScaleRange = document.getElementById("cursorScaleRange");
       cursorScaleRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
-      cursorScaleRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      cursorScaleRange.addEventListener("change", endRangeDrag);
       cursorScaleRange.addEventListener("input", () => {
         const pct = Number(cursorScaleRange.value);
         document.getElementById("cursorScaleValue").textContent = pct + "%";
@@ -1257,7 +1439,7 @@
       });
       const cursorOpacityRange = document.getElementById("cursorOpacityRange");
       cursorOpacityRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
-      cursorOpacityRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      cursorOpacityRange.addEventListener("change", endRangeDrag);
       cursorOpacityRange.addEventListener("input", () => {
         const pct = Number(cursorOpacityRange.value);
         document.getElementById("cursorOpacityValue").textContent = pct + "%";
@@ -1272,7 +1454,7 @@
 
       const opacityRange = document.getElementById("opacityRange");
       opacityRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
-      opacityRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      opacityRange.addEventListener("change", endRangeDrag);
       opacityRange.addEventListener("input", () => {
         const pct = Number(opacityRange.value);
         document.getElementById("opacityValue").textContent = pct + "%";
@@ -1281,7 +1463,7 @@
 
       const uiOpacityRange = document.getElementById("uiOpacityRange");
       uiOpacityRange.addEventListener("pointerdown", () => { isDraggingRange = true; });
-      uiOpacityRange.addEventListener("pointerup", () => { isDraggingRange = false; });
+      uiOpacityRange.addEventListener("change", endRangeDrag);
       uiOpacityRange.addEventListener("input", () => {
         const pct = Number(uiOpacityRange.value);
         document.getElementById("uiOpacityValue").textContent = pct + "%";

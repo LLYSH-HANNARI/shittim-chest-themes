@@ -119,6 +119,18 @@ pub fn quota_widget_config_path() -> Result<PathBuf> {
     Ok(home.join(".shittim-quota-widget").join("config.json"))
 }
 
+/// 获取独立桌面版什亭额度挂件的本地应用状态根目录（%LOCALAPPDATA%/ShittimQuotaWidget）
+pub fn quota_widget_standalone_root() -> Result<PathBuf> {
+    if let Ok(v) = env::var("AG_SHITTIM_STANDALONE_ROOT") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+    let local_dir = dirs::data_local_dir().context("无法解析本地应用数据目录")?;
+    Ok(local_dir.join("ShittimQuotaWidget"))
+}
+
 /// 获取联动插件 antigravity-geminichat-avatar 的安装根目录
 pub fn custom_avatar_plugin_root() -> Result<PathBuf> {
     if let Ok(v) = env::var("AG_GEMINICHAT_PLUGIN_ROOT") {

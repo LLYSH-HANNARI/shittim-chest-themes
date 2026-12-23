@@ -36,7 +36,7 @@ window.__ModuleLoader__.load({
       showComposerDoodles: true,
       showMessageAvatars: true,
       showMenuDecorations: true,
-      sidebarAnimation: 'full',
+      sidebarAnimation: 'smart',
       cursorFxEnabled: true,
       cursorFxClickEnabled: true,
       cursorFxTrailEnabled: true,
@@ -49,7 +49,7 @@ window.__ModuleLoader__.load({
 
     const BACKGROUND_MODES = ['auto', 'day', 'night', 'off']
     const GLASS_LEVELS = ['standard', 'lite']
-    const SIDEBAR_ANIMATIONS = ['lite', 'full']
+    const SIDEBAR_ANIMATIONS = ['off', 'lite', 'smart', 'full', 'unleashed']
     const CURSOR_COLOR_MODES = ['auto', 'arona', 'plana', 'custom']
     const BOOLEAN_KEYS = [
       'bootEnabled',
@@ -67,9 +67,11 @@ window.__ModuleLoader__.load({
       ROOT_ATTR,
       'data-shittim-bg',
       'data-shittim-glass',
+      'data-shittim-glass-auto-lite',
       'data-shittim-decor-off',
       'data-shittim-doodles-off',
       'data-shittim-sidebar-anim',
+      'data-shittim-anim-sleep',
     ]
     const BODY_PROPERTIES = [
       '--shittim-chrome-alpha',
@@ -116,10 +118,17 @@ window.__ModuleLoader__.load({
         'decor.avatarsHint': 'Arona by day, Plana at night, beside each answer.',
         'decor.menus': 'Menu stickers',
         'decor.menusHint': 'Crayon stickers on menus and dialogs.',
-        'sidebar.anim': 'Sidebar animation',
-        'sidebar.animHint': 'Lite keeps the shards still; Full drifts them slowly.',
-        'sidebar.lite': 'Lite',
-        'sidebar.full': 'Full animation',
+        'sidebar.anim': 'Interface animation & performance',
+        'sidebar.animHint.off': 'Disables continuous drift and hero glow animations, keeping static artwork (0% idle GPU).',
+        'sidebar.animHint.lite': 'Drifts the sidebar only while hovered; hero stays static (0% idle GPU).',
+        'sidebar.animHint.smart': 'Plays smoothly while active; sleeps on blur and after 5s idle (recommended).',
+        'sidebar.animHint.full': 'Plays continuously in foreground; pauses when unfocused or hidden.',
+        'sidebar.animHint.unleashed': 'Lift all limits and display every effect.',
+        'sidebar.off': 'Static off',
+        'sidebar.lite': 'Hover only',
+        'sidebar.smart': 'Smart sleep',
+        'sidebar.full': 'Blur sleep',
+        'sidebar.unleashed': 'Unleashed',
         'cursor.title': 'Cursor effects',
         'cursor.hint': 'Click bursts and pointer trails. The runtime loads after the page settles.',
         'cursor.enabled': 'Enable cursor effects',
@@ -175,10 +184,17 @@ window.__ModuleLoader__.load({
         'decor.avatarsHint': '每条回答旁显示阿罗娜（白天）/ 普拉娜（夜晚）。',
         'decor.menus': '菜单贴纸',
         'decor.menusHint': '给菜单与弹窗加上蜡笔贴纸。',
-        'sidebar.anim': '侧边栏动画',
-        'sidebar.animHint': '精简模式保持小三角静止；完整动画会缓慢漂移。',
-        'sidebar.lite': '精简',
-        'sidebar.full': '完整动画',
+        'sidebar.anim': '界面动效与性能',
+        'sidebar.animHint.off': '关闭侧栏漂移与首页徽标呼吸动效，保留静态装饰（常态 0% GPU）。',
+        'sidebar.animHint.lite': '侧栏仅指针悬停时播放漂移，首页徽标静态显示（非悬停 0% GPU）。',
+        'sidebar.animHint.smart': '前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠（推荐）。',
+        'sidebar.animHint.full': '前台全时流畅播放，仅窗口失焦或隐藏时暂停休眠。',
+        'sidebar.animHint.unleashed': '完全解除所有限制，展示所有效果',
+        'sidebar.off': '静态关闭',
+        'sidebar.lite': '仅悬停',
+        'sidebar.smart': '智能休眠',
+        'sidebar.full': '仅后台休眠',
+        'sidebar.unleashed': '制约解除',
         'cursor.title': '光标特效',
         'cursor.hint': '点击波纹与指针拖尾；运行时会在页面稳定后加载。',
         'cursor.enabled': '启用光标特效',
@@ -293,8 +309,13 @@ window.__ModuleLoader__.load({
       let state = normalizeSettings({ ...base, ...overrides })
       const store = createStore(state)
       const runtime = activeRuntime
+      let persistTimer = null
 
-      function persist() {
+      function persistNow() {
+        if (persistTimer !== null) {
+          window.clearTimeout(persistTimer)
+          persistTimer = null
+        }
         try {
           if (Object.keys(overrides).length === 0) window.localStorage.removeItem(STORAGE_KEY)
           else window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, values: overrides }))
@@ -307,24 +328,36 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function publish(next, nextOverrides) {
+      function schedulePersist(defer) {
+        if (!defer) {
+          persistNow()
+          return
+        }
+        if (persistTimer !== null) window.clearTimeout(persistTimer)
+        persistTimer = window.setTimeout(persistNow, 160)
+      }
+
+      function publish(next, nextOverrides, deferPersist = false) {
         overrides = nextOverrides
         state = next
         store.set(state)
-        persist()
+        schedulePersist(deferPersist)
       }
 
       return {
         getSnapshot: store.getSnapshot,
         subscribe: store.subscribe,
+        flushPersist: persistNow,
         set(key, value) {
           if (!SETTING_KEYS.includes(key)) return
           const candidate = normalizeSettings({ ...state, [key]: value })
           if (candidate[key] === state[key]) return
-          publish(candidate, { ...overrides, [key]: candidate[key] })
+          const isContinuousSlider = key === 'backgroundOpacity' || key === 'uiPanelOpacity'
+            || key === 'cursorFxScale' || key === 'cursorFxOpacity'
+          publish(candidate, { ...overrides, [key]: candidate[key] }, isContinuousSlider)
         },
         reset() {
-          publish(normalizeSettings(base), {})
+          publish(normalizeSettings(base), {}, false)
         },
       }
     }
@@ -1063,9 +1096,45 @@ window.__ModuleLoader__.load({
         timer = window.setTimeout(scan, 90)
       }
 
+      const onMutations = (mutations) => {
+        if (!enabled || timer !== null) return
+        // O(1) 流式输出过滤：跳过纯文本打字与自注入头像头栏变更，仅在回答行增删时调度重扫
+        let needScan = false
+        for (let i = 0; i < mutations.length; i += 1) {
+          const m = mutations[i]
+          const targetEl = m.target && m.target.nodeType === 1 ? m.target : null
+          if (targetEl && targetEl.closest('.dsh-sc-turn-head, pre, code')) continue
+          const added = m.addedNodes
+          if (added && added.length > 0) {
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j]
+              if (!n || n.nodeType !== 1) continue
+              if (n.classList && n.classList.contains('dsh-sc-turn-head')) continue
+              if (n.matches && (n.matches('[data-chat-group-part="response"]') || n.querySelector('[data-chat-group-part="response"]') !== null)) {
+                needScan = true
+                break
+              }
+            }
+          }
+          if (!needScan && m.removedNodes && m.removedNodes.length > 0) {
+            for (let j = 0; j < m.removedNodes.length; j += 1) {
+              const n = m.removedNodes[j]
+              if (!n || n.nodeType !== 1) continue
+              if ((n.classList && n.classList.contains('dsh-sc-turn-head'))
+                || (n.matches && (n.matches('[data-chat-group-part="response"]') || n.querySelector('[data-chat-group-part="response"]') !== null))) {
+                needScan = true
+                break
+              }
+            }
+          }
+          if (needScan) break
+        }
+        if (needScan) schedule()
+      }
+
       const connect = () => {
         if (observer !== null) return
-        observer = new MutationObserver(schedule)
+        observer = new MutationObserver(onMutations)
         observer.observe(document.body, { childList: true, subtree: true })
         themeObserver = new MutationObserver(() => {
           syncLabels()
@@ -1352,6 +1421,18 @@ window.__ModuleLoader__.load({
         }, option.label)))
     }
 
+    function warnTriangleIcon() {
+      return h('svg', {
+        className: 'dsh-sc-warn-icon',
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        'aria-hidden': 'true',
+      },
+      h('path', { d: 'M8 1.6L14.8 13.8H1.2L8 1.6Z', stroke: 'currentColor', strokeWidth: '1.45', strokeLinejoin: 'round' }),
+      h('path', { d: 'M8 5.6V9.3', stroke: 'currentColor', strokeWidth: '1.5', strokeLinecap: 'round' }),
+      h('circle', { cx: '8', cy: '11.7', r: '0.85', fill: 'currentColor' }))
+    }
+
     function rangeControl(label, value, min, max, step, format, onChange, disabled) {
       return [
         h('input', {
@@ -1412,11 +1493,11 @@ window.__ModuleLoader__.load({
             { value: 'off', label: t('background.off') },
           ], settings.backgroundMode, set('backgroundMode'))),
           row(t('background.opacity'), null, ...rangeControl(
-            t('background.opacity'), settings.backgroundOpacity, 0.05, 1, 0.05,
+            t('background.opacity'), settings.backgroundOpacity, 0.05, 1, 0.01,
             (value) => `${Math.round(value * 100)}%`, set('backgroundOpacity'),
           )),
           row(t('ui.opacity'), null, ...rangeControl(
-            t('ui.opacity'), settings.uiPanelOpacity, 0.5, 1, 0.02,
+            t('ui.opacity'), settings.uiPanelOpacity, 0.5, 1, 0.01,
             (value) => `${Math.round(value * 100)}%`, set('uiPanelOpacity'),
           )),
           row(t('glass.level'), null, segmentedControl(t('glass.level'), [
@@ -1440,10 +1521,34 @@ window.__ModuleLoader__.load({
           row(t('decor.menus'), t('decor.menusHint'), switchControl(
             t('decor.menus'), settings.showMenuDecorations, set('showMenuDecorations'),
           )),
-          row(t('sidebar.anim'), t('sidebar.animHint'), segmentedControl(t('sidebar.anim'), [
-            { value: 'lite', label: t('sidebar.lite') },
-            { value: 'full', label: t('sidebar.full') },
-          ], settings.sidebarAnimation, set('sidebarAnimation')))),
+          h('div', { className: 'dsh-sc-perf-block' },
+            h('div', { className: 'dsh-sc-row-text' },
+              h('div', { className: 'dsh-sc-row-label' }, t('sidebar.anim')),
+              settings.sidebarAnimation === 'unleashed'
+                ? h('div', { className: 'dsh-sc-row-desc dsh-sc-warn-desc' },
+                  warnTriangleIcon(),
+                  h('span', null, t('sidebar.animHint.unleashed')))
+                : h('div', { className: 'dsh-sc-row-desc' }, t('sidebar.animHint.' + settings.sidebarAnimation))),
+            h('div', { className: 'dsh-sc-perf-grid', role: 'group', 'aria-label': t('sidebar.anim') },
+              [
+                { value: 'off', label: t('sidebar.off') },
+                { value: 'lite', label: t('sidebar.lite') },
+                { value: 'smart', label: t('sidebar.smart') },
+                { value: 'full', label: t('sidebar.full') },
+              ].map((option) => h('button', {
+                key: option.value,
+                type: 'button',
+                className: 'dsh-sc-seg-btn',
+                'aria-pressed': settings.sidebarAnimation === option.value ? 'true' : 'false',
+                onClick: () => set('sidebarAnimation')(option.value),
+              }, option.label)),
+              h('button', {
+                key: 'unleashed',
+                type: 'button',
+                className: 'dsh-sc-seg-btn dsh-sc-seg-btn-unleashed',
+                'aria-pressed': settings.sidebarAnimation === 'unleashed' ? 'true' : 'false',
+                onClick: () => set('sidebarAnimation')('unleashed'),
+              }, warnTriangleIcon(), h('span', null, t('sidebar.unleashed')))))),
         card(t('cursor.title'), fxStatus ? `${t('cursor.hint')} ${fxStatus}` : t('cursor.hint'),
           row(t('cursor.enabled'), null, switchControl(
             t('cursor.enabled'), settings.cursorFxEnabled, set('cursorFxEnabled'),
@@ -1503,9 +1608,13 @@ window.__ModuleLoader__.load({
 
     let previousBodyAttributes = null
     let previousBodyProperties = null
+    let lastStaticAssetKey = ''
+    let lastBackdropKey = ''
 
     function captureBodyState() {
       if (typeof document === 'undefined' || document.body === null) return
+      lastStaticAssetKey = ''
+      lastBackdropKey = ''
       previousBodyAttributes = new Map(BODY_ATTRIBUTES.map((name) => [name, document.body.getAttribute(name)]))
       previousBodyProperties = new Map(BODY_PROPERTIES.map((name) => [name, document.body.style.getPropertyValue(name)]))
     }
@@ -1513,45 +1622,211 @@ window.__ModuleLoader__.load({
     function applyBodyState(settings) {
       if (typeof document === 'undefined' || document.body === null) return
       const body = document.body
-      body.setAttribute(ROOT_ATTR, '')
-      body.setAttribute('data-shittim-bg', settings.backgroundMode)
-      body.setAttribute('data-shittim-glass', settings.glassLevel)
-      body.setAttribute('data-shittim-sidebar-anim', settings.sidebarAnimation)
+      const isUnleashed = settings.sidebarAnimation === 'unleashed'
+      const autoLiteGlass = !isUnleashed && settings.uiPanelOpacity >= 0.95
+
+      if (!body.hasAttribute(ROOT_ATTR)) body.setAttribute(ROOT_ATTR, '')
+      if (body.getAttribute('data-shittim-bg') !== settings.backgroundMode) {
+        body.setAttribute('data-shittim-bg', settings.backgroundMode)
+      }
+      if (body.getAttribute('data-shittim-glass') !== settings.glassLevel) {
+        body.setAttribute('data-shittim-glass', settings.glassLevel)
+      }
+      body.toggleAttribute('data-shittim-glass-auto-lite', autoLiteGlass)
+      if (body.getAttribute('data-shittim-sidebar-anim') !== settings.sidebarAnimation) {
+        body.setAttribute('data-shittim-sidebar-anim', settings.sidebarAnimation)
+      }
       body.toggleAttribute('data-shittim-decor-off', !settings.showThemeDecorations)
       body.toggleAttribute('data-shittim-doodles-off', !settings.showComposerDoodles)
-      body.style.setProperty('--shittim-chrome-alpha', String(settings.uiPanelOpacity))
-      body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
-      for (const [property, file] of [
-        ['--shittim-cat-wink', 'crayon-cat-wink.png'],
-        ['--shittim-cat-happy', 'crayon-cat-happy.png'],
-        ['--shittim-cat-love', 'crayon-cat-love.png'],
-        ['--shittim-cat-sleep', 'crayon-cat-sleep.png'],
-      ]) body.style.setProperty(property, `url("${assetUrl(file)}")`)
+
+      const nextAlphaStr = String(settings.uiPanelOpacity)
+      if (body.style.getPropertyValue('--shittim-chrome-alpha') !== nextAlphaStr) {
+        body.style.setProperty('--shittim-chrome-alpha', nextAlphaStr)
+      }
 
       const isDark = body.hasAttribute('data-ds-dark-theme')
-      body.style.setProperty('--shittim-avatar-art', `url("${assetUrl(isDark ? 'avatar-plana.png' : 'avatar-arona.png')}")`)
-      body.style.setProperty('--shittim-new-session-art', `url("${assetUrl(isDark ? 'new-session-night.png' : 'new-session-day.png')}")`)
-      const useNightArt = settings.backgroundMode === 'night'
-        || (settings.backgroundMode === 'auto' && isDark)
-      const art = settings.backgroundMode === 'off'
-        ? null
-        : assetUrl(useNightArt ? 'bg-room-night.jpg' : 'bg-room-day.jpg')
-      const artVisibility = Math.max(0, Math.min(1, (settings.backgroundOpacity - 0.05) / 0.95))
-      const veilAlpha = Math.round(Math.max(0, Math.min(1, 1 - artVisibility)) * 100) / 100
-      const veil = isDark
-        ? `linear-gradient(rgba(13, 16, 38, ${veilAlpha}), rgba(13, 16, 38, ${veilAlpha}))`
-        : `linear-gradient(rgba(240, 248, 255, ${veilAlpha}), rgba(240, 248, 255, ${veilAlpha}))`
-      const scrimStrength = Math.round(artVisibility * 100) / 100
-      const scrim = isDark
-        ? `linear-gradient(180deg, rgba(6, 8, 22, ${0.25 * scrimStrength}), rgba(10, 12, 30, ${0.15 * scrimStrength}))`
-        : `linear-gradient(180deg, rgba(238, 247, 255, ${0.08 * scrimStrength}), rgba(255, 255, 255, ${0.18 * scrimStrength}))`
-      const layers = [veil, scrim]
-      if (art !== null) layers.push(`url("${art}")`)
-      body.style.setProperty('background-image', layers.join(', '))
-      body.style.setProperty('background-size', 'cover')
-      body.style.setProperty('background-attachment', 'fixed')
-      body.style.setProperty('background-position', 'center')
-      body.style.setProperty('background-repeat', 'no-repeat')
+      const assetKey = isDark ? 'dark' : 'light'
+      if (lastStaticAssetKey !== assetKey) {
+        lastStaticAssetKey = assetKey
+        body.style.setProperty('--shittim-brand-art', `url("${assetUrl('brand-schale.png')}")`)
+        for (const [property, file] of [
+          ['--shittim-cat-wink', 'crayon-cat-wink.png'],
+          ['--shittim-cat-happy', 'crayon-cat-happy.png'],
+          ['--shittim-cat-love', 'crayon-cat-love.png'],
+          ['--shittim-cat-sleep', 'crayon-cat-sleep.png'],
+        ]) body.style.setProperty(property, `url("${assetUrl(file)}")`)
+        body.style.setProperty('--shittim-avatar-art', `url("${assetUrl(isDark ? 'avatar-plana.png' : 'avatar-arona.png')}")`)
+        body.style.setProperty('--shittim-new-session-art', `url("${assetUrl(isDark ? 'new-session-night.png' : 'new-session-day.png')}")`)
+      }
+
+      const nextBackdropKey = `${settings.backgroundMode}|${settings.backgroundOpacity}|${assetKey}`
+      if (lastBackdropKey !== nextBackdropKey) {
+        lastBackdropKey = nextBackdropKey
+        const useNightArt = settings.backgroundMode === 'night'
+          || (settings.backgroundMode === 'auto' && isDark)
+        const art = settings.backgroundMode === 'off'
+          ? null
+          : assetUrl(useNightArt ? 'bg-room-night.jpg' : 'bg-room-day.jpg')
+        const artVisibility = Math.max(0, Math.min(1, (settings.backgroundOpacity - 0.05) / 0.95))
+        const veilAlpha = Math.round(Math.max(0, Math.min(1, 1 - artVisibility)) * 100) / 100
+        const veil = isDark
+          ? `linear-gradient(rgba(13, 16, 38, ${veilAlpha}), rgba(13, 16, 38, ${veilAlpha}))`
+          : `linear-gradient(rgba(240, 248, 255, ${veilAlpha}), rgba(240, 248, 255, ${veilAlpha}))`
+        const scrimStrength = Math.round(artVisibility * 100) / 100
+        const scrim = isDark
+          ? `linear-gradient(180deg, rgba(6, 8, 22, ${0.25 * scrimStrength}), rgba(10, 12, 30, ${0.15 * scrimStrength}))`
+          : `linear-gradient(180deg, rgba(238, 247, 255, ${0.08 * scrimStrength}), rgba(255, 255, 255, ${0.18 * scrimStrength}))`
+        const layers = [veil, scrim]
+        if (art !== null) layers.push(`url("${art}")`)
+        body.style.setProperty('background-image', layers.join(', '))
+        body.style.setProperty('background-size', 'cover')
+        body.style.setProperty('background-attachment', 'fixed')
+        body.style.setProperty('background-position', 'center')
+        body.style.setProperty('background-repeat', 'no-repeat')
+      }
+    }
+
+    function installAnimSleepController() {
+      const settingsStore = activeSettings
+      if (settingsStore === null || typeof document === 'undefined' || document.body === null) return undefined
+      const IDLE_SLEEP_MS = 5000
+      const ACTIVITY_THROTTLE_MS = 500
+      let mode = settingsStore.getSnapshot().sidebarAnimation
+      let isHidden = Boolean(document.hidden)
+      let isFocused = typeof document.hasFocus === 'function' ? Boolean(document.hasFocus()) : true
+      let isIdle = false
+      let sleeping = null
+      let idleTimer = null
+      let lastActivityAt = 0
+
+      const clearIdleTimer = () => {
+        if (idleTimer !== null) {
+          window.clearTimeout(idleTimer)
+          idleTimer = null
+        }
+      }
+
+      const computeSleeping = () => {
+        if (mode === 'unleashed') return false
+        if (isHidden || mode === 'off' || !isFocused) return true
+        if (mode === 'smart' && isIdle) return true
+        return false
+      }
+
+      const syncAttr = () => {
+        const next = computeSleeping()
+        if (next === sleeping) return
+        sleeping = next
+        if (document.body !== null) {
+          document.body.toggleAttribute('data-shittim-anim-sleep', next)
+        }
+      }
+
+      const armIdleTimer = () => {
+        clearIdleTimer()
+        if (mode !== 'smart' || isHidden || !isFocused) return
+        idleTimer = window.setTimeout(() => {
+          idleTimer = null
+          if (mode === 'smart' && !isHidden && isFocused) {
+            isIdle = true
+            syncAttr()
+          }
+        }, IDLE_SLEEP_MS)
+      }
+
+      const onVisibility = () => {
+        isHidden = Boolean(document.hidden)
+        if (isHidden) {
+          clearIdleTimer()
+        } else if (isFocused) {
+          isIdle = false
+          armIdleTimer()
+        }
+        syncAttr()
+      }
+
+      const onBlur = () => {
+        isFocused = false
+        clearIdleTimer()
+        syncAttr()
+      }
+
+      const onFocus = () => {
+        isFocused = true
+        isIdle = false
+        lastActivityAt = Date.now()
+        syncAttr()
+        armIdleTimer()
+      }
+
+      const onActivity = () => {
+        if (mode !== 'smart' || isHidden) return
+        if (!isFocused) {
+          if (typeof document.hasFocus === 'function' && document.hasFocus()) {
+            isFocused = true
+          } else {
+            return
+          }
+        }
+        const now = Date.now()
+        if (isIdle) {
+          isIdle = false
+          lastActivityAt = now
+          syncAttr()
+          armIdleTimer()
+          return
+        }
+        if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return
+        lastActivityAt = now
+        armIdleTimer()
+      }
+
+      const syncMode = () => {
+        const nextMode = settingsStore.getSnapshot().sidebarAnimation
+        const changed = nextMode !== mode
+        mode = nextMode
+        if (mode === 'smart') {
+          if (!isHidden && isFocused) {
+            if (changed || (!isIdle && idleTimer === null)) {
+              isIdle = false
+              lastActivityAt = Date.now()
+              armIdleTimer()
+            }
+          } else {
+            clearIdleTimer()
+          }
+        } else {
+          clearIdleTimer()
+          isIdle = false
+        }
+        syncAttr()
+      }
+
+      const unsubscribe = settingsStore.subscribe(syncMode)
+      const activityOpts = { capture: true, passive: true }
+      document.addEventListener('visibilitychange', onVisibility)
+      window.addEventListener('blur', onBlur)
+      window.addEventListener('focus', onFocus)
+      document.addEventListener('pointermove', onActivity, activityOpts)
+      document.addEventListener('pointerdown', onActivity, activityOpts)
+      document.addEventListener('wheel', onActivity, activityOpts)
+      document.addEventListener('keydown', onActivity, activityOpts)
+      syncMode()
+
+      return () => {
+        clearIdleTimer()
+        unsubscribe()
+        document.removeEventListener('visibilitychange', onVisibility)
+        window.removeEventListener('blur', onBlur)
+        window.removeEventListener('focus', onFocus)
+        document.removeEventListener('pointermove', onActivity, activityOpts)
+        document.removeEventListener('pointerdown', onActivity, activityOpts)
+        document.removeEventListener('wheel', onActivity, activityOpts)
+        document.removeEventListener('keydown', onActivity, activityOpts)
+        if (document.body !== null) {
+          document.body.removeAttribute('data-shittim-anim-sleep')
+        }
+      }
     }
 
     function restoreBodyState() {
@@ -1995,9 +2270,14 @@ window.__ModuleLoader__.load({
         return () => {
           unsubscribe()
           themeObserver.disconnect()
+          if (activeSettings !== null && typeof activeSettings.flushPersist === 'function') {
+            activeSettings.flushPersist()
+          }
           restoreBodyState()
         }
       }, 'dsh-skin-shittim-chest: body state')
+
+      ctx.effect(() => installAnimSleepController(), 'dsh-skin-shittim-chest: animation sleep controller')
 
       ctx.effect(() => {
         const link = document.createElement('link')

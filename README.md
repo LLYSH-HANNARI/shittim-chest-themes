@@ -1,76 +1,123 @@
-# Antigravity 2.0 — 什亭之匣
+# 什亭之匣 · Shittim Chest
 
-> [!WARNING]
-> **使用前说明与风险提示（Disclaimer）**
-> - 本项目为**纯本地视觉美化插件**（启动动画、背景/装饰、光标特效、本地控制面板），**绝不触碰** Google 账号 OAuth 凭据、模型 API 请求、请求头或配额限制，也不会向除 GitHub Releases（用于检查插件更新）外的任何外部服务器发送数据。
-> - 为实现主界面外观定制，安装程序会对 Antigravity 客户端本地的 `app.asar` 进行就地增量修补。虽然目前公开案例未见纯本地 UI 美化触发账号风控，但修改客户端程序文件在理论上可能超出官方服务条款（ToS）允许范围，或受未来客户端完整性校验影响。
-> - **请自行评估风险后使用**（主力/付费账号建议谨慎），且**切勿**在同一账号下混用第三方 OAuth 反代/刷量工具。随时可通过安装包内置的「卸载还原」功能一键恢复官方原版文件。
+> 欢迎回到夏莱，老师。
+> 这是一个面向 **Antigravity**、**DeepSeek Harness** 与 **ChatGPT / Codex 桌面端** 的纯本地《蔚蓝档案》主题美化项目——白天由阿罗娜值守海蓝教室，入夜自动切给普拉娜的星空与微光。
 
-## 第一步：安装指南（推荐下载 Release 一键安装）
+> [!NOTE]
+> **安全边界**：本项目只做本地界面美化，**绝不读取或修改你的账号登录态、聊天内容、API 密钥与额度请求**；除检查主题更新外不连接任何外部服务器，随时可一键还原回官方原版。
 
-### 方式一：下载独立安装包（最简单 · 最推荐）
+---
 
-1. 前往本仓库 [**GitHub Releases**](https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/releases/latest) 页面，下载对应平台的离线安装包：
-   - Windows x64：`ag-shittim-chest-win-x64.exe`
-   - macOS Apple Silicon：`ag-shittim-chest-macos-arm64`
-   - macOS Intel：`ag-shittim-chest-macos-x64`
-   - Linux x64：`ag-shittim-chest-linux-x64`
-2. **Windows 用户**：直接双击运行 `ag-shittim-chest-win-x64.exe`（若首次运行弹出 SmartScreen 提示，点击「更多信息」→「仍要运行」即可）。
-   - 程序将自动部署插件至 `%USERPROFILE%\.gemini\config\plugins\antigravity-shittim-chest\`，实时打印安装日志，完成就地增量注入后**自动重启 Antigravity**。
-3. **macOS / Linux 用户**：在终端赋予执行权限后运行：
+## 支持哪三端？先选你正在用的软件
+
+| 客户端 | 当前状态 | 适配方式 | 上手入口 |
+| --- | --- | --- | --- |
+| **Antigravity 桌面端** | 主力维护 · 支持 `2.x` – `2.42.0` | 一键安装包 + 后台静默更新 | [下方直接安装](#antigravity-快速上手) |
+| **DeepSeek Harness** | 原生插件 · `v0.8.0` | 官方插件页 / `npm` 安装，零改包 | [查看 DSH 指南](adapters/dsh/README.md) |
+| **ChatGPT / Codex 桌面端** | 已完成 · 位于 `codex` 分支 | 独立快捷方式拉起，零改商店原版文件 | [查看 Codex 指南](adapters/codex/README.md) |
+
+---
+
+## 装上之后能看到什么？
+
+- **入场仪式感**：打开软件或新建窗口时，1:1 播放什亭之匣启动动画，不想看按 `Esc` 即可秒跳，也能在设置里随时关闭。
+- **日夜双人格教室**：默认跟随客户端明暗自动在阿罗娜与普拉娜之间切换，也可以手动固定白天或黑夜教室。
+- **整套 UI 统一换肤**：半透明分层玻璃侧栏、斜切文件夹与按钮、吸顶标题防穿透遮罩、对话头像光环、输入框手绘蜡笔涂鸦，以及菜单里的随机小猫贴纸。
+- **蔚蓝档案鼠标特效**：点击扩散圆环、碎片爆发与光标拖尾，鼠标停下来时自动静默不耗资源。
+- **桌面挂件联动**：如果你同时在用独立桌面版 [**什亭额度挂件**](https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget)，设置面板会自动识别它的运行状态和版本号，支持日夜自动同步与角色/显示模式快捷切换。
+
+---
+
+## Antigravity 快速上手
+
+### 1. 安装
+
+1. 前往 [**GitHub Releases**](https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/releases/latest) 下载对应系统的安装包：
+   - Windows：`ag-shittim-chest-win-x64.exe`
+   - macOS：`ag-shittim-chest-macos-arm64` / `ag-shittim-chest-macos-x64`
+   - Linux：`ag-shittim-chest-linux-x64`
+2. **Windows** 直接双击运行即可；若系统弹出安全拦截提示，点「更多信息 → 仍要运行」。安装器会自动完成部署并重启 Antigravity。
+3. **macOS / Linux** 在终端赋予执行权限后运行：
    ```bash
    chmod +x ag-shittim-chest-*
    ./ag-shittim-chest-*
    ```
-   > **提示**：macOS 修改 `app.asar` 可能触发应用签名校验（Apple Silicon 尤其需要注意），如系统拦截可参考移除隔离属性或重签说明。
 
-### 方式二：开发者本地热加载模式（适合改源码调试）
+> **关于系统托盘**：从 Antigravity `2.42.0` 开始，官方默认关闭了后台驻留；想在托盘看到什亭之匣图标，只需在 Antigravity 原生设置中开启 **Run in Background**。
 
-如果你克隆了本仓库并希望修改 `core/` 或 `adapters/` 后免打包直接预览效果，请在仓库根目录双击运行 [`scripts/install.bat`](scripts/install.bat)（会调用 `ag-shittim-chest.exe install --dev` 绑定当前仓库路径）。
+### 2. 怎么调外观
 
----
+两种入口效果完全同步，挑顺手的用就行：
 
-## DeepSeek Harness（DSH）原生插件
+- **快捷悬浮窗**：任意界面按 **`Ctrl + Shift + A`** 呼出控制面板。
+- **原生侧边面板**：点右侧栏 **`Overview → Plugins → 什亭之匣`**，不遮挡中间聊天区。
 
-本仓库同时提供 **DSH 原生插件适配**，代码与说明见 [adapters/dsh/README.md](adapters/dsh/README.md)。
+背景透明度与 UI 透明度均支持实时拖动预览；更新功能默认每 12 小时静默检查一次，国内用户可在面板底部填入 GitHub 镜像前缀加速下载。
 
-- 与 Antigravity 版不同：DSH 版**不修改 `app.asar`、不使用 Rust 安装器、不参与 Antigravity 的自动更新与 Release 产物**。
-- 安装：发布后使用 npm 包 `dsh-skin-shittim-chest`（DSH → **Settings → Plugins → Add plugin**，或 `dsh plugin --profile desktop add dsh-skin-shittim-chest`）；本地开发时选择 `adapters/dsh` 目录（不是仓库根目录）。
-- 在线更新：npm 包由 GitHub Actions 在 `dsh-v*` tag 发布；DSH 插件页按 npm registry 检查新版本。发布流程见 [adapters/dsh/README.md](adapters/dsh/README.md#发布到-npm--github-release)。
-- 能力：昼夜教室背景、Schale/阿罗娜品牌位、原生设置页、复用 `core/fx` 的光标特效；与其它全屏皮肤互斥。
-- Antigravity 的安装包、`shittim-runtime.zip`、开机动画与自动更新链路保持完全不变。
+### 3. 一键恢复原版
+
+想暂时关闭，直接去 Antigravity 插件页点击**禁用**即可静默退回官方外观；想彻底卸载，再次双击安装包选 **`[4] 卸载什亭之匣`** 或运行 [`scripts/restore.bat`](scripts/restore.bat) 即可完整还原。
 
 ---
 
-## 核心特性与自动更新机制
+## 性能档位与已知性能说明（请量力而行）
 
-- **立即体验**：启动 Antigravity 2.0 或按 **`Ctrl + Shift + N`** 新建窗口，即可看到 1:1 复刻的什亭之匣启动画面；按 **`Esc`** 可静默跳过。
-- **控制面板与更新中心（双入口实时同步）**：在主界面按 **`Ctrl + Shift + A`** 呼出悬浮控制面板，或点击右侧边栏 **`Overview → Plugins → 什亭之匣`** 打开原生侧边栏控制面板（不遮挡中间对话区，两边修改实时双向同步），支持：
-  - 切换启动动画、阿罗娜/普拉娜日夜动态背景、透明度、磨砂质感、对话头像与手绘涂鸦；
-  - **每 12 小时自动检查更新**：后台静默下载校验轻量 `shittim-runtime.zip` 更新包，完成后弹出 **Antigravity 原生系统通知**，点击通知或面板内的「立即重启生效」即可完成更新；
-  - **国内网络镜像支持**：自动继承系统代理，并支持在控制面板中填入 GitHub 镜像前缀（如 `https://gh-proxy.com/`）。
-- **Antigravity 官方更新双保险自愈**：
-  - 官方客户端触发自动更新时，内置接力钩子会监听新版 `app.asar` 落盘并自动就地重注入（保留你已更新的插件主题与设置）；
-  - 若官方覆盖安装漏接，开启对话时 `hooks.json` 的 `SessionStart` 钩子也会自动检测修复并提示重启生效。
-- **原生插件页联动 & 多插件共存**：
-  - 安装后可在 Antigravity 原生插件管理页看到 `什亭之匣 (Shittim Chest)`；在插件页点击**禁用**或**卸载**时，引导垫片会自动静默回退为官方原版外观；
-  - 全面采用带起止标记的**就地增量修补**，与 `antigravity-effort-slider` 等其他插件安全共存、互不覆盖。
-- **一键卸载还原**：再次双击 `ag-shittim-chest-win-x64.exe` 选择 `[4] 卸载什亭之匣`，或运行 [`scripts/restore.bat`](scripts/restore.bat) / `ag-shittim-chest uninstall`，即可精确剥离什亭补丁还原官方原版。
+> [!IMPORTANT]
+> **视效完整性请量力而行。**
+> 给整个桌面客户端套上动态背景、磨砂玻璃与漂浮动效，终究是要花显卡和 CPU 算力的。不同电脑的显卡、核显功耗墙和屏幕刷新率差距很大，**日常强烈建议用默认的「智能休眠」**；轻薄本、核显或在意发热续航的老师，请果断选更省电的档位或关掉磨砂，不必硬追所有特效拉满。
+
+### 界面动效与性能 5 档怎么选？
+
+| 档位 | 实际体验 | 推荐人群 |
+| --- | --- | --- |
+| **静态关闭** | 关掉侧栏漂移和首页徽标呼吸，只留静态装饰，平时几乎不吃显卡 | 核显轻薄本、用电池办公、追求极致静音 |
+| **仅悬停** | 只有鼠标移到左侧栏上才开始漂移，移开就停，首页保持静态 | 想省电又想在切对话时留点灵动感 |
+| **智能休眠（默认）** | 正在用软件时全效果运行；切去别的窗口立刻休眠，放着 **5 秒** 不动也会自动休眠，一动鼠标马上醒来 | 绝大多数电脑的平衡首选 |
+| **仅后台休眠** | 只要窗口在前台就一直播，切去别的窗口或最小化时暂停 | 独显或插电主力机，喜欢挂在旁边看氛围 |
+| **制约解除** | **完全解除所有限制，展示所有效果**：不休眠、不降画质、高不透明度也不关磨砂，火力全开 | 性能富裕的独显机器，或专门欣赏满血视效 |
+
+### 提前说清楚的 3 个已知性能现象
+
+1. **挂在那里不动时显卡占用偏高**
+   如果切到了「仅后台休眠」或「制约解除」，只要画面里还有持续循环的动画，高刷屏或核显就得一直按刷新率重绘画面，任务管理器里有时能看到显卡占用跳到 15%–20%。换回 **「智能休眠」**、**「仅悬停」** 或 **「静态关闭」**，静置或切出窗口后就会迅速掉回接近 0%。
+2. **左侧项目文件夹很多时，疯狂上下滚会短时吃 CPU / 涨内存**
+   文件夹特别密集的时候快速滑滚轮，CPU 会短时冲高、内存也会跟着涨一点，停手几秒后会自己回落。这是客户端列表频繁重建加上浏览器缓存图片造成的正常波动，不是内存泄漏。如果老电脑觉得吃力，关掉磨砂并切到「静态关闭」会轻松很多。
+3. **半透明磨砂 + 常驻鼠标拖尾叠加更吃显卡**
+   开启「磨砂质感：标准」且 UI 不透明度低于 95% 时，画面透明区域需要实时模糊计算；如果再勾上「常驻鼠标拖尾」，一直晃鼠标时显卡负担会更明显。4K 屏或核显建议把磨砂切为 **轻量**，拖尾改成默认按住拖动触发。
+
+<details>
+<summary>展开查看：底层实现原理、风险补充与开发者热加载</summary>
+
+### Antigravity 端技术原理与风险说明
+
+- **为什么需要修补本地文件**：Antigravity 未开放全局主题与预首帧启动画面接口，安装器会对客户端本地 `app.asar` 做带起止标记的就地增量修补，因此可与 `antigravity-effort-slider` 等其他补丁插件安全共存，也能通过卸载器精确剥离还原。
+- **官方更新自愈机制**：Antigravity 自动更新覆盖 `app.asar` 时，后台接力进程与 `hooks.json` 的 `SessionStart` 钩子会自动检测并重新注入引导层，同时保留你的主题配置。
+- **合规风险提醒**：修改客户端本地文件理论上可能超出官方服务条款范围或受未来完整性校验影响，请主力/付费账号自行评估风险，且切勿混用任何第三方反代或刷量工具。macOS 修改 `app.asar` 可能触发应用签名校验，Apple Silicon 机型需留意系统拦截提示。
+
+### 性能现象背后的渲染原因
+
+- 只要页面存在 `running` 状态的无限 CSS 动画，Chromium Viz 合成器就无法退回 `0 FPS` 休眠，而会按显示器刷新率持续提交整窗合成帧；常规档位通过 `blur` / `visibilitychange` 与 5 秒无操作状态机统一暂停动画并释放 `will-change`。
+- 常规 4 档已对侧栏 7 项高频 SVG 纹理执行启动后一次性 PNG 预光栅化，并对虚拟列表新增增量打标；透明度滑块已走 O(1) 根行内变量快路径与单飞串行推送，避免全页重排。
+- 「制约解除」档位刻意跳过休眠暂停、`uiOpacity >= 95%` 自动关闭 `backdrop-filter` 与 SVG 预光栅化降采样，并恢复文件夹图标实时 `drop-shadow`。
+
+### 开发者本地热加载模式
+
+克隆本仓库后，双击根目录 [`scripts/install.bat`](scripts/install.bat) 可执行 `ag-shittim-chest.exe install --dev` 绑定当前源码目录，修改 `core/` 或 `adapters/` 后重启客户端即可直接预览。
+
+</details>
 
 ---
 
-## 版权声明与合规说明（Copyright & Disclaimer）
+## 另外两端怎么装？
 
-1. **非官方粉丝项目声明**
-   - 本项目为出于个人爱好制作的**免费、非商业性质**第三方主题美化插件，与 **Google / Antigravity** 以及 **NEXON Games / Yostar（《蔚蓝档案 / Blue Archive》版权方）** 无任何官方隶属、授权或赞助关系。
-   - 本项目不包含任何付费功能、广告、商业合作或打赏/赞助渠道。
+- **DeepSeek Harness**：完全不改客户端文件，在 DSH 插件页搜索或命令行安装 `dsh-skin-shittim-chest` 即可，详细步骤与排障见 [**DSH 适配指南**](adapters/dsh/README.md)。
+- **ChatGPT / Codex 桌面端**：专为 Windows 微软商店版设计的零改包方案，通过独立快捷方式启动、退出即 100% 恢复官方原版，详细说明见 [**Codex 适配指南**](adapters/codex/README.md)。
 
-2. **代码与素材权利边界**
-   - 本仓库中的原创代码（`core/`、`adapters/`、`installer/`、`scripts/`）及代码绘制图形（`core/assets/schale-mark.png`）采用 **MIT License** 开源；第三方开源组件许可详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
-   - `core/assets/` 目录中涉及《蔚蓝档案》的角色立绘、背景、图标等美术资源，其著作权与商标权均归原权利人所有，**不适用 MIT 开源协议**，仅限用于个人学习与本地非商业视觉美化，禁止用于任何商业用途或单独提取再分发。
+---
 
-3. **客户端修改边界**
-   - 本工具仅用于用户对本人设备上合法安装的 Antigravity 客户端进行本地外观个性化定制，**不绕过**任何付费墙、账号身份验证、API 配额或安全限制。
+## 版权与合规声明
 
-4. **权利人反馈与下架响应（Takedown / DMCA）**
-   - 若原版权方或任何权利人认为本仓库中的任何素材、名称或内容侵犯了您的合法权益，请通过本仓库 **GitHub Issues** 或联系邮箱 **`LLYSH_Official@outlook.com`** 告知。作者将在收到通知并核实后**第一时间配合移除或替换相关内容**。
+- 本项目为非商业性质的第三方开源粉丝项目，与 **Google / Antigravity**、**DeepSeek**、**OpenAI** 以及 **NEXON Games / Yostar** 无任何官方隶属、授权或赞助关系，不含任何付费与广告内容。
+- 本仓库原创代码采用 **MIT License** 开源，第三方组件许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+- `core/assets/` 中涉及《蔚蓝档案》的角色立绘、背景与图标版权归原权利人所有，**不适用 MIT 协议**，仅限个人学习与本地非商业美化，禁止商用或单独提取再分发。
+- 如原版权方或权利人认为存在侵权内容，请通过 **GitHub Issues** 或联系 **`LLYSH_Official@outlook.com`** 告知，核实后将第一时间移除或替换。
