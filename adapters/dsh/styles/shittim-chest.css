@@ -1662,26 +1662,22 @@ body[data-dsh-shittim-chest] .dsh-sc-perf-block {
   gap: 8px;
 }
 
+body[data-dsh-shittim-chest] .dsh-sc-perf-block > .dsh-sc-row-text {
+  flex: 0 0 auto;
+}
+
 body[data-dsh-shittim-chest] .dsh-sc-perf-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 6px;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn {
   padding: 6px 8px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-layer-2);
+  border: 0;
+  background: transparent;
   text-align: center;
   white-space: nowrap;
-}
-
-body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn[aria-pressed="true"] {
-  border-color: var(--shittim-brand);
-  background: linear-gradient(100deg, var(--shittim-brand) 0 85%, var(--shittim-accent-sub) 85% 100%);
-  color: var(--shittim-text-on-accent);
-  font-weight: 700;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed {
@@ -1690,22 +1686,7 @@ body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border-color: rgb(255 138 61 / 0.44);
-  background: rgb(255 122 26 / 0.08);
-  color: var(--dsw-alias-label-primary);
   letter-spacing: 0.5px;
-}
-
-body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed:hover {
-  border-color: rgb(255 138 61 / 0.72);
-  background: rgb(255 122 26 / 0.16);
-}
-
-body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed[aria-pressed="true"] {
-  border-color: #ff6b2b;
-  background: linear-gradient(100deg, #ff7a1a 0 82%, #ff3d6e 82% 100%);
-  color: #ffffff;
-  box-shadow: 0 3px 12px rgb(255 92 58 / 0.34);
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-warn-desc {
@@ -2389,6 +2370,25 @@ body[data-dsh-shittim-chest] .dsh-sc-seg-btn[aria-pressed="true"]::before {
   border-color: var(--shittim-brand-strong);
   background: linear-gradient(100deg, var(--shittim-brand) 0 82%, var(--shittim-accent-sub) 82% 100%);
   box-shadow: 0 3px 12px var(--shittim-brand-glow);
+}
+body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed {
+  color: var(--shittim-label-primary);
+}
+body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed::before {
+  border-color: rgb(255 138 61 / 0.56);
+  background: rgb(255 122 26 / 0.1);
+}
+body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed:hover::before {
+  border-color: rgb(255 138 61 / 0.82);
+  background: rgb(255 122 26 / 0.18);
+}
+body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed[aria-pressed="true"] {
+  color: #ffffff;
+}
+body[data-dsh-shittim-chest] .dsh-sc-perf-grid .dsh-sc-seg-btn-unleashed[aria-pressed="true"]::before {
+  border-color: #ff6b2b;
+  background: linear-gradient(100deg, #ff7a1a 0 82%, #ff3d6e 82% 100%);
+  box-shadow: 0 3px 12px rgb(255 92 58 / 0.34);
 }
 body[data-dsh-shittim-chest] .dsh-sc-switch[aria-checked="true"] {
   border-color: var(--shittim-brand-strong);

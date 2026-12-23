@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | **Antigravity 桌面端** | 主力维护 · 支持 `2.x` – `2.42.0` | 一键安装包 + 后台静默更新 | [下方直接安装](#antigravity-快速上手) |
 | **DeepSeek Harness** | 原生插件 · `v0.8.0` | 官方插件页 / `npm` 安装，零改包 | [查看 DSH 指南](adapters/dsh/README.md) |
-| **ChatGPT / Codex 桌面端** | 已完成 · 位于 `codex` 分支 | 独立快捷方式拉起，零改商店原版文件 | [查看 Codex 指南](adapters/codex/README.md) |
+| **ChatGPT / Codex 桌面端** | 零改包版 · 已合入主线 | 独立快捷方式拉起，零改商店原版文件 | [查看 Codex 指南](adapters/codex/README.md) |
 
 ---
 
