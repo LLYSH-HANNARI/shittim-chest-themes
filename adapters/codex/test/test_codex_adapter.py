@@ -48,7 +48,8 @@ class TestConfigStore(unittest.TestCase):
                 "bootEnabled": "yes",  # invalid non-bool -> fallback True
                 "backgroundMode": "invalid",
                 "backgroundOpacity": 99.0,
-                "uiPanelOpacity": 0.1,
+                "uiPanelOpacity": -0.2,
+                "mainWashOpacity": 1.8,
                 "cursorFxScale": float("nan"),
                 "cursorFxOpacity": -5,
                 "cursorFxCustomColor": "#AABBCC",
@@ -58,11 +59,24 @@ class TestConfigStore(unittest.TestCase):
         self.assertTrue(normalized["bootEnabled"])
         self.assertEqual(normalized["backgroundMode"], "auto")
         self.assertEqual(normalized["backgroundOpacity"], 1.0)
-        self.assertEqual(normalized["uiPanelOpacity"], 0.5)
+        self.assertEqual(normalized["uiPanelOpacity"], 0.0)
+        self.assertEqual(normalized["mainWashOpacity"], 1.0)
         self.assertEqual(normalized["cursorFxScale"], DEFAULT_CONFIG["cursorFxScale"])
         self.assertEqual(normalized["cursorFxOpacity"], 0.2)
         self.assertEqual(normalized["cursorFxCustomColor"], "#aabbcc")
         self.assertEqual(normalized["glassLevel"], "lite")
+        self.assertEqual(normalized["sidebarAnimation"], "smart")
+
+    def test_default_opacity_and_sidebar_five_tiers(self) -> None:
+        self.assertEqual(DEFAULT_CONFIG["backgroundOpacity"], 1.0)
+        self.assertEqual(DEFAULT_CONFIG["uiPanelOpacity"], 0.5)
+        self.assertEqual(DEFAULT_CONFIG["mainWashOpacity"], 0.5)
+        self.assertEqual(DEFAULT_CONFIG["sidebarAnimation"], "smart")
+        for tier in ("off", "lite", "smart", "full", "unleashed"):
+            normalized = normalize_config({"sidebarAnimation": tier})
+            self.assertEqual(normalized["sidebarAnimation"], tier)
+        self.assertEqual(normalize_config({"sidebarAnimation": "turbo"})["sidebarAnimation"], "smart")
+        self.assertEqual(normalize_config({"sidebarAnimation": 123})["sidebarAnimation"], "smart")
 
     def test_atomic_persistence_and_reset(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +155,23 @@ class TestAssetsAndEngineContracts(unittest.TestCase):
         self.assertIn("resolveFloatingPopups", runtime_txt)
         self.assertIn("data-sc-composer-stack", runtime_txt)
         self.assertIn("data-shittim-hidden-codex-icon", runtime_txt)
+        self.assertIn("data-shittim-anim-sleep", runtime_txt)
+        self.assertIn("data-shittim-glass-auto-lite", runtime_txt)
+        self.assertIn("syncOpacityVarsFast", runtime_txt)
+        self.assertIn("isStreamingTextOnlyMutation", runtime_txt)
+        self.assertIn("makePerfBlock", runtime_txt)
+        self.assertIn("完全解除所有限制，展示所有效果", runtime_txt)
+        self.assertIn("mainWashOpacity", runtime_txt)
+        self.assertIn("resolveAvatarMountAnchor", runtime_txt)
+        self.assertIn("syncMainShellVeil", runtime_txt)
+        self.assertIn("syncCodeBlocks", runtime_txt)
+        self.assertIn(":popover-open", runtime_txt)
+        self.assertIn('CodeSurface-', runtime_txt)
+        self.assertIn("data-sc-shell-clear", runtime_txt)
+        self.assertNotIn("data-sc-timeline-rail", runtime_txt)
+        self.assertIn("PROSE_OR_TURN_SEL", runtime_txt)
+        self.assertIn('suggestionMenu-', runtime_txt)
+        self.assertNotIn('data-sc-act="lang"', runtime_txt)
 
         css_txt = (ADAPTER_DIR / "client" / "theme.css").read_text(encoding="utf-8")
         self.assertIn('[data-sc-project-folder="1"]::before', css_txt)
@@ -149,6 +180,23 @@ class TestAssetsAndEngineContracts(unittest.TestCase):
         self.assertIn('[data-sc-doodle-host="1"]::before', css_txt)
         self.assertIn('[data-sc-popup-surface="1"]', css_txt)
         self.assertIn("box-sizing: border-box;", css_txt)
+        self.assertIn('[data-shittim-anim-sleep="1"]', css_txt)
+        self.assertIn('[data-shittim-glass-auto-lite="1"]', css_txt)
+        self.assertIn('[data-shittim-sidebar-anim="unleashed"]', css_txt)
+        self.assertIn(".sc-perf-unleashed", css_txt)
+        self.assertIn('[data-sc-code-card="1"]', css_txt)
+        self.assertIn('[data-sc-code-header="1"]', css_txt)
+        self.assertIn('[class*="StickyActionBar-"]', css_txt)
+        self.assertIn('[data-shittim-in-settings="1"]', css_txt)
+        self.assertNotIn('[data-sc-timeline-rail="1"]', css_txt)
+        self.assertIn(".turn-action-controls", css_txt)
+        self.assertIn('[class*="suggestionMenu-"]', css_txt)
+        self.assertIn("padding: 16px 22px !important;", css_txt)
+        self.assertIn("overscroll-behavior-y: auto !important;", css_txt)
+
+        start_txt = (ADAPTER_DIR / "start.py").read_text(encoding="utf-8")
+        self.assertIn("MessageBoxW", start_txt)
+        self.assertIn("_fallback_log_and_notify", start_txt)
 
         boot_txt = (ADAPTER_DIR / "client" / "boot-overlay.js").read_text(encoding="utf-8")
         self.assertIn("linear-gradient(180deg, #bfe7fb 17%, #f6d7ef 70%)", boot_txt)

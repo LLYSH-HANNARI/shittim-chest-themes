@@ -14,15 +14,16 @@ HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 DEFAULT_CONFIG: dict[str, Any] = {
     "bootEnabled": True,
     "backgroundMode": "auto",  # auto | day | night | off
-    "backgroundOpacity": 0.72,  # 0.05 - 1.0
-    "uiPanelOpacity": 0.82,  # 0.5 - 1.0
+    "backgroundOpacity": 1.0,  # 0.05 - 1.0
+    "uiPanelOpacity": 0.5,  # 0.0 - 1.0 (sidebar opacity)
+    "mainWashOpacity": 0.5,  # 0.0 - 1.0 (maps to 0.00 - 0.50 main area reading veil)
     "glassLevel": "standard",  # standard | lite
     "showThemeDecorations": True,
     "showFloatingButton": True,
     "showComposerDoodles": True,
     "showMessageAvatars": True,
     "showMenuDecorations": True,
-    "sidebarAnimation": "full",  # full | lite
+    "sidebarAnimation": "smart",  # off | lite | smart | full | unleashed
     "cursorFxEnabled": True,
     "cursorFxClickEnabled": True,
     "cursorFxTrailEnabled": True,
@@ -31,20 +32,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "cursorFxCustomColor": "#4ca7ff",
     "cursorFxScale": 1.0,  # 0.5 - 1.8
     "cursorFxOpacity": 0.9,  # 0.2 - 1.0
-    "panelLanguage": "auto",  # auto | zh | en
+    "panelLanguage": "auto",  # always auto-follows system/host locale
 }
 
 _ENUM_OPTIONS: dict[str, tuple[str, ...]] = {
     "backgroundMode": ("auto", "day", "night", "off"),
     "glassLevel": ("standard", "lite"),
-    "sidebarAnimation": ("full", "lite"),
+    "sidebarAnimation": ("off", "lite", "smart", "full", "unleashed"),
     "cursorFxColorMode": ("auto", "arona", "plana", "custom"),
     "panelLanguage": ("auto", "zh", "en"),
 }
 
 _FLOAT_RANGES: dict[str, tuple[float, float]] = {
     "backgroundOpacity": (0.05, 1.0),
-    "uiPanelOpacity": (0.5, 1.0),
+    "uiPanelOpacity": (0.0, 1.0),
+    "mainWashOpacity": (0.0, 1.0),
     "cursorFxScale": (0.5, 1.8),
     "cursorFxOpacity": (0.2, 1.0),
 }

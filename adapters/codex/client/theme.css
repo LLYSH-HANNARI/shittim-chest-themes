@@ -12,9 +12,9 @@
   --sc-accent-glow: rgba(76, 167, 255, 0.44);
   --sc-new-session-fill: #f2dcd4;
 
-  --sc-bg-opacity: 0.72;
-  --sc-panel-opacity: 0.82;
-  --sc-main-wash: 0.22;
+  --sc-bg-opacity: 1;
+  --sc-panel-opacity: 0.5;
+  --sc-main-wash: 0.25;
   --sc-blur: 14px;
   --sc-blur-menu: 12px;
 
@@ -24,8 +24,8 @@
   --sc-opaque-surface: #eef6ff;
   --sc-opaque-composer: rgba(252, 254, 255, 0.97);
   --sc-opaque-dialog: #f8fbff;
-  --sc-code-bg: rgba(240, 247, 255, 0.92);
-  --sc-code-header-bg: rgba(223, 239, 255, 0.88);
+  --sc-code-bg: rgba(240, 248, 255, 0.68);
+  --sc-code-header-bg: rgba(214, 236, 255, 0.74);
   --sc-border-subtle: rgba(46, 134, 222, 0.22);
   --sc-border-strong: rgba(46, 134, 222, 0.42);
   --sc-text-brand: #1366ba;
@@ -60,8 +60,17 @@
   --app-color-background-shell: transparent !important;
   --app-color-background-surface: transparent !important;
   --app-color-background-surface-under: transparent !important;
+  --app-color-background-elevated-primary: var(--sc-opaque-dialog) !important;
   --app-color-background-elevated-primary-opaque: var(--sc-opaque-dialog) !important;
+  --app-color-background-elevated-secondary: var(--sc-opaque-dialog) !important;
+  --app-color-background-elevated-secondary-opaque: var(--sc-opaque-dialog) !important;
   --app-color-background-application-menu: var(--sc-opaque-dialog) !important;
+  --menu-background-color: var(--sc-opaque-dialog) !important;
+  --color-token-dropdown-background: var(--sc-opaque-dialog) !important;
+  --bg-elevated-primary: var(--sc-opaque-dialog) !important;
+  --bg-elevated-secondary: var(--sc-opaque-dialog) !important;
+  --suggestion-menu-header-background: var(--sc-code-header-bg) !important;
+  --codeblock-background-color: var(--sc-code-bg) !important;
   --color-surface-tertiary: transparent !important;
   --color-token-bg-primary: transparent !important;
   --color-token-text-code-block-background: var(--sc-code-bg) !important;
@@ -84,8 +93,8 @@
   --sc-opaque-surface: #14102b;
   --sc-opaque-composer: rgba(28, 22, 64, 0.97);
   --sc-opaque-dialog: #1c1640;
-  --sc-code-bg: rgba(20, 17, 46, 0.92);
-  --sc-code-header-bg: rgba(34, 28, 74, 0.92);
+  --sc-code-bg: rgba(20, 17, 46, 0.64);
+  --sc-code-header-bg: rgba(42, 34, 88, 0.72);
   --sc-border-subtle: rgba(194, 168, 255, 0.24);
   --sc-border-strong: rgba(206, 182, 255, 0.48);
   --sc-text-brand: #dfd0ff;
@@ -110,9 +119,19 @@
   --sc-folder-glow: rgba(194, 168, 255, 0.34);
 }
 
-:root[data-shittim-codex="1"][data-shittim-glass="lite"] {
+:root[data-shittim-codex="1"][data-shittim-glass="lite"],
+:root[data-shittim-codex="1"][data-shittim-glass-auto-lite="1"] {
   --sc-blur: 0px;
   --sc-blur-menu: 0px;
+}
+
+html[data-shittim-codex="1"]:is([data-shittim-glass="lite"], [data-shittim-glass-auto-lite="1"]) .app-shell-left-panel:not([data-sidebar-collapsed="true"]),
+html[data-shittim-codex="1"]:is([data-shittim-glass="lite"], [data-shittim-glass-auto-lite="1"]) [data-sc-popup-surface="1"],
+html[data-shittim-codex="1"]:is([data-shittim-glass="lite"], [data-shittim-glass-auto-lite="1"]) [data-sc-doodle-host="1"]::before,
+html[data-shittim-codex="1"]:is([data-shittim-glass="lite"], [data-shittim-glass-auto-lite="1"]) [data-sc-code-card="1"],
+html[data-shittim-codex="1"]:is([data-shittim-glass="lite"], [data-shittim-glass-auto-lite="1"]) [class*="CodeSurface-"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -144,6 +163,10 @@ html[data-shittim-codex="1"] body {
   will-change: opacity;
 }
 
+html[data-shittim-codex="1"][data-shittim-slider-dragging="1"] #shittim-codex-backdrop .sc-backdrop-img {
+  transition: none !important;
+}
+
 #shittim-codex-backdrop .sc-backdrop-veil {
   position: absolute;
   inset: 0;
@@ -163,21 +186,41 @@ html[data-shittim-codex="1"] #root {
   background: transparent !important;
 }
 
-html[data-shittim-codex="1"] :is(
+html[data-shittim-codex="1"]:root :is(
   [data-app-shell-frame],
+  [data-app-shell-frame][data-app-shell-page-surface="true"],
+  [data-app-shell-frame][data-app-shell-page-surface="false"],
   [data-app-shell-page-surface],
   [data-app-shell-page-surface="true"],
   [data-app-shell-surface-backing],
   [data-app-shell-workspace],
   [data-app-shell-main-pane],
+  [data-app-shell-main-pane] > main,
+  [data-app-shell-main-surface] > main,
   [data-app-shell-page-header],
   [data-app-shell-inline-page-header],
   [data-app-shell-header-slot],
-  [data-app-shell-header-toolbar]
+  [data-app-shell-header-toolbar],
+  [class*="macPane-"],
+  [class*="macPane-"] > main,
+  [class*="scrollContainer-"],
+  [data-sc-shell-clear="1"]
 ) {
+  background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
+}
+
+html[data-shittim-codex="1"]:root [data-sc-shell-clear="1"] {
+  border-color: transparent !important;
+}
+
+/* Clear Codex 26.1218 sticky page header ::before opaque backdrop */
+html[data-shittim-codex="1"]:root [class*="shell-"][data-sticky]::before {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
 }
 
 /* Completely eliminate the native gradient fade mask beneath the top title bar */
@@ -196,8 +239,46 @@ html[data-shittim-codex="1"] :is(
   border-color: transparent !important;
 }
 
-html[data-shittim-codex="1"] [data-app-shell-main-surface] {
+html[data-shittim-codex="1"]:root [data-app-shell-main-surface] {
   background-color: rgba(var(--sc-surface-rgb), var(--sc-main-wash)) !important;
+  background-image: none !important;
+  border-color: transparent !important;
+}
+
+/* Clear Codex 26.1218 bottom composer footer pseudo-element veils without breaking anchor layout */
+html[data-shittim-codex="1"]:root [class*="footer-"]:has([data-thread-composer-backdrop])::before,
+html[data-shittim-codex="1"]:root [class*="footer-"]:has([data-thread-composer-backdrop])::after {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Keep reply footer action bar ([copy] ... 17:26) completely transparent */
+html[data-shittim-codex="1"] .turn-action-controls,
+html[data-shittim-codex="1"] .turn-action-controls > div {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Ensure main thread scroller never loses vertical wheel scrolling and tables chain vertical wheel cleanly */
+html[data-shittim-codex="1"] :is(.thread-scroll-container, [class*="scrollContainer-"]):not(:has([data-composer-expanded])) {
+  overflow-y: auto !important;
+  pointer-events: auto !important;
+}
+
+html[data-shittim-codex="1"] :is([class*="TableScroller-"], [data-final-response], [data-chatgpt-assistant-response]) {
+  overscroll-behavior-y: auto !important;
+}
+
+/* Give Codex 26.1218 assistant response card comfortable inner padding so text & tables never hug the edge */
+html[data-shittim-codex="1"] :is([data-final-response], [data-chatgpt-assistant-response], [data-conversation-role="assistant"]):not(:is([data-final-response], [data-chatgpt-assistant-response], [data-conversation-role="assistant"]) *) {
+  box-sizing: border-box !important;
+  padding: 16px 22px !important;
+  border-radius: 14px !important;
+  overflow: visible !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -287,35 +368,63 @@ html[data-shittim-codex="1"] .app-shell-left-panel:not([data-sidebar-collapsed="
   border-radius: inherit !important;
 }
 
-/* Exact Antigravity 2-layer seamless diagonal triangle drift (240px/38s + 180px/26s) */
+/* Exact Antigravity 2-layer seamless diagonal triangle drift with unidirectional GPU crop (240px/38s + 180px/26s) */
 .sc-sidebar-tri {
   position: absolute;
   background-repeat: repeat;
-  filter: blur(0.5px);
   pointer-events: none;
   will-change: transform;
 }
 
 .sc-sidebar-tri.sc-tri-a {
-  inset: -240px;
+  top: -240px;
+  left: -240px;
+  right: 0;
+  bottom: 0;
   background-size: 240px 240px;
   opacity: 0.92;
   animation: scTriDriftA 38s linear infinite;
 }
 
 .sc-sidebar-tri.sc-tri-b {
-  inset: -180px;
+  top: -180px;
+  right: -180px;
+  left: 0;
+  bottom: 0;
   background-size: 180px 180px;
   opacity: 0.95;
   animation: scTriDriftB 26s linear infinite;
 }
 
-html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"] .sc-sidebar-tri {
+/* Restore per-frame soft blur only in Unleashed tier so standard modes stay GPU-light */
+html[data-shittim-codex="1"][data-shittim-sidebar-anim="unleashed"] .sc-sidebar-tri {
+  filter: blur(0.5px);
+}
+
+/* 5-tier UI Motion & Performance state rules */
+html[data-shittim-codex="1"][data-shittim-sidebar-anim="off"] .sc-sidebar-tri,
+html[data-shittim-codex="1"][data-shittim-sidebar-anim="off"] .sc-home-hero-halo {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"] .sc-sidebar-tri,
+html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"] .sc-home-hero-halo {
   animation-play-state: paused !important;
 }
 
+html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"]:not([data-shittim-anim-sleep="1"]) .app-shell-left-panel:hover .sc-sidebar-tri {
+  animation-play-state: running !important;
+}
+
+html[data-shittim-codex="1"][data-shittim-anim-sleep="1"] .sc-sidebar-tri,
+html[data-shittim-codex="1"][data-shittim-anim-sleep="1"] .sc-home-hero-halo {
+  animation-play-state: paused !important;
+  will-change: auto !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sc-sidebar-tri {
+  html[data-shittim-codex="1"]:not([data-shittim-sidebar-anim="unleashed"]) .sc-sidebar-tri {
     animation-play-state: paused !important;
   }
 }
@@ -635,7 +744,9 @@ html[data-shittim-codex="1"][data-shittim-decor="1"] [data-shittim-hidden-codex-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-home-hero-halo { animation: none; }
+  html[data-shittim-codex="1"]:not([data-shittim-sidebar-anim="unleashed"]) .sc-home-hero-halo {
+    animation: none;
+  }
 }
 
 .sc-home-hero-avatar {
@@ -820,10 +931,11 @@ html[data-shittim-codex="1"] :is([data-composer-rail], [data-sc-project-bar="1"]
    6. Assistant Turn Avatar Header (Below User Bubble, Larger + Crisp Halo)
    -------------------------------------------------------------------------- */
 .sc-turn-header {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 12px;
-  margin: 4px 0 10px 0;
+  margin: 6px 0 8px 0;
   padding: 14px 4px 2px 2px;
   overflow: visible !important;
   user-select: none;
@@ -903,35 +1015,87 @@ html[data-shittim-codex="1"] :is([data-composer-rail], [data-sc-project-bar="1"]
 }
 
 /* --------------------------------------------------------------------------
-   7. Code Blocks (bash / plaintext / JSON / markdown pre containers)
+   7. Code Blocks (Antigravity / DSH Translucent Glass Cards for Codex 26.1218 CodeSurface & Pre)
    -------------------------------------------------------------------------- */
-html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) pre,
+html[data-shittim-codex="1"] [data-sc-code-outer="1"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+html[data-shittim-codex="1"] [data-sc-code-card="1"],
+html[data-shittim-codex="1"] [class*="CodeSurface-"],
+html[data-shittim-codex="1"] [class*="CodeBlockPlaceholder-"],
+html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) pre:not([data-sc-code-outer="1"]):not([data-sc-code-card="1"] pre):not([class*="CodeSurface-"] pre),
 html[data-shittim-codex="1"] .bg-token-text-code-block-background {
   background: var(--sc-code-bg) !important;
-  border: 1px solid var(--sc-border-subtle) !important;
-  border-radius: 12px !important;
-  box-shadow: 0 4px 14px rgba(10, 22, 48, 0.08) !important;
-}
-
-html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) div:has(> pre) {
-  background: var(--sc-code-bg) !important;
+  background-color: var(--sc-code-bg) !important;
+  background-image: none !important;
   border: 1px solid var(--sc-border-subtle) !important;
   border-radius: 13px !important;
-  overflow: hidden;
-  box-shadow: 0 6px 18px rgba(10, 22, 48, 0.1) !important;
+  overflow: clip;
+  backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(var(--sc-blur-menu)) saturate(135%) !important;
+  box-shadow:
+    0 6px 18px rgba(10, 22, 48, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
-html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) div:has(> pre) > :first-child:not(pre) {
+html[data-shittim-codex="1"] [data-sc-code-header="1"],
+html[data-shittim-codex="1"] [class*="CodeSurface-"] > [class*="StickyActionBar-"],
+html[data-shittim-codex="1"] [class*="StickyActionBar-"] {
   background: var(--sc-code-header-bg) !important;
+  background-color: var(--sc-code-header-bg) !important;
+  background-image: none !important;
   border-bottom: 1px solid var(--sc-border-subtle) !important;
   color: var(--sc-text-brand) !important;
 }
 
-html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) div:has(> pre) > pre {
+html[data-shittim-codex="1"] [class*="CodeSurface-"] > [class*="StickyActionBar-"]::before,
+html[data-shittim-codex="1"] [data-sc-code-header="1"]::before {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  display: none !important;
+}
+
+html[data-shittim-codex="1"] :is([data-sc-code-header="1"], [class*="StickyActionBar-"]) :is(div, span, button) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-shittim-codex="1"] :is([data-sc-code-header="1"], [class*="StickyActionBar-"]) button:hover {
+  background-color: var(--sc-popup-hover) !important;
+  border-radius: 6px !important;
+}
+
+html[data-shittim-codex="1"] [data-sc-code-body="1"],
+html[data-shittim-codex="1"] [data-code-block-source],
+html[data-shittim-codex="1"] [data-code-block-source] > pre,
+html[data-shittim-codex="1"] :is([data-sc-code-card="1"], [class*="CodeSurface-"]) :is(pre, code, .cm-editor, .cm-scroller, .cm-gutters, [class*="bg-token-"], [class*="bg-surface"], [class*="bg-gray-"], [class*="bg-black"], [class*="bg-zinc-"], [class*="bg-neutral-"]):not([data-sc-code-header="1"]):not([data-sc-code-header="1"] *):not([class*="StickyActionBar-"]):not([class*="StickyActionBar-"] *) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
   border: 0 !important;
-  border-radius: 0 !important;
   box-shadow: none !important;
-  margin: 0 !important;
+}
+
+html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) pre > div:not([data-sc-code-card="1"]) {
+  background: var(--sc-code-bg) !important;
+  background-image: none !important;
+  border: 1px solid var(--sc-border-subtle) !important;
+  border-radius: 13px !important;
+  overflow: clip;
+}
+
+html[data-shittim-codex="1"] :is(.thread-scroll-container, [data-final-response], [data-conversation-role="assistant"]) pre > div:not([data-sc-code-card="1"]) > :first-child {
+  background: var(--sc-code-header-bg) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--sc-border-subtle) !important;
+  color: var(--sc-text-brand) !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -942,8 +1106,13 @@ html[data-shittim-codex="1"] :is(
   [role="alertdialog"],
   [role="menu"],
   [role="listbox"],
+  :popover-open,
+  [data-popup],
+  [data-menu-popup],
+  [data-floating-ui-floating],
   [data-radix-menu-content],
   [data-radix-popover-content],
+  [data-radix-popper-content-wrapper] > div,
   [data-slot="popover-content"],
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
@@ -952,8 +1121,17 @@ html[data-shittim-codex="1"] :is(
   [data-menu-content],
   [data-floating-ui-portal] [data-side],
   [data-base-ui-portal] [data-side],
+  [data-base-ui-portal] [data-open],
+  [class*="suggestionMenu-"],
+  [class*="compactSuggestionMenu-"],
+  .composer-home-top-menu,
+  [class*="MenuList-"],
   [data-sc-popup-surface="1"]
 ):not(#shittim-codex-popover):not([data-settings-panel]):not([role="tooltip"]) {
+  --color-surface: transparent;
+  --color-surface-elevated: transparent;
+  --color-surface-elevated-secondary: transparent;
+  --color-surface-secondary: transparent;
   background-color: var(--sc-opaque-dialog) !important;
   background-image: linear-gradient(165deg, rgba(var(--sc-card-rgb), 0.94), rgba(var(--sc-surface-rgb), 0.92)) !important;
   border: 1px solid var(--sc-border-strong) !important;
@@ -967,8 +1145,8 @@ html[data-shittim-codex="1"] :is(
   color: var(--sc-popup-text) !important;
 }
 
-/* Clear nested dark-gray inner panel backgrounds inside themed popovers while preserving icons/chips */
-html[data-shittim-codex="1"] [data-sc-popup-surface="1"] :is([role="group"], [data-slot*="group"], [data-slot*="viewport"]) {
+/* Clear nested dark-gray inner panel backgrounds inside themed popovers & "+" suggestion menus */
+html[data-shittim-codex="1"] :is([data-sc-popup-surface="1"], [class*="suggestionMenu-"], [class*="compactSuggestionMenu-"], .composer-home-top-menu, [class*="MenuList-"]) :is([role="group"], [role="listbox"], [data-slot*="group"], [data-slot*="viewport"], [class*="bg-surface"], [class*="bg-token-dropdown"], [class*="bg-token-main-surface"]) {
   background: transparent !important;
   background-color: transparent !important;
 }
@@ -977,6 +1155,10 @@ html[data-shittim-codex="1"] :is(
   [role="menu"],
   [role="listbox"],
   [data-sc-popup-surface="1"],
+  [class*="suggestionMenu-"],
+  [class*="compactSuggestionMenu-"],
+  .composer-home-top-menu,
+  [class*="MenuList-"],
   [data-slot="popover-content"],
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"]
@@ -1089,6 +1271,61 @@ html[data-shittim-codex="1"] [data-settings-standard-rows] {
   border-radius: 14px !important;
   border: 1px solid var(--sc-border-subtle) !important;
   background: rgba(var(--sc-card-rgb), 0.86) !important;
+}
+
+/* Settings searchboxes & textboxes (Keyboard Shortcuts, Plugins, Git, Worktrees) */
+html[data-shittim-codex="1"][data-shittim-in-settings="1"],
+html[data-shittim-codex="1"] [data-settings-panel] {
+  --input-soft-background-color: rgba(var(--sc-card-rgb), 0.72) !important;
+  --color-background-control-opaque: rgba(var(--sc-card-rgb), 0.78) !important;
+  --color-token-input-border: var(--sc-border-subtle) !important;
+}
+
+html[data-shittim-codex="1"] :is([data-settings-panel], [data-settings-search-root], [data-settings-standard-rows]) :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.sc-switch):not(.sc-range),
+  textarea,
+  select,
+  [role="searchbox"],
+  [role="combobox"]
+),
+html[data-shittim-codex="1"][data-shittim-in-settings="1"] [data-app-shell-main-surface] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.sc-switch):not(.sc-range),
+  textarea,
+  select,
+  [role="searchbox"],
+  [role="combobox"]
+) {
+  background: rgba(var(--sc-card-rgb), 0.74) !important;
+  background-color: rgba(var(--sc-card-rgb), 0.74) !important;
+  background-image: none !important;
+  border: 1px solid var(--sc-border-subtle) !important;
+  border-radius: 10px !important;
+  color: var(--sc-popup-text) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-shittim-codex="1"][data-shittim-in-settings="1"] [data-app-shell-main-surface] :is(div, label):has(> input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])),
+html[data-shittim-codex="1"] [data-settings-search-root] :is(div, label):has(> input) {
+  background: rgba(var(--sc-card-rgb), 0.74) !important;
+  background-color: rgba(var(--sc-card-rgb), 0.74) !important;
+  border: 1px solid var(--sc-border-subtle) !important;
+  border-radius: 10px !important;
+}
+
+html[data-shittim-codex="1"][data-shittim-in-settings="1"] [data-app-shell-main-surface] :is(div, label):has(> input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])) > input,
+html[data-shittim-codex="1"] [data-settings-search-root] :is(div, label):has(> input) > input {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-shittim-codex="1"][data-shittim-in-settings="1"] [data-app-shell-main-surface] :is(input, textarea, select, [role="searchbox"], [role="combobox"]):focus,
+html[data-shittim-codex="1"] [data-settings-panel] :is(input, textarea, select, [role="searchbox"], [role="combobox"]):focus,
+html[data-shittim-codex="1"][data-shittim-in-settings="1"] [data-app-shell-main-surface] :is(div, label):has(> input):focus-within {
+  border-color: var(--sc-accent-border) !important;
+  box-shadow: 0 0 0 2px var(--sc-accent-soft) !important;
+  outline: none !important;
 }
 
 .sc-native-settings-nav-item {
@@ -1387,6 +1624,129 @@ html[data-shittim-codex="1"][data-shittim-fab="0"] #shittim-codex-fab {
   background: var(--sc-accent);
   color: #ffffff;
   box-shadow: 0 1px 6px var(--sc-accent-glow);
+}
+
+/* 4+1 UI Motion & Performance block (Off / Hover / Smart / Blur-sleep + Unleashed warning banner) */
+.sc-perf-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.sc-perf-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sc-perf-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--sc-popup-text);
+}
+
+.sc-perf-hint {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1.38;
+  color: var(--sc-text-muted);
+}
+
+.sc-perf-hint[data-warn="1"] {
+  color: #d96b1f;
+  font-weight: 600;
+}
+
+:root[data-shittim-persona="plana"] .sc-perf-hint[data-warn="1"] {
+  color: #ffb86c;
+}
+
+.sc-warn-ico {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.sc-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 2.5px;
+  border-radius: 9px;
+  border: 1px solid var(--sc-border-subtle);
+  background: rgba(var(--sc-surface-rgb), 0.65);
+}
+
+.sc-perf-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--sc-text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 5px 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.sc-perf-btn:hover {
+  color: var(--sc-popup-text);
+  background: var(--sc-popup-hover);
+}
+
+.sc-perf-btn[data-active="1"] {
+  background: var(--sc-accent);
+  color: #ffffff;
+  box-shadow: 0 1px 6px var(--sc-accent-glow);
+}
+
+.sc-perf-unleashed {
+  grid-column: 1 / -1;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px dashed rgba(224, 118, 36, 0.55);
+  background: rgba(235, 134, 48, 0.1);
+  color: #c65d12;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+:root[data-shittim-persona="plana"] .sc-perf-unleashed {
+  border-color: rgba(255, 178, 96, 0.48);
+  background: rgba(255, 154, 72, 0.12);
+  color: #ffbe76;
+}
+
+.sc-perf-unleashed:hover {
+  border-style: solid;
+  background: rgba(235, 134, 48, 0.18);
+}
+
+.sc-perf-unleashed[data-active="1"] {
+  border-style: solid;
+  border-color: rgba(242, 114, 52, 0.92);
+  background: linear-gradient(90deg, #e86c2c, #d94664);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(232, 92, 68, 0.42);
 }
 
 .sc-range-wrap {

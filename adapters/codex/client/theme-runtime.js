@@ -44,7 +44,6 @@
       subtitle: "Shittim Chest · 零改包模式",
       settingsBtn: "什亭之匣",
       fabTitle: "什亭之匣设置 (Ctrl+Shift+A)",
-      langToggle: "EN",
       close: "收起",
       replayBoot: "重播开屏",
       reset: "重置",
@@ -60,13 +59,22 @@
       bgNight: "夜晚",
       bgOff: "关闭",
       bgOpacity: "背景不透明度",
-      panelOpacity: "侧栏与遮罩",
+      panelOpacity: "侧栏不透明度",
+      washOpacity: "主区域遮罩",
       glassLevel: "磨砂效果",
       glassStd: "标准",
       glassLite: "轻量",
-      sidebarAnim: "侧栏三角漂移",
-      animFull: "完整",
-      animLite: "精简",
+      sidebarAnim: "界面动效与性能",
+      animOff: "静态关闭",
+      animLite: "仅悬停",
+      animSmart: "智能休眠",
+      animFull: "仅后台休眠",
+      animUnleashed: "制约解除",
+      animHintOff: "关闭所有背景与光环循环动效，GPU 占用最低。",
+      animHintLite: "默认静止，仅前台鼠标悬停侧栏时播放三角漂移。",
+      animHintSmart: "前台交互时播放，静置 5 秒或窗口失焦后自动休眠（推荐）。",
+      animHintFull: "前台全时流畅播放，仅窗口失焦或隐藏时暂停休眠。",
+      animHintUnleashed: "完全解除所有限制，展示所有效果",
       secDecor: "视觉装饰",
       themeDecor: "顶栏、新聊天与 Hero",
       composerDoodles: "输入框 15 枚涂鸦",
@@ -94,7 +102,6 @@
       subtitle: "Zero-patch · Codex Desktop",
       settingsBtn: "Shittim Chest",
       fabTitle: "Shittim Chest Settings (Ctrl+Shift+A)",
-      langToggle: "中文",
       close: "Hide",
       replayBoot: "Replay Boot",
       reset: "Reset",
@@ -110,13 +117,22 @@
       bgNight: "Night",
       bgOff: "Off",
       bgOpacity: "Backdrop Opacity",
-      panelOpacity: "Sidebar & Wash",
+      panelOpacity: "Sidebar Opacity",
+      washOpacity: "Main Area Veil",
       glassLevel: "Glass Blur",
       glassStd: "Standard",
       glassLite: "Lite",
-      sidebarAnim: "Sidebar Triangles",
-      animFull: "Full",
-      animLite: "Lite",
+      sidebarAnim: "UI Motion & Performance",
+      animOff: "Off",
+      animLite: "Hover",
+      animSmart: "Smart",
+      animFull: "Blur Sleep",
+      animUnleashed: "Unleashed",
+      animHintOff: "Disables all repeating motion for minimal GPU usage.",
+      animHintLite: "Paused at rest; sidebar drifts only while hovered in focus.",
+      animHintSmart: "Animates during activity; sleeps after 5s idle or blur (Recommended).",
+      animHintFull: "Runs continuously in foreground; sleeps when unfocused or hidden.",
+      animHintUnleashed: "Removes all limits and renders every effect",
       secDecor: "Decorations",
       themeDecor: "Title, New Chat & Hero",
       composerDoodles: "15 Composer Doodles",
@@ -153,6 +169,121 @@
   const turnModelCache = new WeakMap();
   const observedCards = new WeakSet();
 
+  const SIDEBAR_ANIM_TIERS = new Set(["off", "lite", "smart", "full", "unleashed"]);
+  const OPACITY_FAST_KEYS = new Set(["backgroundOpacity", "uiPanelOpacity", "mainWashOpacity"]);
+  const FX_ONLY_KEYS = new Set(["cursorFxScale", "cursorFxOpacity", "cursorFxCustomColor"]);
+  const RUNTIME_DEFAULTS = {
+    bootEnabled: true,
+    backgroundMode: "auto",
+    backgroundOpacity: 1.0,
+    uiPanelOpacity: 0.5,
+    mainWashOpacity: 0.5,
+    glassLevel: "standard",
+    showThemeDecorations: true,
+    showFloatingButton: true,
+    showComposerDoodles: true,
+    showMessageAvatars: true,
+    showMenuDecorations: true,
+    sidebarAnimation: "smart",
+    cursorFxEnabled: true,
+    cursorFxClickEnabled: true,
+    cursorFxTrailEnabled: true,
+    cursorFxTrailAlways: false,
+    cursorFxColorMode: "auto",
+    cursorFxCustomColor: "#4ca7ff",
+    cursorFxScale: 1.0,
+    cursorFxOpacity: 0.9,
+    panelLanguage: "auto"
+  };
+  const ANIM_IDLE_MS = 5000;
+  let animWindowFocused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
+  let animPageHidden = Boolean(document.hidden);
+  let animUserIdle = false;
+  let animIdleTimer = 0;
+  let lastPointerMoveWakeAt = 0;
+  let activeSliderDragCount = 0;
+
+  function normalizeSidebarAnim(val) {
+    return typeof val === "string" && SIDEBAR_ANIM_TIERS.has(val) ? val : "smart";
+  }
+
+  function computeAnimSleeping() {
+    const mode = normalizeSidebarAnim(config.sidebarAnimation);
+    if (mode === "unleashed") return false;
+    if (animPageHidden || mode === "off" || !animWindowFocused) return true;
+    if (mode === "smart" && animUserIdle) return true;
+    return false;
+  }
+
+  function clearAnimIdleTimer() {
+    if (animIdleTimer) {
+      clearTimeout(animIdleTimer);
+      animIdleTimer = 0;
+    }
+  }
+
+  function scheduleAnimIdleTimer() {
+    clearAnimIdleTimer();
+    const mode = normalizeSidebarAnim(config.sidebarAnimation);
+    if (mode !== "smart" || animPageHidden || !animWindowFocused) return;
+    animIdleTimer = window.setTimeout(() => {
+      animIdleTimer = 0;
+      animUserIdle = true;
+      refreshAnimSleepState();
+    }, ANIM_IDLE_MS);
+  }
+
+  function refreshAnimSleepState() {
+    const root = document.documentElement;
+    if (!root) return;
+    const mode = normalizeSidebarAnim(config.sidebarAnimation);
+    if (mode !== "smart" || animPageHidden || !animWindowFocused) {
+      clearAnimIdleTimer();
+    } else if (!animUserIdle && !animIdleTimer) {
+      scheduleAnimIdleTimer();
+    }
+    const sleeping = computeAnimSleeping();
+    const currentlySleeping = root.getAttribute("data-shittim-anim-sleep") === "1";
+    if (sleeping && !currentlySleeping) {
+      root.setAttribute("data-shittim-anim-sleep", "1");
+    } else if (!sleeping && currentlySleeping) {
+      root.removeAttribute("data-shittim-anim-sleep");
+    }
+  }
+
+  function onAnimActivity(ev) {
+    // Prevent cursor pass-by across an unfocused window from waking sleep/hover animations.
+    if (!animWindowFocused) {
+      if (typeof document.hasFocus === "function" && document.hasFocus()) {
+        animWindowFocused = true;
+      } else {
+        return;
+      }
+    }
+    if (ev && ev.type === "pointermove") {
+      const now = Date.now();
+      if (now - lastPointerMoveWakeAt < 250) return;
+      lastPointerMoveWakeAt = now;
+    }
+    const mode = normalizeSidebarAnim(config.sidebarAnimation);
+    if (mode === "unleashed" || mode === "off") return;
+    animUserIdle = false;
+    if (mode === "smart") scheduleAnimIdleTimer();
+    refreshAnimSleepState();
+  }
+
+  function setSliderDragging(active) {
+    const root = document.documentElement;
+    if (!root) return;
+    if (active) {
+      activeSliderDragCount = 1;
+      root.setAttribute("data-shittim-slider-dragging", "1");
+    } else if (activeSliderDragCount > 0) {
+      activeSliderDragCount = 0;
+      root.removeAttribute("data-shittim-slider-dragging");
+    }
+  }
+
   const bootOverlay = typeof createBootOverlay === "function" ? createBootOverlay(ASSETS) : null;
 
   function ensureBaseStyle() {
@@ -180,11 +311,8 @@
   }
 
   function resolveLang() {
-    if (config.panelLanguage === "zh" || config.panelLanguage === "en") {
-      return config.panelLanguage;
-    }
-    const nav = (navigator.language || document.documentElement.lang || "zh").toLowerCase();
-    return nav.startsWith("zh") ? "zh" : "en";
+    const rawLocale = (document.documentElement.lang || navigator.language || "zh").toLowerCase();
+    return rawLocale.startsWith("zh") ? "zh" : "en";
   }
 
   function t(key) {
@@ -362,26 +490,49 @@
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
   }
 
-  function syncRootTokens() {
+  function clampFiniteNumber(val, low, high, fallback) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.max(low, Math.min(high, num));
+  }
+
+  function syncOpacityVarsFast() {
     const root = document.documentElement;
-    const isDark = detectHostDark();
-    const persona = isDark ? "plana" : "arona";
-
-    root.setAttribute("data-shittim-codex", "1");
-    root.setAttribute("data-shittim-persona", persona);
-    root.setAttribute("data-shittim-glass", config.glassLevel === "lite" ? "lite" : "standard");
-    root.setAttribute("data-shittim-sidebar-anim", config.sidebarAnimation === "lite" ? "lite" : "full");
-    root.setAttribute("data-shittim-decor", config.showThemeDecorations === false ? "0" : "1");
-    root.setAttribute("data-shittim-fab", config.showFloatingButton === false ? "0" : "1");
-    root.setAttribute("data-shittim-bg-off", config.backgroundMode === "off" ? "1" : "0");
-
-    const bgOpacity = Math.max(0.05, Math.min(1, Number(config.backgroundOpacity) || 0.72));
-    const panelOpacity = Math.max(0.5, Math.min(1, Number(config.uiPanelOpacity) || 0.82));
-    const mainWash = Math.max(0.04, Math.min(0.42, (panelOpacity - 0.45) * 0.62));
+    if (!root) return;
+    const mode = normalizeSidebarAnim(config.sidebarAnimation);
+    const bgOpacity = clampFiniteNumber(config.backgroundOpacity, 0.05, 1, 1.0);
+    const panelOpacity = clampFiniteNumber(config.uiPanelOpacity, 0, 1, 0.5);
+    const washSlider = clampFiniteNumber(config.mainWashOpacity, 0, 1, 0.5);
+    // 0%-100% main area veil maps gently to 0.00-0.50 alpha so 50% gives a readable 0.25 translucent layer.
+    const mainWash = washSlider * 0.5;
+    const autoLiteGlass = mode !== "unleashed" && panelOpacity >= 0.95;
 
     root.style.setProperty("--sc-bg-opacity", bgOpacity <= 0.055 ? "0" : String(bgOpacity));
     root.style.setProperty("--sc-panel-opacity", String(panelOpacity));
     root.style.setProperty("--sc-main-wash", mainWash.toFixed(3));
+    if (autoLiteGlass) {
+      root.setAttribute("data-shittim-glass-auto-lite", "1");
+    } else {
+      root.removeAttribute("data-shittim-glass-auto-lite");
+    }
+  }
+
+  function syncRootTokens() {
+    const root = document.documentElement;
+    const isDark = detectHostDark();
+    const persona = isDark ? "plana" : "arona";
+    const animMode = normalizeSidebarAnim(config.sidebarAnimation);
+
+    root.setAttribute("data-shittim-codex", "1");
+    root.setAttribute("data-shittim-persona", persona);
+    root.setAttribute("data-shittim-glass", config.glassLevel === "lite" ? "lite" : "standard");
+    root.setAttribute("data-shittim-sidebar-anim", animMode);
+    root.setAttribute("data-shittim-decor", config.showThemeDecorations === false ? "0" : "1");
+    root.setAttribute("data-shittim-fab", config.showFloatingButton === false ? "0" : "1");
+    root.setAttribute("data-shittim-bg-off", config.backgroundMode === "off" ? "1" : "0");
+
+    syncOpacityVarsFast();
+    refreshAnimSleepState();
 
     const newSessionBg = isDark ? ASSETS.newSessionNight : ASSETS.newSessionDay;
     if (newSessionBg) {
@@ -1017,6 +1168,125 @@
     return text;
   }
 
+  const THINKING_LABEL_RE = /(?:^|\s)(?:用时|已思考|思考了|思考过程|已工作|工作了|已运行|步骤|Thought\s+for|Worked\s+for|Thinking|Reasoning|Worked)/i;
+  const DURATION_TOKEN_RE = /\d+\s*(?:秒|分钟|分|小时|ms|s|m)\b/i;
+
+  function isThinkingOrActivitySibling(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.classList.contains("sc-turn-header")) return false;
+    if (el.matches('[data-conversation-role="user"], [data-message-author-role="user"], [data-final-response], [data-chatgpt-assistant-response], [data-turn-key]')) {
+      return false;
+    }
+    if (el.querySelector('[data-conversation-role="user"], [data-message-author-role="user"], [data-final-response], [data-chatgpt-assistant-response]')) {
+      return false;
+    }
+    const testId = (el.getAttribute("data-testid") || "").toLowerCase();
+    if (testId.includes("thought") || testId.includes("reason") || testId.includes("work") || testId.includes("activity") || testId.includes("duration") || testId.includes("thinking")) {
+      return true;
+    }
+    if (el.querySelector('[data-testid*="thought"], [data-testid*="reason"], [data-testid*="activity"], [data-testid*="thinking"], [data-testid*="duration"]')) {
+      return true;
+    }
+    const trigger = el.matches('button, [role="button"], summary')
+      ? el
+      : el.querySelector('button, [role="button"], summary');
+    const sampleEl = trigger || el;
+    const text = (sampleEl.textContent || "").replace(/\s+/g, " ").trim();
+    if (text && text.length <= 72 && (THINKING_LABEL_RE.test(text) || (trigger && DURATION_TOKEN_RE.test(text)))) {
+      return true;
+    }
+    return false;
+  }
+
+  function resolveAvatarMountAnchor(node) {
+    const USER_SEL = '[data-conversation-role="user"], [data-message-author-role="user"]';
+    const turnRoot = node.closest("[data-turn-key]");
+
+    if (turnRoot instanceof HTMLElement) {
+      const userBlock = turnRoot.querySelector(USER_SEL);
+
+      // Step 1: Climb from the final response up to the highest assistant-only wrapper strictly inside turnRoot
+      // (never crossing into a wrapper that also contains the user bubble or multiple assistant final responses).
+      let assistantRoot = node;
+      while (assistantRoot.parentElement && assistantRoot.parentElement !== turnRoot) {
+        const parent = assistantRoot.parentElement;
+        if (parent === document.body || parent.tagName === "MAIN") break;
+        if (userBlock && parent.contains(userBlock)) break;
+        if (parent.querySelectorAll('[data-final-response], [data-chatgpt-assistant-response]').length > 1) break;
+        assistantRoot = parent;
+      }
+
+      // Step 2: Check whether assistantRoot's parent has earlier assistant siblings (e.g. "用时 18秒 v",
+      // commentary, web search tool rows) strictly AFTER the user bubble and BEFORE assistantRoot.
+      const container = assistantRoot.parentElement;
+      if (container instanceof HTMLElement) {
+        let userTopChild = null;
+        if (userBlock && container.contains(userBlock)) {
+          userTopChild = userBlock;
+          while (userTopChild.parentElement && userTopChild.parentElement !== container) {
+            userTopChild = userTopChild.parentElement;
+          }
+        }
+
+        const siblings = Array.from(container.children).filter((ch) => ch instanceof HTMLElement);
+        const startIdx = userTopChild ? siblings.indexOf(userTopChild) + 1 : 0;
+        const endIdx = siblings.indexOf(assistantRoot);
+        if (startIdx >= 0 && endIdx > startIdx) {
+          for (let i = startIdx; i < endIdx; i += 1) {
+            const sib = siblings[i];
+            if (sib.classList.contains("sc-turn-header")) continue;
+            if (sib.matches("script, style")) continue;
+            if (sib.matches(USER_SEL) || sib.querySelector(USER_SEL)) continue;
+            // First non-user assistant child after the user bubble (holds "用时 XX 秒" / thinking / tools).
+            return { parent: container, beforeNode: sib };
+          }
+        }
+      }
+
+      // Otherwise assistantRoot itself already wraps the thinking/tools + final response (or has no prior steps).
+      return { parent: assistantRoot, beforeNode: assistantRoot.firstElementChild || null };
+    }
+
+    // Fallback when [data-turn-key] is absent: climb up to 6 assistant-only levels checking thinking siblings.
+    let bestBeforeNode = null;
+    let cur = node;
+    for (let depth = 0; depth < 6 && cur; depth += 1) {
+      if (cur === document.body || cur.tagName === "MAIN" || cur.matches('.thread-scroll-container, [role="dialog"], [role="menu"]')) {
+        break;
+      }
+      if (cur.querySelector(USER_SEL)) break;
+      if (cur.querySelectorAll('[data-final-response], [data-chatgpt-assistant-response]').length > 1) break;
+
+      let cursor = cur.previousElementSibling;
+      let scanned = 0;
+      let earliestHere = null;
+      while (cursor && scanned < 6) {
+        if (cursor.classList.contains("sc-turn-header")) {
+          cursor = cursor.previousElementSibling;
+          continue;
+        }
+        if (isThinkingOrActivitySibling(cursor)) {
+          earliestHere = cursor;
+          cursor = cursor.previousElementSibling;
+          scanned += 1;
+          continue;
+        }
+        break;
+      }
+      if (earliestHere) {
+        bestBeforeNode = earliestHere;
+      }
+      cur = cur.parentElement;
+    }
+
+    if (bestBeforeNode && bestBeforeNode.parentElement) {
+      return { parent: bestBeforeNode.parentElement, beforeNode: bestBeforeNode };
+    }
+    return { parent: node, beforeNode: node.firstElementChild || null };
+  }
+
+  const turnHeaderRefs = new WeakMap();
+
   function syncMessageAvatars() {
     if (config.showMessageAvatars === false) {
       document.querySelectorAll(".sc-turn-header").forEach((el) => el.remove());
@@ -1036,25 +1306,6 @@
       ...document.querySelectorAll("[data-final-response]")
     ];
 
-    // Catch composer-anchored & in-#root floating "+" popups/submenus that omit standard ARIA/data-slot attributes.
-    const rootScoped = document.querySelectorAll('#root [data-state="open"], [data-codex-composer-reference-drop-target] *, [class*="ComposerLayoutRoot"] ~ div');
-    for (const el of rootScoped) {
-      if (!(el instanceof HTMLElement) || raw.has(el)) continue;
-      if (el.closest('#shittim-codex-popover, [data-settings-panel], .app-shell-left-panel, [role="tooltip"]')) continue;
-      if (el.matches('[data-sc-doodle-host="1"], [data-composer-rail], [data-sc-project-bar="1"], button, a, svg, img')) continue;
-      if (el.querySelector('textarea, [contenteditable="true"], [data-sc-doodle-host="1"]')) continue;
-      const cs = getComputedStyle(el);
-      if (cs.position !== "fixed" && cs.position !== "absolute") continue;
-      if (cs.backgroundColor === "rgba(0, 0, 0, 0)" || cs.backgroundColor === "transparent") continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 140 || r.width > 900 || r.height < 64 || r.height > window.innerHeight * 0.88) continue;
-      const itemCount = el.querySelectorAll('[role="menuitem"], [role="option"], button, a, [role="button"]').length;
-      if (itemCount >= 3 && el.querySelector("svg, img")) {
-        raw.add(el);
-        explicitSet.add(el);
-      }
-    }
-
     const filtered = [];
     const seen = new Set();
     for (const el of rawCandidates) {
@@ -1068,31 +1319,46 @@
 
     // Deduplicate nested assistant nodes (keep the outermost assistant-only block per turn).
     const targets = filtered.filter((el) => !filtered.some((other) => other !== el && other.contains(el)));
-
-    // Remove any misplaced headers left on non-target nodes (e.g. old [data-turn-key] headers).
-    document.querySelectorAll(".sc-turn-header").forEach((hdr) => {
-      if (!hdr.parentElement || !targets.includes(hdr.parentElement)) {
-        hdr.remove();
-      }
-    });
+    const validHeaders = new Set();
 
     targets.forEach((node) => {
-      let header = node.querySelector(":scope > .sc-turn-header");
-      if (!header) {
-        header = document.createElement("div");
-        header.className = "sc-turn-header";
-        header.setAttribute("aria-hidden", "true");
-        header.innerHTML = `
-          <div class="sc-turn-avatar-box">
-            <img class="sc-turn-avatar-img" alt="" />
-          </div>
-          <div class="sc-turn-meta">
-            <span class="sc-turn-name"></span>
-            <span class="sc-turn-model"></span>
-          </div>
-        `;
-        node.prepend(header);
+      const mount = resolveAvatarMountAnchor(node);
+      let header = turnHeaderRefs.get(node);
+      if (!header || !header.isConnected) {
+        // Reuse an adjacent existing header if already present right before beforeNode or as first child.
+        const candidatePrev = mount.beforeNode ? mount.beforeNode.previousElementSibling : null;
+        if (candidatePrev && candidatePrev.classList.contains("sc-turn-header") && !validHeaders.has(candidatePrev)) {
+          header = candidatePrev;
+        } else {
+          const direct = mount.parent.querySelector(":scope > .sc-turn-header");
+          if (direct && !validHeaders.has(direct)) {
+            header = direct;
+          } else {
+            header = document.createElement("div");
+            header.className = "sc-turn-header";
+            header.setAttribute("aria-hidden", "true");
+            header.innerHTML = `
+              <div class="sc-turn-avatar-box">
+                <img class="sc-turn-avatar-img" alt="" />
+              </div>
+              <div class="sc-turn-meta">
+                <span class="sc-turn-name"></span>
+                <span class="sc-turn-model"></span>
+              </div>
+            `;
+          }
+        }
+        turnHeaderRefs.set(node, header);
       }
+      if (mount.beforeNode && mount.beforeNode !== header) {
+        if (header.parentElement !== mount.parent || header.nextElementSibling !== mount.beforeNode) {
+          mount.parent.insertBefore(header, mount.beforeNode);
+        }
+      } else if (header.parentElement !== mount.parent || mount.parent.firstElementChild !== header) {
+        mount.parent.prepend(header);
+      }
+      validHeaders.add(header);
+
       if (!turnModelCache.has(node)) {
         turnModelCache.set(node, activeModel);
       }
@@ -1106,6 +1372,186 @@
       }
       if (nameEl && nameEl.textContent !== displayName) nameEl.textContent = displayName;
       if (modelEl && modelEl.textContent !== rememberedModel) modelEl.textContent = rememberedModel;
+    });
+
+    // Remove any orphaned or misplaced headers.
+    document.querySelectorAll(".sc-turn-header").forEach((hdr) => {
+      if (!validHeaders.has(hdr)) {
+        hdr.remove();
+      }
+    });
+  }
+
+  function syncMainShellVeil() {
+    const root = document.documentElement;
+    const inSettings = Boolean(
+      (window.location && typeof window.location.pathname === "string" && window.location.pathname.includes("/settings")) ||
+      document.querySelector('[data-settings-panel], [data-settings-nav-scroll-container], [data-settings-standard-rows]')
+    );
+    if (inSettings) {
+      if (root.getAttribute("data-shittim-in-settings") !== "1") root.setAttribute("data-shittim-in-settings", "1");
+    } else if (root.hasAttribute("data-shittim-in-settings")) {
+      root.removeAttribute("data-shittim-in-settings");
+    }
+
+    // Clear rogue opaque/semi-opaque full-pane wrappers introduced in Codex 26.1218 so only [data-app-shell-main-surface] controls --sc-main-wash.
+    const cleared = new Set();
+    const mainSurface = document.querySelector("[data-app-shell-main-surface]");
+    const seedNodes = [
+      document.querySelector(".thread-scroll-container"),
+      document.querySelector('[class*="scrollContainer-"]'),
+      document.querySelector('[data-app-shell-main-pane] > main'),
+      mainSurface
+    ].filter((el) => el instanceof HTMLElement);
+
+    const minW = Math.max(360, window.innerWidth * 0.42);
+    const minH = Math.max(240, window.innerHeight * 0.42);
+    const shouldSkipClear = (el) =>
+      el === mainSurface ||
+      el === document.body ||
+      el === document.documentElement ||
+      el.id === "root" ||
+      el.matches('.app-shell-left-panel, #shittim-codex-popover, [role="dialog"], [data-settings-panel], [data-sc-doodle-host="1"], [data-sc-code-card="1"], [class*="CodeSurface-"], [data-final-response], [data-chatgpt-assistant-response], [data-conversation-role="assistant"], [data-turn-key]');
+
+    seedNodes.forEach((seed) => {
+      let cur = seed;
+      for (let d = 0; d < 8 && cur instanceof HTMLElement; d += 1) {
+        if (!shouldSkipClear(cur)) {
+          const r = cur.getBoundingClientRect();
+          if (r.width >= minW && r.height >= minH) {
+            const alreadyCleared = cur.getAttribute("data-sc-shell-clear") === "1";
+            const cs = alreadyCleared ? null : getComputedStyle(cur);
+            const hasBg = alreadyCleared || Boolean(
+              cs && (
+                (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") ||
+                (cs.backgroundImage && cs.backgroundImage !== "none")
+              )
+            );
+            if (hasBg) {
+              cleared.add(cur);
+              if (!alreadyCleared) {
+                cur.setAttribute("data-sc-shell-clear", "1");
+              }
+            }
+          }
+        }
+        cur = cur.parentElement;
+      }
+    });
+
+    document.querySelectorAll('[data-sc-shell-clear="1"]').forEach((el) => {
+      if (!cleared.has(el)) el.removeAttribute("data-sc-shell-clear");
+    });
+  }
+
+  function syncCodeBlocks() {
+    const scopeSel = '.thread-scroll-container, [class*="scrollContainer-"], [data-final-response], [data-conversation-role="assistant"], [data-chatgpt-assistant-response], [data-turn-key]';
+    const rawPreNodes = document.querySelectorAll(
+      `${scopeSel} [class*="CodeSurface-"], ${scopeSel} [data-code-block-source], ${scopeSel} pre, ${scopeSel} [data-code-block], ${scopeSel} .cm-editor`
+    );
+    const taggedCards = new Set();
+    const taggedHeaders = new Set();
+    const taggedBodies = new Set();
+    const taggedOuters = new Set();
+
+    const isExcluded = (el) =>
+      Boolean(
+        el.closest(
+          '#shittim-codex-popover, [data-settings-panel], .app-shell-left-panel, [data-diff-view], [data-terminal], .xterm, .monaco-editor, [data-app-shell-trailing-sidebar]'
+        )
+      );
+
+    const mark = (el, attr, set) => {
+      set.add(el);
+      if (el.getAttribute(attr) !== "1") el.setAttribute(attr, "1");
+    };
+
+    const PROSE_OR_TURN_SEL = 'p, .sc-turn-header, .turn-action-controls, [class*="MarkdownRoot-"], ul, ol, table, blockquote, h1, h2, h3, h4, [data-final-response], [data-conversation-role]';
+
+    rawPreNodes.forEach((node) => {
+      if (!(node instanceof HTMLElement) || isExcluded(node)) return;
+
+      // Pattern 0 (Codex 26.1218): .CodeSurface-* wraps .StickyActionBar-* ("</> 纯文本") + [data-code-block-source] > pre.
+      const codeSurface = node.matches('[class*="CodeSurface-"]') ? node : node.closest('[class*="CodeSurface-"]');
+      if (codeSurface instanceof HTMLElement && !isExcluded(codeSurface)) {
+        mark(codeSurface, "data-sc-code-card", taggedCards);
+        const bar = codeSurface.querySelector(':scope > [class*="StickyActionBar-"]');
+        if (bar instanceof HTMLElement && !bar.matches("[data-code-block-source]") && !bar.querySelector("pre")) {
+          mark(bar, "data-sc-code-header", taggedHeaders);
+        }
+        const src = codeSurface.querySelector("[data-code-block-source]");
+        if (src instanceof HTMLElement) {
+          mark(src, "data-sc-code-body", taggedBodies);
+        }
+        return;
+      }
+
+      // Pattern A: ChatGPT react-markdown wraps the entire code card INSIDE <pre> (pre > div > [header, sticky, code-body]).
+      if (node.tagName === "PRE") {
+        const directDiv = Array.from(node.children).find((ch) => ch instanceof HTMLElement && ch.tagName === "DIV");
+        if (directDiv && directDiv.querySelector("code") && !directDiv.querySelector(PROSE_OR_TURN_SEL)) {
+          mark(directDiv, "data-sc-code-card", taggedCards);
+          mark(node, "data-sc-code-outer", taggedOuters);
+          const kids = Array.from(directDiv.children).filter((ch) => ch instanceof HTMLElement);
+          kids.forEach((child, idx) => {
+            if (child.querySelector("code")) {
+              mark(child, "data-sc-code-body", taggedBodies);
+            } else if (idx === 0) {
+              mark(child, "data-sc-code-header", taggedHeaders);
+            }
+          });
+          return;
+        }
+      }
+
+      // Pattern B (Strict fallback): ONLY climb to an immediate pure code-card wrapper (NEVER into an assistant message/markdown container).
+      let card = node;
+      let headerEl = null;
+      let bodyEl = null;
+      let cur = node.parentElement;
+      for (let depth = 0; depth < 2 && cur; depth += 1) {
+        if (cur === document.body || cur.tagName === "MAIN") break;
+        if (cur.matches('[data-final-response], [data-conversation-role], [data-chatgpt-assistant-response], [data-turn-key], .thread-scroll-container, [class*="MarkdownRoot-"]')) {
+          break;
+        }
+        // Strict guard: never tag any container holding prose paragraphs, lists, tables, turn headers, or reply action bars.
+        if (cur.querySelector(PROSE_OR_TURN_SEL)) break;
+        if (cur.querySelectorAll("pre").length > 1) break;
+        const kids = Array.from(cur.children).filter((ch) => ch instanceof HTMLElement);
+        if (kids.length >= 2 && kids.length <= 3) {
+          const first = kids[0];
+          const bodyChild = kids.find((ch) => ch === node || ch.contains(node));
+          // Header MUST be the first child above the code body (never a bottom action bar!).
+          if (bodyChild && first !== bodyChild && !first.contains(node) && (first.textContent || "").trim().length <= 40) {
+            card = cur;
+            headerEl = first;
+            bodyEl = bodyChild;
+            break;
+          }
+        }
+        if (kids.length === 1) {
+          cur = cur.parentElement;
+          continue;
+        }
+        break;
+      }
+
+      mark(card, "data-sc-code-card", taggedCards);
+      if (headerEl) mark(headerEl, "data-sc-code-header", taggedHeaders);
+      if (bodyEl) mark(bodyEl, "data-sc-code-body", taggedBodies);
+    });
+
+    document.querySelectorAll('[data-sc-code-card="1"]').forEach((el) => {
+      if (!taggedCards.has(el)) el.removeAttribute("data-sc-code-card");
+    });
+    document.querySelectorAll('[data-sc-code-header="1"]').forEach((el) => {
+      if (!taggedHeaders.has(el)) el.removeAttribute("data-sc-code-header");
+    });
+    document.querySelectorAll('[data-sc-code-body="1"]').forEach((el) => {
+      if (!taggedBodies.has(el)) el.removeAttribute("data-sc-code-body");
+    });
+    document.querySelectorAll('[data-sc-code-outer="1"]').forEach((el) => {
+      if (!taggedOuters.has(el)) el.removeAttribute("data-sc-code-outer");
     });
   }
 
@@ -1123,6 +1569,10 @@
       '[role="listbox"]',
       '[role="dialog"]',
       '[role="alertdialog"]',
+      ":popover-open",
+      "[data-popup]",
+      "[data-menu-popup]",
+      "[data-floating-ui-floating]",
       "[data-radix-menu-content]",
       "[data-radix-popover-content]",
       "[data-radix-popper-content-wrapper] > *",
@@ -1134,6 +1584,11 @@
       "[data-menu-content]",
       "[data-floating-ui-portal] [data-side]",
       "[data-base-ui-portal] [data-side]",
+      "[data-base-ui-portal] [data-open]",
+      '[class*="suggestionMenu-"]',
+      '[class*="compactSuggestionMenu-"]',
+      ".composer-home-top-menu",
+      '[class*="MenuList-"]',
       "[data-side][data-align]"
     ].join(", ");
 
@@ -1151,35 +1606,37 @@
         ) {
           continue;
         }
-        const portalCandidates = [child, ...Array.from(child.querySelectorAll("div, section"))].slice(0, 24);
+        const portalCandidates = [child, ...Array.from(child.querySelectorAll("div, section"))].slice(0, 28);
         for (const el of portalCandidates) {
           if (!(el instanceof HTMLElement) || raw.has(el)) continue;
           const cs = getComputedStyle(el);
           if (cs.position !== "fixed" && cs.position !== "absolute") continue;
           const r = el.getBoundingClientRect();
-          if (r.width < 140 || r.width > 620 || r.height < 64 || r.height > window.innerHeight * 0.88) continue;
+          if (r.width < 120 || r.width > 640 || r.height < 44 || r.height > window.innerHeight * 0.88) continue;
           const itemCount = el.querySelectorAll('[role="menuitem"], [role="option"], button, a').length;
-          if (itemCount >= 3 && el.querySelector("svg, img")) {
+          if (itemCount >= 2 && el.querySelector("svg, img")) {
             raw.add(el);
+            explicitSet.add(el);
           }
         }
       }
     }
 
     // Catch composer-anchored & in-#root floating "+" popups/submenus that omit standard ARIA/data-slot attributes.
-    const rootScoped = document.querySelectorAll('#root [data-state="open"], [data-codex-composer-reference-drop-target] *, [class*="ComposerLayoutRoot"] ~ div');
+    const rootScoped = document.querySelectorAll('#root [data-state="open"], #root [data-open], #root :popover-open, [data-codex-composer-reference-drop-target] *, [class*="ComposerLayoutRoot"] ~ div');
     for (const el of rootScoped) {
       if (!(el instanceof HTMLElement) || raw.has(el)) continue;
-      if (el.closest('#shittim-codex-popover, [data-settings-panel], .app-shell-left-panel, [role="tooltip"]')) continue;
-      if (el.matches('[data-sc-doodle-host="1"], [data-composer-rail], [data-sc-project-bar="1"], button, a, svg, img')) continue;
-      if (el.querySelector('textarea, [contenteditable="true"], [data-sc-doodle-host="1"]')) continue;
+      if (el.closest('#shittim-codex-popover, [data-settings-panel], .app-shell-left-panel, [role="tooltip"], [data-turn-key], [data-final-response], [data-conversation-role="assistant"]')) continue;
+      if (el.matches('[data-sc-doodle-host="1"], [data-composer-rail], [data-sc-project-bar="1"], [class*="scrollContainer-"], .thread-scroll-container, [data-app-shell-main-surface], [data-app-shell-main-pane], button, a, svg, img')) continue;
+      if (el.querySelector('textarea, [contenteditable="true"], [data-sc-doodle-host="1"], [data-turn-key], [data-final-response]')) continue;
       const cs = getComputedStyle(el);
       if (cs.position !== "fixed" && cs.position !== "absolute") continue;
-      if (cs.backgroundColor === "rgba(0, 0, 0, 0)" || cs.backgroundColor === "transparent") continue;
+      const isOpenPopup = el.matches(':popover-open, [data-state="open"], [data-open], [data-popup]');
+      if (!isOpenPopup && (cs.backgroundColor === "rgba(0, 0, 0, 0)" || cs.backgroundColor === "transparent") && cs.backgroundImage === "none") continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 140 || r.width > 900 || r.height < 64 || r.height > window.innerHeight * 0.88) continue;
+      if (r.width < 120 || r.width > 900 || r.height < 44 || r.height > window.innerHeight * 0.88) continue;
       const itemCount = el.querySelectorAll('[role="menuitem"], [role="option"], button, a, [role="button"]').length;
-      if (itemCount >= 3 && el.querySelector("svg, img")) {
+      if (itemCount >= 2 && el.querySelector("svg, img")) {
         raw.add(el);
         explicitSet.add(el);
       }
@@ -1189,11 +1646,13 @@
     raw.forEach((el) => {
       if (!(el instanceof HTMLElement)) return;
       if (el.closest('#shittim-codex-popover, [data-settings-panel], .monaco-editor, .cm-editor, .xterm, [role="tooltip"], .app-shell-left-panel')) return;
+      if (el.matches('[class*="scrollContainer-"], .thread-scroll-container, [data-app-shell-main-surface], [data-app-shell-main-pane], [data-turn-key], [data-final-response]')) return;
+      if (el.querySelector('[data-turn-key], [data-final-response], [class*="scrollContainer-"]')) return;
       if (!explicitSet.has(el) && el.closest("main")) return;
       const closed = el.hidden || el.getAttribute("aria-hidden") === "true" || el.getAttribute("data-state") === "closed";
       if (closed) return;
       const r = el.getBoundingClientRect();
-      if (r.width < 130 || r.height < 56 || (r.width > window.innerWidth * 0.86 && r.height > window.innerHeight * 0.86)) return;
+      if (r.width < 110 || r.height < 40 || (r.width > window.innerWidth * 0.86 && r.height > window.innerHeight * 0.86)) return;
       filtered.push({ el, r });
     });
 
@@ -1338,15 +1797,45 @@
         pendingAction = { type: "save", patch: Object.assign({}, (pendingAction && pendingAction.patch) || {}, config) };
       }, 120);
     } else {
+      if (saveDebounceTimer) {
+        clearTimeout(saveDebounceTimer);
+        saveDebounceTimer = 0;
+      }
       pendingAction = { type: "save", patch: Object.assign({}, (pendingAction && pendingAction.patch) || {}, patch) };
     }
-    applyAll(true);
-    if (rerenderPanel && panelOpen) renderPanelBody();
+
+    const keys = patch && typeof patch === "object" ? Object.keys(patch) : [];
+    const isOpacityOnly = keys.length > 0 && keys.every((k) => OPACITY_FAST_KEYS.has(k));
+    const isFxOnly = keys.length > 0 && keys.every((k) => FX_ONLY_KEYS.has(k));
+    try {
+      if (isOpacityOnly) {
+        syncOpacityVarsFast();
+      } else if (isFxOnly) {
+        syncCursorFx();
+      } else {
+        if (keys.includes("sidebarAnimation")) {
+          animUserIdle = false;
+        }
+        applyAll(true);
+      }
+    } finally {
+      if (rerenderPanel && panelOpen) renderPanelBody();
+    }
   }
 
   function queueConfigReset() {
+    if (saveDebounceTimer) {
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = 0;
+    }
+    config = Object.assign({}, RUNTIME_DEFAULTS);
+    animUserIdle = false;
     pendingAction = { type: "reset" };
-    if (panelOpen) renderPanelBody();
+    try {
+      applyAll(true);
+    } finally {
+      if (panelOpen) renderPanelBody();
+    }
   }
 
   function ensurePopoverDom() {
@@ -1366,7 +1855,6 @@
           </div>
         </div>
         <div class="sc-panel-header-actions">
-          <button type="button" class="sc-panel-btn" data-sc-act="lang"></button>
           <button type="button" class="sc-panel-btn" data-sc-act="close"></button>
         </div>
       </div>
@@ -1380,9 +1868,6 @@
       </div>
     `;
     pop.querySelector('[data-sc-act="close"]').addEventListener("click", closePanel);
-    pop.querySelector('[data-sc-act="lang"]').addEventListener("click", () => {
-      queueConfigPatch({ panelLanguage: resolveLang() === "zh" ? "en" : "zh" });
-    });
     pop.querySelector('[data-sc-act="replay"]').addEventListener("click", () => {
       closePanel();
       if (bootOverlay) bootOverlay.play();
@@ -1449,6 +1934,10 @@
     valEl.className = "sc-range-val";
     valEl.textContent = format(initialVal);
     // Live smooth drag without rebuilding the popover DOM so thumb never drops focus.
+    if (OPACITY_FAST_KEYS.has(key)) {
+      input.addEventListener("pointerdown", () => setSliderDragging(true));
+      input.addEventListener("blur", () => setSliderDragging(false));
+    }
     input.addEventListener("input", () => {
       const num = Number(input.value);
       valEl.textContent = format(num);
@@ -1462,6 +1951,104 @@
     wrap.append(input, valEl);
     row.append(lbl, wrap);
     return row;
+  }
+
+  function createWarnTriangleSvg() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2.2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "sc-warn-ico");
+    const tri = document.createElementNS(ns, "path");
+    tri.setAttribute("d", "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z");
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", "12");
+    line.setAttribute("y1", "9");
+    line.setAttribute("x2", "12");
+    line.setAttribute("y2", "13.5");
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("cx", "12");
+    dot.setAttribute("cy", "17");
+    dot.setAttribute("r", "1");
+    dot.setAttribute("fill", "currentColor");
+    dot.setAttribute("stroke", "none");
+    svg.append(tri, line, dot);
+    return svg;
+  }
+
+  function makePerfBlock() {
+    const mode = normalizeSidebarAnim(config.sidebarAnimation);
+    const block = document.createElement("div");
+    block.className = "sc-perf-block";
+
+    const head = document.createElement("div");
+    head.className = "sc-perf-head";
+    const title = document.createElement("span");
+    title.className = "sc-perf-title";
+    title.textContent = t("sidebarAnim");
+    const hint = document.createElement("span");
+    hint.className = "sc-perf-hint";
+    const hintKeyMap = {
+      off: "animHintOff",
+      lite: "animHintLite",
+      smart: "animHintSmart",
+      full: "animHintFull",
+      unleashed: "animHintUnleashed"
+    };
+    if (mode === "unleashed") {
+      hint.setAttribute("data-warn", "1");
+      hint.appendChild(createWarnTriangleSvg());
+      const span = document.createElement("span");
+      span.textContent = t(hintKeyMap[mode]);
+      hint.appendChild(span);
+    } else {
+      hint.textContent = t(hintKeyMap[mode] || "animHintSmart");
+    }
+    head.append(title, hint);
+
+    const grid = document.createElement("div");
+    grid.className = "sc-perf-grid";
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", t("sidebarAnim"));
+
+    const standardTiers = [
+      { value: "off", label: t("animOff") },
+      { value: "lite", label: t("animLite") },
+      { value: "smart", label: t("animSmart") },
+      { value: "full", label: t("animFull") }
+    ];
+    for (const opt of standardTiers) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sc-perf-btn";
+      btn.textContent = opt.label;
+      btn.setAttribute("data-tier", opt.value);
+      btn.setAttribute("data-active", mode === opt.value ? "1" : "0");
+      btn.setAttribute("aria-pressed", mode === opt.value ? "true" : "false");
+      btn.addEventListener("click", () => queueConfigPatch({ sidebarAnimation: opt.value }));
+      grid.appendChild(btn);
+    }
+
+    const unleashedBtn = document.createElement("button");
+    unleashedBtn.type = "button";
+    unleashedBtn.className = "sc-perf-unleashed";
+    unleashedBtn.setAttribute("data-tier", "unleashed");
+    unleashedBtn.setAttribute("data-active", mode === "unleashed" ? "1" : "0");
+    unleashedBtn.setAttribute("aria-pressed", mode === "unleashed" ? "true" : "false");
+    unleashedBtn.appendChild(createWarnTriangleSvg());
+    const unleashedLabel = document.createElement("span");
+    unleashedLabel.textContent = t("animUnleashed");
+    unleashedBtn.appendChild(unleashedLabel);
+    unleashedBtn.addEventListener("click", () => queueConfigPatch({ sidebarAnimation: "unleashed" }));
+    grid.appendChild(unleashedBtn);
+
+    block.append(head, grid);
+    return block;
   }
 
   function makeCard(title, rows) {
@@ -1482,7 +2069,6 @@
     if (avatar) avatar.src = persona === "plana" ? (ASSETS.avatarPlana || "") : (ASSETS.avatarArona || "");
     pop.querySelector(".sc-panel-title").textContent = t("title");
     pop.querySelector(".sc-panel-subtitle").textContent = t("subtitle");
-    pop.querySelector('[data-sc-act="lang"]').textContent = t("langToggle");
     pop.querySelector('[data-sc-act="close"]').textContent = t("close");
     pop.querySelector('[data-sc-act="replay"]').textContent = t("replayBoot");
     pop.querySelector('[data-sc-act="reset"]').textContent = t("reset");
@@ -1504,15 +2090,13 @@
         { value: "off", label: t("bgOff") }
       ]),
       makeRangeRow(t("bgOpacity"), "backgroundOpacity", 0.05, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
-      makeRangeRow(t("panelOpacity"), "uiPanelOpacity", 0.5, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
+      makeRangeRow(t("panelOpacity"), "uiPanelOpacity", 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
+      makeRangeRow(t("washOpacity"), "mainWashOpacity", 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
       makeSegmentRow(t("glassLevel"), "glassLevel", [
         { value: "standard", label: t("glassStd") },
         { value: "lite", label: t("glassLite") }
       ]),
-      makeSegmentRow(t("sidebarAnim"), "sidebarAnimation", [
-        { value: "full", label: t("animFull") },
-        { value: "lite", label: t("animLite") }
-      ])
+      makePerfBlock()
     ]));
 
     body.appendChild(makeCard(t("secDecor"), [
@@ -1565,10 +2149,51 @@
     ensureFloatingFab();
   }
 
+  const STREAMING_LEAF_TAGS = new Set([
+    "P", "SPAN", "STRONG", "EM", "B", "I", "U", "S", "CODE",
+    "LI", "UL", "OL", "BR", "A", "HR", "BLOCKQUOTE", "TABLE", "THEAD",
+    "TBODY", "TR", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "H6"
+  ]);
+
+  function isStreamingTextOnlyMutation(m) {
+    if (m.type === "characterData") return true;
+    const targetEl = m.target instanceof Element ? m.target : m.target && m.target.parentElement;
+    if (!targetEl) return false;
+    const turn = targetEl.closest('[data-conversation-role="assistant"], [data-chatgpt-assistant-response], [data-final-response]');
+    if (!turn) return false;
+    const hasHeader = Boolean(
+      turn.querySelector(".sc-turn-header") ||
+      (turn.parentElement && turn.parentElement.querySelector(":scope > .sc-turn-header"))
+    );
+    if (!hasHeader) return false;
+    const isLeafNode = (node) => {
+      if (node.nodeType === 3) return true; // Text node
+      if (node.nodeType !== 1) return true;
+      const el = node;
+      if (el.tagName === "PRE" || el.matches('[data-code-block], .cm-editor, [role="menu"], [role="dialog"], [role="listbox"], [data-state="open"], [data-conversation-role], [data-composer-body]')) {
+        return false;
+      }
+      if (el.querySelector && el.querySelector("pre, [data-code-block], .cm-editor")) {
+        return false;
+      }
+      return STREAMING_LEAF_TAGS.has(el.tagName);
+    };
+    for (const n of m.addedNodes) {
+      if (!isLeafNode(n)) return false;
+    }
+    for (const n of m.removedNodes) {
+      if (!isLeafNode(n)) return false;
+    }
+    return true;
+  }
+
   const domObserver = new MutationObserver((mutations) => {
     if (isApplying) return;
     for (const m of mutations) {
       if (m.target instanceof Element && m.target.closest("#shittim-codex-popover, #shittim-codex-boot-overlay, #shittim-codex-backdrop, #shittim-codex-title-banner, #shittim-codex-fab, .sc-composer-doodles, .sc-sidebar-decor-layer, .sc-menu-crayon-layer, .sc-turn-header, .sc-home-hero")) {
+        continue;
+      }
+      if (isStreamingTextOnlyMutation(m)) {
         continue;
       }
       scheduleSync();
@@ -1580,15 +2205,26 @@
     if (isApplying) return;
     isApplying = true;
     try {
-      ensureBaseStyle();
-      syncRootTokens();
-      syncSidebarDecor();
-      syncHomeHero();
-      syncComposerDoodles();
-      syncMessageAvatars();
-      syncMenuStickers();
-      syncNativeSettingsEntry();
-      if (includeFx) syncCursorFx();
+      const steps = [
+        ensureBaseStyle,
+        syncRootTokens,
+        syncMainShellVeil,
+        syncSidebarDecor,
+        syncHomeHero,
+        syncComposerDoodles,
+        syncMessageAvatars,
+        syncCodeBlocks,
+        syncMenuStickers,
+        syncNativeSettingsEntry
+      ];
+      if (includeFx) steps.push(syncCursorFx);
+      for (const step of steps) {
+        try {
+          step();
+        } catch (_err) {
+          // Isolate per-module DOM edge cases so one failing scan never blocks panel updates or other modules.
+        }
+      }
     } finally {
       domObserver.takeRecords();
       isApplying = false;
@@ -1603,6 +2239,43 @@
     }, 140);
   }
 
+  window.addEventListener("focus", () => {
+    animWindowFocused = true;
+    animUserIdle = false;
+    if (normalizeSidebarAnim(config.sidebarAnimation) === "smart") {
+      scheduleAnimIdleTimer();
+    }
+    refreshAnimSleepState();
+  });
+
+  window.addEventListener("blur", () => {
+    animWindowFocused = false;
+    if (activeSliderDragCount > 0) {
+      activeSliderDragCount = 0;
+      document.documentElement.removeAttribute("data-shittim-slider-dragging");
+    }
+    refreshAnimSleepState();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    animPageHidden = Boolean(document.hidden);
+    if (!animPageHidden && animWindowFocused) {
+      animUserIdle = false;
+      if (normalizeSidebarAnim(config.sidebarAnimation) === "smart") {
+        scheduleAnimIdleTimer();
+      }
+    }
+    refreshAnimSleepState();
+  });
+
+  window.addEventListener("pointerup", () => setSliderDragging(false), { passive: true });
+  window.addEventListener("pointercancel", () => setSliderDragging(false), { passive: true });
+
+  ["pointerdown", "pointermove", "keydown", "wheel"].forEach((evtName) => {
+    window.addEventListener(evtName, onAnimActivity, { passive: true, capture: true });
+  });
+  document.addEventListener("scroll", onAnimActivity, { passive: true, capture: true });
+
   window.addEventListener("keydown", (ev) => {
     if (ev.ctrlKey && ev.shiftKey && !ev.altKey && (ev.key === "A" || ev.key === "a")) {
       ev.preventDefault();
@@ -1614,6 +2287,13 @@
       closePanel();
     }
   }, true);
+
+  // Wake popup/settings/code scans shortly after clicks so attribute-only :popover-open "+" menus get styled immediately.
+  document.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (target instanceof Element && target.closest(`#${POPOVER_ID}, #${FAB_ID}`)) return;
+    window.setTimeout(() => applyAll(false), 60);
+  }, { passive: true, capture: true });
 
   // Close compact popover when clicking outside it and outside the bottom-right trigger button.
   document.addEventListener("pointerdown", (ev) => {
@@ -1675,6 +2355,7 @@
       if (typeof nextRev === "number") {
         revision = nextRev;
       }
+      animUserIdle = false;
       applyAll(true);
       if (panelOpen) renderPanelBody();
       return true;
