@@ -2401,13 +2401,6 @@
                   fullWrappers.add(el);
                   return;
                 }
-                if (
-                  el.getAttribute("data-shittim-bg-cleared") === "1" &&
-                  el.getAttribute("data-shittim-topbar-controls") !== "1" &&
-                  el.getAttribute("data-shittim-sidebar") !== "1"
-                ) {
-                  return;
-                }
                 const rect = el.getBoundingClientRect();
                 if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -5724,6 +5717,35 @@
              * - 文案随 Arona（白天）/ Plana（夜晚）双人格自动切换
              */
             const applyShittimHomeHero = (latestCfg) => {
+              const pickVisibleScopeRoot = () => {
+                const selectors = [".agy-home", '[data-main-content-body]', 'div[data-testid="conversation-view"]'];
+                for (let s = 0; s < selectors.length; s += 1) {
+                  const list = document.querySelectorAll(selectors[s]);
+                  for (let i = 0; i < list.length; i += 1) {
+                    const r = list[i].getBoundingClientRect();
+                    const cs = getComputedStyle(list[i]);
+                    if (cs.display !== "none" && cs.visibility !== "hidden" && r.width > 100 && r.height > 100) {
+                      return list[i];
+                    }
+                  }
+                }
+                return document.body;
+              };
+
+              const scopeRoot = pickVisibleScopeRoot();
+              if (!scopeRoot) return;
+
+              const hasConvMessages = Boolean(
+                scopeRoot.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root], [data-testid="interaction-takeover-card"]')
+              );
+              // 已有真实对话消息且无残留首页标记时 O(1) 快速退出，跳过样式拼接与首页节点遍历
+              if (
+                hasConvMessages &&
+                !document.querySelector('[data-shittim-home-greeting="1"], [data-shittim-home-logo="1"]')
+              ) {
+                return;
+              }
+
               const theme = resolveShittimTheme(latestCfg);
               const rawLang = String((typeof navigator !== "undefined" && navigator.language) || document.documentElement.lang || "en").toLowerCase();
               const isZh = rawLang.startsWith("zh");
@@ -5759,24 +5781,6 @@
                 });
               };
 
-              const pickVisibleScopeRoot = () => {
-                const selectors = [".agy-home", '[data-main-content-body]', 'div[data-testid="conversation-view"]'];
-                for (let s = 0; s < selectors.length; s += 1) {
-                  const list = document.querySelectorAll(selectors[s]);
-                  for (let i = 0; i < list.length; i += 1) {
-                    const r = list[i].getBoundingClientRect();
-                    const cs = getComputedStyle(list[i]);
-                    if (cs.display !== "none" && cs.visibility !== "hidden" && r.width > 100 && r.height > 100) {
-                      return list[i];
-                    }
-                  }
-                }
-                return document.body;
-              };
-
-              const scopeRoot = pickVisibleScopeRoot();
-              if (!scopeRoot) return;
-
               const isGreetingText = (txt) => {
                 if (!txt || txt.length > 160) return false;
                 return (
@@ -5786,17 +5790,6 @@
                   /^(?:嗨|你好|早上好|下午好|晚上好|欢迎回来|很高兴见到你)[，,\s]+.*(?:今天|接下来|继续|开始|构建|做|写|开发).*$/i.test(txt)
                 );
               };
-
-              const hasConvMessages = Boolean(
-                scopeRoot.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root], [data-testid="interaction-takeover-card"]')
-              );
-              // 已有真实对话消息且无残留首页标记时 O(1) 快速退出，避免对话页滚动时无意义遍历首页节点
-              if (
-                hasConvMessages &&
-                !document.querySelector('[data-shittim-home-greeting="1"], [data-shittim-home-logo="1"]')
-              ) {
-                return;
-              }
               const isValidGreetCandidate = (el) => {
                 if (!el || el.closest('[role="navigation"], [data-testid="conversation-list-sidebar"], [role="dialog"], [role="menu"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], [role="article"], button, [role="button"], a')) {
                   return false;
@@ -6065,7 +6058,10 @@
                 if (el.closest('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"], pre, code, table')) {
                   continue;
                 }
-                if (el.querySelector('p, ul, ol, pre, table, blockquote, h1, h2, h3, h4')) {
+                if (el.querySelector('ul, ol, pre, table, blockquote, h1, h2, h3, h4')) {
+                  continue;
+                }
+                if (el.querySelectorAll('p').length > 1) {
                   continue;
                 }
                 const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
@@ -6576,7 +6572,7 @@
                   t &&
                   !inSidebarClick &&
                   !t.closest('button, [role="button"], a, [role="menuitem"], [role="tab"], [role="switch"], [data-shittim-topbar="1"], [data-shittim-topbar-controls="1"]') &&
-                  t.closest('[data-testid="agent-input-box"], [data-markdown-root], pre, code')
+                  t.closest('textarea, input, [contenteditable="true"], [data-markdown-root], pre, code')
                 );
                 if (inSidebarClick) {
                   requestAnimationFrame(() => {
