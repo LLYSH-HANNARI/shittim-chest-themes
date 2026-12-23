@@ -8,7 +8,7 @@
   "showComposerDoodles": true,
   "showMessageAvatars": true,
   "showMenuDecorations": true,
-  "sidebarAnimation": "full",
+  "sidebarAnimation": "smart",
   "cursorFxEnabled": true,
   "cursorFxClickEnabled": true,
   "cursorFxTrailEnabled": true,

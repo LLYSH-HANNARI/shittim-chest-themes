@@ -51,7 +51,7 @@ const BOOLEAN_KEYS = [
 ]
 const BACKGROUND_MODES = new Set(['auto', 'day', 'night', 'off'])
 const GLASS_LEVELS = new Set(['standard', 'lite'])
-const SIDEBAR_ANIMATIONS = new Set(['lite', 'full'])
+const SIDEBAR_ANIMATIONS = new Set(['off', 'lite', 'smart', 'full', 'unleashed'])
 const CURSOR_COLOR_MODES = new Set(['auto', 'arona', 'plana', 'custom'])
 
 function buildAssets(manifest) {
