@@ -264,7 +264,7 @@ fn default_shittim_config() -> Value {
         "showGeminiAvatar": true,
         "showComposerDoodles": true,
         "showThemeDecorations": true,
-        "sidebarAnimation": "lite",
+        "sidebarAnimation": "smart",
         "cursorFxEnabled": true,
         "cursorFxClickEnabled": true,
         "cursorFxTrailEnabled": true,
@@ -320,9 +320,9 @@ fn normalize_shittim_config(raw: &Value) -> Value {
     let sidebar_anim = dst
         .get("sidebarAnimation")
         .and_then(|v| v.as_str())
-        .unwrap_or("lite");
-    if !matches!(sidebar_anim, "lite" | "full") {
-        dst.insert("sidebarAnimation".to_string(), json!("lite"));
+        .unwrap_or("smart");
+    if !matches!(sidebar_anim, "off" | "lite" | "smart" | "full") {
+        dst.insert("sidebarAnimation".to_string(), json!("smart"));
     }
 
     if dst.get("cursorFxEnabled").and_then(|v| v.as_bool()).is_none() {
@@ -1354,5 +1354,23 @@ mod tests {
         env::remove_var("AG_SHITTIM_USER_DATA_DIR");
         env::remove_var("AG_SHITTIM_PLUGIN_ROOT");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn normalize_shittim_config_supports_four_tier_animation_modes() {
+        assert_eq!(
+            normalize_shittim_config(&json!({}))["sidebarAnimation"],
+            json!("smart")
+        );
+        for mode in ["off", "lite", "smart", "full"] {
+            assert_eq!(
+                normalize_shittim_config(&json!({ "sidebarAnimation": mode }))["sidebarAnimation"],
+                json!(mode)
+            );
+        }
+        assert_eq!(
+            normalize_shittim_config(&json!({ "sidebarAnimation": "invalid" }))["sidebarAnimation"],
+            json!("smart")
+        );
     }
 }

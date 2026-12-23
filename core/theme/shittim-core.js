@@ -16,7 +16,7 @@ const DEFAULT_CONFIG = Object.freeze({
     showGeminiAvatar: true,
     showComposerDoodles: true,
     showThemeDecorations: true,
-    sidebarAnimation: "lite", // "lite" | "full"
+    sidebarAnimation: "smart", // "off" | "lite" | "smart" | "full"
     cursorFxEnabled: true,
     cursorFxClickEnabled: true,
     cursorFxTrailEnabled: true,
@@ -60,7 +60,7 @@ function normalizeConfig(raw) {
     cfg.showGeminiAvatar = typeof cfg.showGeminiAvatar === "boolean" ? cfg.showGeminiAvatar : DEFAULT_CONFIG.showGeminiAvatar;
     cfg.showComposerDoodles = typeof cfg.showComposerDoodles === "boolean" ? cfg.showComposerDoodles : DEFAULT_CONFIG.showComposerDoodles;
     cfg.showThemeDecorations = typeof cfg.showThemeDecorations === "boolean" ? cfg.showThemeDecorations : DEFAULT_CONFIG.showThemeDecorations;
-    cfg.sidebarAnimation = ["lite", "full"].includes(cfg.sidebarAnimation)
+    cfg.sidebarAnimation = ["off", "lite", "smart", "full"].includes(cfg.sidebarAnimation)
         ? cfg.sidebarAnimation
         : DEFAULT_CONFIG.sidebarAnimation;
 

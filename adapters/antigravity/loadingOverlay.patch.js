@@ -192,7 +192,7 @@ const DEFAULT_CONFIG = {
     showGeminiAvatar: true,
     showComposerDoodles: true,
     showThemeDecorations: true,
-    sidebarAnimation: "lite", // "lite" | "full"
+    sidebarAnimation: "smart", // "off" | "lite" | "smart" | "full"
     cursorFxEnabled: true,
     cursorFxClickEnabled: true,
     cursorFxTrailEnabled: true,
@@ -861,7 +861,7 @@ function normalizeConfig(raw) {
     cfg.showGeminiAvatar = typeof cfg.showGeminiAvatar === "boolean" ? cfg.showGeminiAvatar : DEFAULT_CONFIG.showGeminiAvatar;
     cfg.showComposerDoodles = typeof cfg.showComposerDoodles === "boolean" ? cfg.showComposerDoodles : DEFAULT_CONFIG.showComposerDoodles;
     cfg.showThemeDecorations = typeof cfg.showThemeDecorations === "boolean" ? cfg.showThemeDecorations : DEFAULT_CONFIG.showThemeDecorations;
-    cfg.sidebarAnimation = ["lite", "full"].includes(cfg.sidebarAnimation)
+    cfg.sidebarAnimation = ["off", "lite", "smart", "full"].includes(cfg.sidebarAnimation)
         ? cfg.sidebarAnimation
         : DEFAULT_CONFIG.sidebarAnimation;
 
@@ -2686,7 +2686,7 @@ function setupBackgroundController(win) {
             showAvatar: effectiveShowAvatar,
             showComposerDoodles: cfg.showComposerDoodles !== false,
             showThemeDecorations: cfg.showThemeDecorations !== false,
-            sidebarAnimation: cfg.sidebarAnimation === "full" ? "full" : "lite",
+            sidebarAnimation: ["off", "lite", "smart", "full"].includes(cfg.sidebarAnimation) ? cfg.sidebarAnimation : "smart",
             hostIsDarkHint: readAntigravitySettingsIsDark(),
             cursorFx: buildCursorFxPayload(cfg, false),
         });
@@ -3174,16 +3174,6 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
       box-shadow: var(--btn-shadow);
     }
-    .seg-inline {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      flex-shrink: 0;
-    }
-    .seg-inline .seg-btn {
-      padding: 6px 12px;
-      white-space: nowrap;
-    }
     .slider-wrap {
       background: var(--row-bg);
       border: 1px solid var(--row-border);
@@ -3413,14 +3403,16 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
           </div>
           <button class="btn" id="toggleDecorBtn"></button>
         </div>
-        <div class="row">
-          <div class="row-info">
-            <div class="row-title">侧边栏动画</div>
-            <div class="row-desc">精简仅指针悬停播放；完整动画在指针离开后也持续播放</div>
+        <div class="slider-wrap">
+          <div class="slider-head" style="margin-bottom:3px;">
+            <span>界面动效与性能</span>
           </div>
-          <div class="seg-inline" id="sidebarAnimGroup">
-            <button class="seg-btn" data-sidebar-anim="lite">精简</button>
-            <button class="seg-btn" data-sidebar-anim="full">完整动画</button>
+          <div class="row-desc" id="sidebarAnimDesc" style="margin-bottom:7px;">前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠</div>
+          <div class="seg-group" id="sidebarAnimGroup" style="margin-bottom:2px;">
+            <button class="seg-btn" data-sidebar-anim="off">静态关闭</button>
+            <button class="seg-btn" data-sidebar-anim="lite">仅悬停</button>
+            <button class="seg-btn" data-sidebar-anim="smart">智能休眠</button>
+            <button class="seg-btn" data-sidebar-anim="full">仅后台休眠</button>
           </div>
         </div>
       </div>
@@ -3786,10 +3778,22 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
       toggleDecorBtn.textContent = decorOn ? "已启用" : "已禁用";
       toggleDecorBtn.classList.toggle("is-off", !decorOn);
 
-      const sidebarAnimMode = state.sidebarAnimation === "full" ? "full" : "lite";
+      const sidebarAnimDescMap = {
+        off: "关闭侧栏漂移与首页徽标呼吸动效，保留静态装饰（常态 0% GPU）",
+        lite: "侧栏仅指针悬停时播放漂移，首页徽标静态显示（非悬停 0% GPU）",
+        smart: "前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠（推荐）",
+        full: "前台全时流畅播放，仅窗口失焦或隐藏时暂停休眠"
+      };
+      const sidebarAnimMode = ["off", "lite", "smart", "full"].includes(state.sidebarAnimation)
+        ? state.sidebarAnimation
+        : "smart";
       document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.sidebarAnim === sidebarAnimMode);
       });
+      const sidebarAnimDescEl = document.getElementById("sidebarAnimDesc");
+      if (sidebarAnimDescEl) {
+        sidebarAnimDescEl.textContent = sidebarAnimDescMap[sidebarAnimMode] || sidebarAnimDescMap.smart;
+      }
 
       document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.mode === state.backgroundMode);
@@ -3947,7 +3951,10 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
     });
     document.querySelectorAll("#sidebarAnimGroup .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.sidebarAnimation = btn.dataset.sidebarAnim === "full" ? "full" : "lite";
+        const nextMode = ["off", "lite", "smart", "full"].includes(btn.dataset.sidebarAnim)
+          ? btn.dataset.sidebarAnim
+          : "smart";
+        state.sidebarAnimation = nextMode;
         renderState();
         sendCmd("updateConfig", { sidebarAnimation: state.sidebarAnimation });
       });
