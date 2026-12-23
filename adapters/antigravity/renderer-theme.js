@@ -10,7 +10,7 @@
 
   const activeObjectUrls = new Set();
   const normalizeSidebarAnimMode = (val) =>
-    val === "off" || val === "lite" || val === "smart" || val === "full" ? val : "smart";
+    val === "off" || val === "lite" || val === "smart" || val === "full" || val === "unleashed" ? val : "smart";
   const canvasToAssetUrl = (cvs, mime, quality) =>
     new Promise((resolve) => {
       try {
@@ -68,6 +68,102 @@
 
   let __lastHostIsDarkSent = null;
   let __lastCursorFxSig = "";
+  let __lastAppliedFastMeta = null;
+  let __bgTransitionRestoreTimer = null;
+  const BG_LAYER_BASE_TRANSITION = "opacity 0.28s ease, background-image 0.45s ease";
+  const uiTargetColorCache = new WeakMap();
+  const SURFACE_ALPHA_VARS = [
+    "--shittim-surface-chrome",
+    "--shittim-surface-topbar",
+    "--shittim-surface-composer",
+    "--shittim-surface-read",
+    "--shittim-surface-card-solid",
+    "--shittim-surface-bubble",
+    "--shittim-surface-code",
+  ];
+
+  // O(1) 原地更新 7 个随 uiAlpha 变化的表面透明度变量，避免重写整个 tokens 样式表并冲毁预光栅化 PNG 缓存
+  const applySurfaceAlphaVars = (uiAlpha, isNight, isLite) => {
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle) return;
+    const k = Math.max(0, Math.min(1, uiAlpha));
+    const calcAlpha = (floorVal, ceilVal, liteBoost = 0) => {
+      const base = floorVal + (ceilVal - floorVal) * k;
+      return Math.min(0.98, base + (isLite ? liteBoost : 0)).toFixed(3);
+    };
+    const chromeAlpha = calcAlpha(isNight ? 0.60 : 0.62, isNight ? 0.92 : 0.94, isNight ? 0.05 : 0.04);
+    const topbarAlpha = calcAlpha(isNight ? 0.72 : 0.70, 0.90, 0.04);
+    const composerAlpha = calcAlpha(isNight ? 0.70 : 0.72, isNight ? 0.94 : 0.96, isNight ? 0.04 : 0.03);
+    const readAlpha = calcAlpha(isNight ? 0.36 : 0.38, isNight ? 0.68 : 0.72, 0.06);
+    const cardSolidAlpha = calcAlpha(isNight ? 0.74 : 0.76, isNight ? 0.92 : 0.94, isNight ? 0.04 : 0.03);
+    const bubbleAlpha = calcAlpha(isNight ? 0.56 : 0.60, isNight ? 0.80 : 0.84, isNight ? 0.04 : 0.03);
+    const codeAlpha = calcAlpha(isNight ? 0.80 : 0.82, isNight ? 0.94 : 0.96, isNight ? 0.03 : 0.02);
+
+    if (isNight) {
+      rootStyle.setProperty("--shittim-surface-chrome", "rgba(24, 18, 54, " + chromeAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-topbar", "rgba(22, 16, 50, " + topbarAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-composer", "rgba(28, 20, 62, " + composerAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-read", "rgba(20, 15, 46, " + readAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-card-solid", "rgba(29, 21, 64, " + cardSolidAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-bubble", "rgba(54, 38, 108, " + bubbleAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-code", "rgba(16, 12, 38, " + codeAlpha + ")");
+    } else {
+      rootStyle.setProperty("--shittim-surface-chrome", "rgba(248, 252, 255, " + chromeAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-topbar", "rgba(244, 250, 255, " + topbarAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-composer", "rgba(252, 254, 255, " + composerAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-read", "rgba(255, 255, 255, " + readAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-card-solid", "rgba(250, 253, 255, " + cardSolidAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-bubble", "rgba(223, 242, 255, " + bubbleAlpha + ")");
+      rootStyle.setProperty("--shittim-surface-code", "rgba(244, 249, 255, " + codeAlpha + ")");
+    }
+  };
+
+  const clearSurfaceAlphaVars = () => {
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle) return;
+    for (let i = 0; i < SURFACE_ALPHA_VARS.length; i += 1) {
+      rootStyle.removeProperty(SURFACE_ALPHA_VARS[i]);
+    }
+  };
+
+  // 原地重算已打标内联背景节点的透明度（零 getComputedStyle / 零全页重扫）
+  const updateTaggedUiTargetsAlpha = (uiAlpha) => {
+    const tagged = document.querySelectorAll('[data-shittim-ui-target="1"]');
+    if (!tagged || tagged.length === 0) return;
+    const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
+    for (let i = 0; i < tagged.length; i += 1) {
+      const el = tagged[i];
+      const meta = uiTargetColorCache.get(el);
+      if (!meta) continue;
+      const finalAlpha = meta.isSideItem
+        ? Math.max(0.18, Math.min(1, meta.baseA * sideItemAlpha))
+        : Math.max(0, Math.min(1, meta.baseA * uiAlpha));
+      el.style.setProperty(
+        "background-color",
+        "rgba(" + meta.outR + ", " + meta.outG + ", " + meta.outB + ", " + finalAlpha.toFixed(3) + ")",
+        "important"
+      );
+    }
+  };
+
+  // 高频拖动背景透明度时临时关闭 0.28s 缓动防止打断闪烁，停手后平滑恢复
+  const setBgLayerOpacityFast = (layer, nextOpacity) => {
+    if (!layer) return;
+    if (layer.style.transition !== "none") {
+      layer.style.transition = "none";
+    }
+    layer.style.opacity = String(nextOpacity);
+    if (__bgTransitionRestoreTimer !== null) {
+      clearTimeout(__bgTransitionRestoreTimer);
+    }
+    __bgTransitionRestoreTimer = setTimeout(() => {
+      __bgTransitionRestoreTimer = null;
+      const curLayer = document.getElementById("shittim-arona-bg-layer");
+      if (curLayer && curLayer.style.transition === "none") {
+        curLayer.style.transition = BG_LAYER_BASE_TRANSITION;
+      }
+    }, 180);
+  };
 
   const ensureLayer = () => {
               let layer = document.getElementById("shittim-arona-bg-layer");
@@ -136,6 +232,7 @@
               document.querySelectorAll("[data-shittim-ui-target='1']").forEach((el) => {
                 el.style.removeProperty("background-color");
                 el.removeAttribute("data-shittim-ui-target");
+                uiTargetColorCache.delete(el);
               });
               document.querySelectorAll("[data-shittim-topbar='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-topbar");
@@ -340,6 +437,7 @@
               if (!enabled) {
                 if (tokensStyleEl) tokensStyleEl.remove();
                 if (styleEl) styleEl.remove();
+                clearSurfaceAlphaVars();
                 document.documentElement.removeAttribute("data-shittim-persona");
                 document.documentElement.removeAttribute("data-shittim-mismatch");
                 return;
@@ -359,11 +457,12 @@
               const isNight = Boolean(theme && theme.isNight);
               const persona = theme && theme.persona ? theme.persona : (isNight ? "plana" : "arona");
               const mismatch = Boolean(theme && theme.mismatch);
-              const isLite = glassLevel === "lite" || uiAlpha >= 0.95;
               const useDecor = showDecorations !== false;
               const animMode = normalizeSidebarAnimMode(sidebarAnimation);
               const isStaticAnim = animMode === "off";
-              const isContinuousAnim = animMode === "smart" || animMode === "full";
+              const isUnleashed = animMode === "unleashed";
+              const isContinuousAnim = animMode === "smart" || animMode === "full" || isUnleashed;
+              const isLite = glassLevel === "lite" || (!isUnleashed && uiAlpha >= 0.95);
               const pa = processedAssets || {};
               const processedReady = Boolean(processedAssets);
 
@@ -384,11 +483,14 @@
                 document.documentElement.removeAttribute("data-shittim-mismatch");
               }
 
+              // 仅通过根行内变量原地更新 7 项透明度材质，不把 uiAlpha 写入 tokenKey 以防重建整张样式表并冲毁预光栅化 PNG 缓存
+              applySurfaceAlphaVars(uiAlpha, isNight, isLite);
+
               const tokenKey = [
                 isNight ? "night" : "day",
-                uiAlpha.toFixed(2),
                 isLite ? "lite" : "std",
                 useDecor ? "d1" : "d0",
+                isUnleashed ? "u1" : "u0",
                 processedReady ? "p1" : "p0"
               ].join(":");
 
@@ -616,21 +718,6 @@
               };
 
               if (needTokensUpdate) {
-                const k = Math.max(0, Math.min(1, uiAlpha));
-                const calcAlpha = (floorVal, ceilVal, liteBoost = 0) => {
-                  const base = floorVal + (ceilVal - floorVal) * k;
-                  return Math.min(0.98, base + (isLite ? liteBoost : 0)).toFixed(3);
-                };
-
-                // 主次材质反差：外框双翼高实利落 BA 卡，中央 AI 对话流轻卡片通透流，产物卡/气泡/代码块实卡浮出
-                const chromeAlpha = calcAlpha(isNight ? 0.60 : 0.62, isNight ? 0.92 : 0.94, isNight ? 0.05 : 0.04);
-                const topbarAlpha = calcAlpha(isNight ? 0.72 : 0.70, 0.90, 0.04);
-                const composerAlpha = calcAlpha(isNight ? 0.70 : 0.72, isNight ? 0.94 : 0.96, isNight ? 0.04 : 0.03);
-                const readAlpha = calcAlpha(isNight ? 0.36 : 0.38, isNight ? 0.68 : 0.72, 0.06);
-                const cardSolidAlpha = calcAlpha(isNight ? 0.74 : 0.76, isNight ? 0.92 : 0.94, isNight ? 0.04 : 0.03);
-                const bubbleAlpha = calcAlpha(isNight ? 0.56 : 0.60, isNight ? 0.80 : 0.84, isNight ? 0.04 : 0.03);
-                const codeAlpha = calcAlpha(isNight ? 0.80 : 0.82, isNight ? 0.94 : 0.96, isNight ? 0.03 : 0.02);
-
                 const blurChrome = isLite ? "none" : "blur(14px) saturate(155%)";
                 const blurComposer = isLite ? "none" : "blur(18px) saturate(165%)";
                 const blurFloat = isLite ? "none" : "blur(24px) saturate(170%)";
@@ -649,16 +736,9 @@
                       "--shittim-warm: rgba(255, 217, 194, 0.55);",
                       "--shittim-persona-ring: #C2A8FF;",
                       "--shittim-persona-glow: rgba(194, 168, 255, 0.30);",
-                      "--shittim-surface-chrome: rgba(24, 18, 54, " + chromeAlpha + ");",
-                      "--shittim-surface-topbar: rgba(22, 16, 50, " + topbarAlpha + ");",
-                      "--shittim-surface-composer: rgba(28, 20, 62, " + composerAlpha + ");",
-                      "--shittim-surface-read: rgba(20, 15, 46, " + readAlpha + ");",
                       "--shittim-surface-trace: rgba(18, 13, 44, 0.24);",
                       "--shittim-trace-rail: rgba(110, 231, 255, 0.34);",
                       "--shittim-trace-rail-active: rgba(194, 168, 255, 0.68);",
-                      "--shittim-surface-card-solid: rgba(29, 21, 64, " + cardSolidAlpha + ");",
-                      "--shittim-surface-bubble: rgba(54, 38, 108, " + bubbleAlpha + ");",
-                      "--shittim-surface-code: rgba(16, 12, 38, " + codeAlpha + ");",
                       "--shittim-surface-popup: rgba(24, 18, 54, 0.94);",
                       "--shittim-surface-capsule: #120D2C;",
                       "--shittim-surface-frosted: rgba(32, 24, 70, 0.84);",
@@ -710,16 +790,9 @@
                       "--shittim-warm: #FFD9C2;",
                       "--shittim-persona-ring: #128AFA;",
                       "--shittim-persona-glow: rgba(18, 138, 250, 0.24);",
-                      "--shittim-surface-chrome: rgba(248, 252, 255, " + chromeAlpha + ");",
-                      "--shittim-surface-topbar: rgba(244, 250, 255, " + topbarAlpha + ");",
-                      "--shittim-surface-composer: rgba(252, 254, 255, " + composerAlpha + ");",
-                      "--shittim-surface-read: rgba(255, 255, 255, " + readAlpha + ");",
                       "--shittim-surface-trace: rgba(244, 250, 255, 0.26);",
                       "--shittim-trace-rail: rgba(18, 138, 250, 0.36);",
                       "--shittim-trace-rail-active: rgba(18, 138, 250, 0.72);",
-                      "--shittim-surface-card-solid: rgba(250, 253, 255, " + cardSolidAlpha + ");",
-                      "--shittim-surface-bubble: rgba(223, 242, 255, " + bubbleAlpha + ");",
-                      "--shittim-surface-code: rgba(244, 249, 255, " + codeAlpha + ");",
                       "--shittim-surface-popup: rgba(250, 253, 255, 0.94);",
                       "--shittim-surface-capsule: #E6F3FF;",
                       "--shittim-surface-frosted: rgba(246, 251, 255, 0.86);",
@@ -771,10 +844,10 @@
                 if (!window.__shittimSidebarRasterCache) {
                   window.__shittimSidebarRasterCache = {};
                 }
-                const rasterEntry = window.__shittimSidebarRasterCache[rasterKey];
-                const tex = rasterEntry && rasterEntry.status === "ready" ? rasterEntry.data : null;
+                const rasterEntry = isUnleashed ? null : window.__shittimSidebarRasterCache[rasterKey];
+                const tex = !isUnleashed && rasterEntry && rasterEntry.status === "ready" ? rasterEntry.data : null;
 
-                // 共用几何、磨砂分级与预光栅化纹理（预光栅化就绪前先以 SVG 首帧立即可见，就绪后无缝切换为静态 PNG 位图走 GPU 纹理直采）
+                // 共用几何、磨砂分级与预光栅化纹理（制约解除模式保留原生矢量 SVG 全精度；常规模式首帧 SVG、后台预光栅化为静态 PNG）
                 tokens.push(
                   "--shittim-blur-chrome: " + blurChrome + ";",
                   "--shittim-blur-composer: " + blurComposer + ";",
@@ -800,7 +873,7 @@
                 }
 
                 // 后台一次性将侧栏高频平铺/斜切 SVG 纹理预光栅化为 PNG Blob 位图，消除滚动期 Skia 矢量仿射重光栅化
-                if (!rasterEntry && typeof Image === "function" && typeof document.createElement === "function") {
+                if (!isUnleashed && !rasterEntry && typeof Image === "function" && typeof document.createElement === "function") {
                   const pendingEntry = { status: "pending", data: null, urls: [] };
                   window.__shittimSidebarRasterCache[rasterKey] = pendingEntry;
                   const extractRawUri = (cssUrl) => {
@@ -1350,7 +1423,7 @@
                             "  opacity: 1 !important;",
                             "}"
                           ].join(" "),
-                      isStaticAnim
+                      (isStaticAnim || isUnleashed)
                         ? ""
                         : [
                             'html[data-shittim-hidden="1"] ' + sidebarRootSelector + "::before, " +
@@ -1803,6 +1876,9 @@
                 "  background-size: contain !important;",
                 "  background-position: center center !important;",
                 "  background-repeat: no-repeat !important;",
+                isUnleashed
+                  ? ("  filter: drop-shadow(0 0 4px " + (isNight ? "rgba(194, 168, 255, 0.56)" : "rgba(18, 138, 250, 0.44)") + ") !important;")
+                  : "",
                 "  transition: transform 0.16s ease !important;",
                 "}",
                 '[data-shittim-project-folder="1"] [data-shittim-folder-icon="1"] {',
@@ -3109,15 +3185,41 @@
               const stateKey = [
                 cur.mode,
                 glassLevel,
-                uiAlpha.toFixed(2),
+                needUiAlpha ? "ua1" : "ua0",
                 useNight ? 1 : 0,
                 theme.hostIsDark ? 1 : 0
               ].join("|");
+              const cursorFxSigForFast = cur.cursorFx ? JSON.stringify(cur.cursorFx) : "";
+              const isLiteForFast = glassLevel === "lite" || (sidebarAnimation !== "unleashed" && uiAlpha >= 0.95);
+              __lastAppliedFastMeta = {
+                structuralSig: [
+                  cur.mode,
+                  glassLevel,
+                  isLiteForFast ? 1 : 0,
+                  needUiAlpha ? 1 : 0,
+                  cur.showAvatar !== false ? 1 : 0,
+                  showComposerDoodles ? 1 : 0,
+                  showThemeDecorations ? 1 : 0,
+                  sidebarAnimation,
+                  cur.hostIsDarkHint ? 1 : 0,
+                  cursorFxSigForFast,
+                ].join("|"),
+                isBgEnabled,
+                useNight,
+                isLite: isLiteForFast,
+                themeEnabled,
+                needUiAlpha,
+                lastOpacity: cur.opacity,
+                lastUiOpacity: uiAlpha,
+              };
               const startupNeedAnchors = themeEnabled && Boolean(window.__shittimStartupHydrating) && (
                 !document.querySelector('[data-shittim-topbar="1"]') ||
                 !document.querySelector('[data-shittim-sidebar="1"]')
               );
               if (!forceRescan && !startupNeedAnchors && window.__shittimAppliedKey === stateKey) {
+                if (needUiAlpha) {
+                  updateTaggedUiTargetsAlpha(uiAlpha);
+                }
                 syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
                 syncSidebarFolders(themeEnabled);
                 syncSettingsCapsuleToggles(themeEnabled);
@@ -3172,6 +3274,7 @@
                   const outG = isNeutral ? chromeRgb[1] : rgba.g;
                   const outB = isNeutral ? chromeRgb[2] : rgba.b;
                   el.setAttribute("data-shittim-ui-target", "1");
+                  uiTargetColorCache.set(el, { outR, outG, outB, baseA: rgba.a, isSideItem: false });
                   el.style.setProperty(
                     "background-color",
                     "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
@@ -3190,6 +3293,7 @@
                   const outG = isNeutral ? chromeRgb[1] : rgba.g;
                   const outB = isNeutral ? chromeRgb[2] : rgba.b;
                   el.setAttribute("data-shittim-ui-target", "1");
+                  uiTargetColorCache.set(el, { outR, outG, outB, baseA: rgba.a, isSideItem: true });
                   el.style.setProperty(
                     "background-color",
                     "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
@@ -6030,7 +6134,7 @@
              * 绝不直接修改 React 管理的 textContent 或移除原节点，避免切换会话时触发 React removeChild 异常。
              * 呼吸光晕使用预渲染双层静态贴图 + 纯 GPU opacity 动画，零每帧 filter: drop-shadow 重绘。
              */
-            const ensureHomeHeroStyle = (baseUrl, glowUrl, isNight, breatheEnabled, greetingText) => {
+            const ensureHomeHeroStyle = (baseUrl, glowUrl, isNight, breatheEnabled, greetingText, isUnleashed = false) => {
               let styleEl = document.getElementById("shittim-home-hero-style");
               if (!styleEl && document.head) {
                 styleEl = document.createElement("style");
@@ -6090,11 +6194,15 @@
                   "  will-change: opacity;",
                   "  animation: shittim-home-mark-glow-breathe 3.8s ease-in-out infinite !important;",
                   "}",
-                  'html[data-shittim-hidden="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after, ' +
-                    'html[data-shittim-anim-sleep="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after {',
-                  "  animation-play-state: paused !important;",
-                  "  will-change: auto !important;",
-                  "}"
+                  isUnleashed
+                    ? ""
+                    : [
+                        'html[data-shittim-hidden="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after, ' +
+                          'html[data-shittim-anim-sleep="1"] [data-shittim-home-logo-wrap="1"][data-shittim-home-logo-dual="1"]::after {',
+                        "  animation-play-state: paused !important;",
+                        "  will-change: auto !important;",
+                        "}"
+                      ].join(" ")
                 ].join(" ") : "",
                 '[data-shittim-home-greeting="1"] {',
                 "  color: transparent !important;",
@@ -6182,11 +6290,12 @@
                 ? (theme.isNight ? (markAssets.nightGlowUrl || "") : (markAssets.dayGlowUrl || ""))
                 : "";
               const heroAnimMode = normalizeSidebarAnimMode(latestCfg && latestCfg.sidebarAnimation);
+              const isHeroUnleashed = heroAnimMode === "unleashed";
               const breatheEnabled =
                 (!latestCfg || latestCfg.showThemeDecorations !== false) &&
-                (heroAnimMode === "smart" || heroAnimMode === "full");
+                (heroAnimMode === "smart" || heroAnimMode === "full" || isHeroUnleashed);
 
-              ensureHomeHeroStyle(markBaseUrl, markGlowUrl, theme.isNight, breatheEnabled, greetingText);
+              ensureHomeHeroStyle(markBaseUrl, markGlowUrl, theme.isNight, breatheEnabled, greetingText, isHeroUnleashed);
 
               const clearHomeLogoMarks = (keepLogo, keepWrap) => {
                 document.querySelectorAll('[data-shittim-home-logo="1"]').forEach((el) => {
@@ -7605,6 +7714,7 @@
               };
 
               const computeSleeping = () => {
+                if (sleepMode === "unleashed") return false;
                 if (isHidden || sleepMode === "off" || !isFocused) return true;
                 if (sleepMode === "smart" && isIdle) return true;
                 return false;
@@ -7732,6 +7842,49 @@
     apply(cfg) {
       const merged = Object.assign({}, global.__shittimAssetBank || {}, cfg || {});
       window.__shittimBgConfig = merged;
+
+      // 纯透明度调节 O(1) 极速通路：未跨结构/阈值边界时直接原地更新，跳过整页 DOM 扫描与样式表重建
+      if (__lastAppliedFastMeta && !window.__shittimStartupHydrating) {
+        const uiAlpha = typeof merged.uiOpacity === "number" ? merged.uiOpacity : 0.88;
+        const glassLevel = merged.glassLevel || "standard";
+        const animModeNow = normalizeSidebarAnimMode(merged.sidebarAnimation);
+        const isLiteNow = glassLevel === "lite" || (animModeNow !== "unleashed" && uiAlpha >= 0.95);
+        const needUiAlphaNow = uiAlpha < 0.999;
+        const nextStructuralSig = [
+          merged.mode,
+          glassLevel,
+          isLiteNow ? 1 : 0,
+          needUiAlphaNow ? 1 : 0,
+          merged.showAvatar !== false ? 1 : 0,
+          merged.showComposerDoodles !== false ? 1 : 0,
+          merged.showThemeDecorations !== false ? 1 : 0,
+          animModeNow,
+          merged.hostIsDarkHint ? 1 : 0,
+          merged.cursorFx ? JSON.stringify(merged.cursorFx) : "",
+        ].join("|");
+        if (nextStructuralSig === __lastAppliedFastMeta.structuralSig) {
+          const opacityChanged = merged.opacity !== __lastAppliedFastMeta.lastOpacity;
+          const uiOpacityChanged = uiAlpha !== __lastAppliedFastMeta.lastUiOpacity;
+          if (opacityChanged || uiOpacityChanged) {
+            if (opacityChanged && __lastAppliedFastMeta.isBgEnabled) {
+              const layer = document.getElementById("shittim-arona-bg-layer");
+              if (layer) {
+                setBgLayerOpacityFast(layer, merged.opacity);
+              }
+            }
+            if (uiOpacityChanged && __lastAppliedFastMeta.themeEnabled) {
+              applySurfaceAlphaVars(uiAlpha, __lastAppliedFastMeta.useNight, __lastAppliedFastMeta.isLite);
+              if (needUiAlphaNow) {
+                updateTaggedUiTargetsAlpha(uiAlpha);
+              }
+            }
+            __lastAppliedFastMeta.lastOpacity = merged.opacity;
+            __lastAppliedFastMeta.lastUiOpacity = uiAlpha;
+            return;
+          }
+        }
+      }
+
       applyLayer(false);
       if (typeof window.__shittimEnsureStartupHydration === "function") {
         window.__shittimEnsureStartupHydration();

@@ -1,8 +1,8 @@
 use crate::patcher::{inspect_asar, repair_asar_with_fallback, staged_asar_path_in_plugin};
 use crate::paths::{
     custom_avatar_config_path, custom_avatar_plugin_root, detect_asar_path, gemini_config_dir,
-    plugin_root, quota_widget_config_path, quota_widget_plugin_root, relaunch_antigravity,
-    shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
+    plugin_root, quota_widget_config_path, quota_widget_plugin_root, quota_widget_standalone_root,
+    relaunch_antigravity, shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
 };
 use crate::plugin::{read_state, write_state};
 use crate::updater::{check_and_apply_update, now_millis};
@@ -54,12 +54,78 @@ impl Drop for ConnGuard {
     }
 }
 
+#[cfg(windows)]
+fn is_process_pid_alive_fast(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const STILL_ACTIVE: u32 = 259;
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
+        fn GetExitCodeProcess(handle: *mut std::ffi::c_void, code: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    }
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut code: u32 = 0;
+        let ok = GetExitCodeProcess(handle, &mut code) != 0;
+        CloseHandle(handle);
+        ok && code == STILL_ACTIVE
+    }
+}
+
+#[cfg(not(windows))]
+fn is_process_pid_alive_fast(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 fn read_quota_widget_status() -> Value {
-    let installed = quota_widget_plugin_root()
+    let cfg_path_opt = quota_widget_config_path().ok();
+    let cfg_exists = cfg_path_opt.as_ref().map(|p| p.exists()).unwrap_or(false);
+    let lock_running = cfg_path_opt
+        .as_ref()
+        .and_then(|p| p.parent().map(|d| d.join(".app.lock")))
+        .and_then(|lock_path| fs::read_to_string(lock_path).ok())
+        .and_then(|raw| {
+            serde_json::from_str::<Value>(&raw)
+                .ok()
+                .and_then(|v| v.get("pid").and_then(|p| p.as_u64()))
+                .or_else(|| raw.trim().parse::<u64>().ok())
+        })
+        .map(|pid| pid <= u32::MAX as u64 && is_process_pid_alive_fast(pid as u32))
+        .unwrap_or(false);
+
+    let standalone_state = quota_widget_standalone_root()
+        .ok()
+        .map(|d| d.join("state.json"))
+        .filter(|p| p.exists())
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let app_version = standalone_state
+        .as_ref()
+        .and_then(|v| v.get("version").and_then(|s| s.as_str()))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let standalone_detected = cfg_exists || standalone_state.is_some() || lock_running;
+    let legacy_plugin_installed = quota_widget_plugin_root()
         .map(|p| p.join("plugin.json").exists())
         .unwrap_or(false);
+
+    let installed = standalone_detected || legacy_plugin_installed;
     let mut plugin_enabled = installed;
-    if installed {
+    if !standalone_detected && legacy_plugin_installed {
         if let Ok(cfg_dir) = gemini_config_dir() {
             if let Ok(raw) = fs::read_to_string(cfg_dir.join("config.json")) {
                 if let Ok(val) = serde_json::from_str::<Value>(&raw) {
@@ -77,8 +143,8 @@ fn read_quota_widget_status() -> Value {
         }
     }
     let cfg_val = if installed && plugin_enabled {
-        quota_widget_config_path()
-            .ok()
+        cfg_path_opt
+            .as_ref()
             .and_then(|p| fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
     } else {
@@ -104,6 +170,9 @@ fn read_quota_widget_status() -> Value {
         .unwrap_or("host");
     json!({
         "installed": installed,
+        "standalone": standalone_detected,
+        "running": lock_running,
+        "appVersion": app_version,
         "pluginEnabled": plugin_enabled,
         "enabled": enabled,
         "characterMode": character_mode,
@@ -321,7 +390,7 @@ fn normalize_shittim_config(raw: &Value) -> Value {
         .get("sidebarAnimation")
         .and_then(|v| v.as_str())
         .unwrap_or("smart");
-    if !matches!(sidebar_anim, "off" | "lite" | "smart" | "full") {
+    if !matches!(sidebar_anim, "off" | "lite" | "smart" | "full" | "unleashed") {
         dst.insert("sidebarAnimation".to_string(), json!("smart"));
     }
 
@@ -1289,6 +1358,7 @@ mod tests {
         let gem_cfg = base.join("gemcfg");
         let qw_plugin = base.join("qw_plugin");
         let qw_user_data = base.join("qw_userdata");
+        let qw_standalone = base.join("qw_standalone");
         fs::create_dir_all(&root).unwrap();
         fs::create_dir_all(&user_data).unwrap();
         fs::create_dir_all(&gem_cfg).unwrap();
@@ -1298,6 +1368,7 @@ mod tests {
         env::set_var("AG_SHITTIM_CONFIG_DIR", &gem_cfg);
         env::set_var("AG_SHITTIM_WIDGET_PLUGIN_ROOT", &qw_plugin);
         env::set_var("AG_SHITTIM_WIDGET_USER_DATA_DIR", &qw_user_data);
+        env::set_var("AG_SHITTIM_STANDALONE_ROOT", &qw_standalone);
 
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -1305,7 +1376,7 @@ mod tests {
             token: Some("tok".to_string()),
         });
         thread::spawn(move || {
-            for s in listener.incoming().flatten().take(3) {
+            for s in listener.incoming().flatten().take(4) {
                 let c = Arc::clone(&cfg);
                 thread::spawn(move || handle_client(s, c));
             }
@@ -1323,9 +1394,15 @@ mod tests {
         );
         assert!(r1.starts_with("HTTP/1.1 400"));
 
-        // 2. 安装后写入开关、角色模式与显示模式 -> 200 并持久化
-        fs::create_dir_all(&qw_plugin).unwrap();
-        fs::write(qw_plugin.join("plugin.json"), r#"{"name":"antigravity-shittim-quota-widget"}"#).unwrap();
+        // 2. 独立桌面应用模式（仅存在 state.json + 存活 .app.lock，无旧版 plugin.json）即可识别并写入
+        fs::create_dir_all(&qw_standalone).unwrap();
+        fs::write(qw_standalone.join("state.json"), r#"{"version":"2.2.0"}"#).unwrap();
+        fs::create_dir_all(&qw_user_data).unwrap();
+        fs::write(
+            qw_user_data.join(".app.lock"),
+            format!(r#"{{"pid":{},"runtime":"tauri-rust"}}"#, std::process::id()),
+        )
+        .unwrap();
         let b2 = r#"{"enabled":false,"characterMode":"plana","displayMode":"desktop"}"#;
         let r2 = send_raw_http(
             port,
@@ -1336,18 +1413,33 @@ mod tests {
             ),
         );
         assert!(r2.starts_with("HTTP/1.1 200"));
+        assert!(r2.contains(r#""standalone":true"#));
+        assert!(r2.contains(r#""running":true"#));
+        assert!(r2.contains(r#""appVersion":"2.2.0""#));
         assert!(r2.contains(r#""enabled":false"#));
         assert!(r2.contains(r#""characterMode":"plana""#));
         assert!(r2.contains(r#""displayMode":"desktop""#));
 
-        // 3. GET /api/state 返回最新 quotaWidget 状态
+        // 3. GET /api/state 返回最新 quotaWidget 独立应用状态
         let r3 = send_raw_http(
             port,
             "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\n\r\n",
         );
         assert!(r3.starts_with("HTTP/1.1 200"));
         assert!(r3.contains(r#""characterMode":"plana""#));
+        assert!(r3.contains(r#""standalone":true"#));
 
+        // 4. 清理 .app.lock 后应保持 standalone=true 且 running=false
+        let _ = fs::remove_file(qw_user_data.join(".app.lock"));
+        let r4 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok\r\n\r\n",
+        );
+        assert!(r4.starts_with("HTTP/1.1 200"));
+        assert!(r4.contains(r#""standalone":true"#));
+        assert!(r4.contains(r#""running":false"#));
+
+        env::remove_var("AG_SHITTIM_STANDALONE_ROOT");
         env::remove_var("AG_SHITTIM_WIDGET_USER_DATA_DIR");
         env::remove_var("AG_SHITTIM_WIDGET_PLUGIN_ROOT");
         env::remove_var("AG_SHITTIM_CONFIG_DIR");
@@ -1357,12 +1449,12 @@ mod tests {
     }
 
     #[test]
-    fn normalize_shittim_config_supports_four_tier_animation_modes() {
+    fn normalize_shittim_config_supports_five_tier_animation_modes() {
         assert_eq!(
             normalize_shittim_config(&json!({}))["sidebarAnimation"],
             json!("smart")
         );
-        for mode in ["off", "lite", "smart", "full"] {
+        for mode in ["off", "lite", "smart", "full", "unleashed"] {
             assert_eq!(
                 normalize_shittim_config(&json!({ "sidebarAnimation": mode }))["sidebarAnimation"],
                 json!(mode)
