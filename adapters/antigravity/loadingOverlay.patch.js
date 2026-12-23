@@ -2023,6 +2023,7 @@ function waitForMainAppRootRendered(win, options = {}) {
         let firstNonBlockingAt = 0;
         let stableSince = 0;
         let themeWaitStartAt = 0;
+        let lastBootSyncAt = 0;
 
         const done = (ok) => {
           if (settled) return;
@@ -2212,12 +2213,31 @@ function waitForMainAppRootRendered(win, options = {}) {
 
         const isThemeFirstPaintReady = () => {
           if (!${expectThemeReady}) return true;
-          if (window.__shittimFirstPaintReady === true) return true;
-          const styleEl = document.getElementById("shittim-arona-glass-style");
-          if (!styleEl) return false;
-          if (${expectBgImage}) {
-            const bgLayer = document.getElementById("shittim-arona-bg-layer");
-            if (!bgLayer || !bgLayer.style.backgroundImage) return false;
+          const baseReady = (() => {
+            if (window.__shittimFirstPaintReady === true) return true;
+            const styleEl = document.getElementById("shittim-arona-glass-style");
+            if (!styleEl) return false;
+            if (${expectBgImage}) {
+              const bgLayer = document.getElementById("shittim-arona-bg-layer");
+              if (!bgLayer || !bgLayer.style.backgroundImage) return false;
+            }
+            return true;
+          })();
+          if (!baseReady) return false;
+          if (window.__shittimBootHydrationReady === true) return true;
+          if (typeof window.__shittimBootSyncAndCheck === "function") {
+            const nowTs = Date.now();
+            if (!lastBootSyncAt || nowTs - lastBootSyncAt >= 120) {
+              lastBootSyncAt = nowTs;
+              try {
+                if (window.__shittimBootSyncAndCheck() === true) {
+                  return true;
+                }
+              } catch (_) {
+                return true;
+              }
+            }
+            return window.__shittimBootHydrationReady === true;
           }
           return true;
         };
@@ -2266,7 +2286,7 @@ function waitForMainAppRootRendered(win, options = {}) {
           if (!themeWaitStartAt) {
             themeWaitStartAt = now;
           }
-          if (isThemeFirstPaintReady() || now - themeWaitStartAt >= 500) {
+          if (isThemeFirstPaintReady() || now - themeWaitStartAt >= 850) {
             done(true);
           }
         };
@@ -2489,6 +2509,17 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
         }
         titleBarCamouflage.restore();
         try {
+            const hubWc = getTargetHubWebContents(win);
+            if (!win.isDestroyed() && hubWc && !hubWc.isDestroyed()) {
+                void hubWc
+                    .executeJavaScript("window.__shittimEnsureStartupHydration && window.__shittimEnsureStartupHydration();")
+                    .catch(() => {});
+            }
+        }
+        catch (_) {
+            // Ignore if target webContents is already gone
+        }
+        try {
             if (!win.isDestroyed()) {
                 win.off("resize", scheduleUpdateBounds);
                 win.off("maximize", scheduleUpdateBounds);
@@ -2512,6 +2543,17 @@ function playBootOverlay(win, foregroundColor, backgroundColor) {
         }
         fadeOutStarted = true;
         titleBarCamouflage.restore();
+        try {
+            const hubWc = getTargetHubWebContents(win);
+            if (!win.isDestroyed() && hubWc && !hubWc.isDestroyed()) {
+                void hubWc
+                    .executeJavaScript("window.__shittimEnsureStartupHydration && window.__shittimEnsureStartupHydration();")
+                    .catch(() => {});
+            }
+        }
+        catch (_) {
+            // Ignore if target webContents is already gone
+        }
         try {
             if (!view.webContents.isDestroyed()) {
                 void view.webContents

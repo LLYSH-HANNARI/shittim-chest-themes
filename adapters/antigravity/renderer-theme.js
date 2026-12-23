@@ -644,6 +644,9 @@
                       "--shittim-surface-topbar: rgba(22, 16, 50, " + topbarAlpha + ");",
                       "--shittim-surface-composer: rgba(28, 20, 62, " + composerAlpha + ");",
                       "--shittim-surface-read: rgba(20, 15, 46, " + readAlpha + ");",
+                      "--shittim-surface-trace: rgba(18, 13, 44, 0.24);",
+                      "--shittim-trace-rail: rgba(110, 231, 255, 0.34);",
+                      "--shittim-trace-rail-active: rgba(194, 168, 255, 0.68);",
                       "--shittim-surface-card-solid: rgba(29, 21, 64, " + cardSolidAlpha + ");",
                       "--shittim-surface-bubble: rgba(54, 38, 108, " + bubbleAlpha + ");",
                       "--shittim-surface-code: rgba(16, 12, 38, " + codeAlpha + ");",
@@ -699,6 +702,9 @@
                       "--shittim-surface-topbar: rgba(244, 250, 255, " + topbarAlpha + ");",
                       "--shittim-surface-composer: rgba(252, 254, 255, " + composerAlpha + ");",
                       "--shittim-surface-read: rgba(255, 255, 255, " + readAlpha + ");",
+                      "--shittim-surface-trace: rgba(244, 250, 255, 0.26);",
+                      "--shittim-trace-rail: rgba(18, 138, 250, 0.36);",
+                      "--shittim-trace-rail-active: rgba(18, 138, 250, 0.72);",
                       "--shittim-surface-card-solid: rgba(250, 253, 255, " + cardSolidAlpha + ");",
                       "--shittim-surface-bubble: rgba(223, 242, 255, " + bubbleAlpha + ");",
                       "--shittim-surface-code: rgba(244, 249, 255, " + codeAlpha + ");",
@@ -738,7 +744,7 @@
                       "--shittim-surface-sticky-mask: rgba(244, 250, 255, 0.94);"
                     ];
 
-                // 共用几何、磨砂分级、矢量角纹与向后兼容旧变量别名
+                // 共用几何、磨砂分级与矢量角纹
                 tokens.push(
                   "--shittim-blur-chrome: " + blurChrome + ";",
                   "--shittim-blur-composer: " + blurComposer + ";",
@@ -754,14 +760,7 @@
                   "--shittim-selected-tri-svg: " + (useDecor ? buildSelectedRowTriSvgUri(isNight) : "none") + ";",
                   "--shittim-folder-lattice-idle: " + (useDecor ? buildFolderLatticeSvgUri(isNight, false) : "none") + ";",
                   "--shittim-folder-lattice-active: " + (useDecor ? buildFolderLatticeSvgUri(isNight, true) : "none") + ";",
-                  "--shittim-campaign-text: " + (isNight ? "#F2F8FF" : (activeDayBtnBannerUrl ? "#16325C" : "#FFFFFF")) + ";",
-                  "--shittim-surface-sidebar: var(--shittim-surface-chrome);",
-                  "--shittim-surface-card: var(--shittim-surface-read);",
-                  "--shittim-border-subtle: var(--shittim-hairline);",
-                  "--shittim-cta-bg: var(--shittim-accent);",
-                  "--shittim-cta-bg-hover: var(--shittim-accent-strong);",
-                  "--shittim-cta-border: var(--shittim-border);",
-                  "--shittim-cta-text: var(--shittim-text-on-accent);"
+                  "--shittim-campaign-text: " + (isNight ? "#F2F8FF" : (activeDayBtnBannerUrl ? "#16325C" : "#FFFFFF")) + ";"
                 );
 
                 tokensStyleEl.dataset.tokenKey = tokenKey;
@@ -1902,20 +1901,59 @@
                 "  box-shadow: none !important;",
                 "}",
 
-                /* 4b. Worked / Thought / Files changed 折叠条：洁净 OS 日志行 */
-                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([aria-expanded], [data-state], [class*="hover:bg-"], [class*="justify-between"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble) {',
+                /* 4b. Worked / Thought / Thinking / Working 步骤区：差异化「什亭 OS 轨迹日志」轻风格，严格仅命中步骤折叠触发器与思考/工作状态，不误伤内部工具调用与文件芯片按钮 */
+                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-trigger="1"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
                 "  border-radius: var(--shittim-radius-sm) !important;",
-                "  box-shadow: inset 2px 0 0 var(--shittim-hairline) !important;",
-                "  color: var(--shittim-text-primary) !important;",
-                "  transition: background-color 0.15s ease, box-shadow 0.15s ease !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-trace-rail) !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "  transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease !important;",
                 "}",
-                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([aria-expanded], [data-state], [class*="hover:bg-"], [class*="justify-between"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble):is(:hover, :active) {',
+                'div[data-testid="conversation-view"] :is(button, [role="button"], summary):is([data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-trigger="1"]):not([data-testid="user-message-bubble"]):not(.agy-user-bubble):is(:hover, :active, [aria-expanded="true"], [data-state="open"]) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
-                "  box-shadow: inset 2px 0 0 var(--shittim-accent) !important;",
+                "  box-shadow: inset 2px 0 0 var(--shittim-trace-rail-active) !important;",
+                "  color: var(--shittim-text-primary) !important;",
+                "}",
+                'div[data-testid="conversation-view"] [data-shittim-step-status="1"] {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-left: 2px solid var(--shittim-trace-rail) !important;",
+                "  border-radius: 0 !important;",
+                "  padding: 2px 8px 2px 10px !important;",
+                "  box-shadow: none !important;",
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-testid="worked-for-collapsible"], [data-testid*="worked-for" i], [data-testid*="thinking" i]:not([data-testid="thinking-collapsible-trigger"]), [data-testid="thinking-collapsible-trigger"] + *, [data-testid*="working" i], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"]):is([data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div),',
+                'div[data-testid="conversation-view"] :is([data-testid="worked-for-collapsible"], [data-testid*="worked-for" i], [data-testid*="thinking" i]:not([data-testid="thinking-collapsible-trigger"]), [data-testid="thinking-collapsible-trigger"] + *, [data-testid*="working" i], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"]) :is([data-markdown-root], div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [class*="prose"], [data-bubble-side="agent"] > div):not(label):not([data-shittim-step-status="1"]) {',
+                "  background-color: var(--shittim-surface-trace) !important;",
+                "  background-image: none !important;",
+                "  color: var(--shittim-text-secondary) !important;",
+                "  border: none !important;",
+                "  border-left: 1.5px dashed var(--shittim-trace-rail) !important;",
+                "  border-radius: 0 6px 6px 0 !important;",
+                "  padding: 6px 10px 6px 12px !important;",
+                "  box-shadow: none !important;",
+                "  backdrop-filter: none !important;",
+                "  -webkit-backdrop-filter: none !important;",
+                "}",
+                'div[data-testid="conversation-view"] :is([data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"] + *, [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"]) :is([data-markdown-root], .leading-relaxed, [class*="prose"]) :is([data-markdown-root], .leading-relaxed, [class*="prose"]),',
+                'div[data-testid="conversation-view"] :is([data-testid="thinking-collapsible-trigger"], [data-shittim-step-trigger="1"]):is([data-markdown-root], div.leading-relaxed, [class*="prose"]),',
+                'div[data-testid="conversation-view"] :is([data-testid="thinking-collapsible-trigger"], [data-shittim-step-trigger="1"]) :is([data-markdown-root], div.leading-relaxed, [class*="prose"]) {',
+                "  background: transparent !important;",
+                "  background-color: transparent !important;",
+                "  background-image: none !important;",
+                "  border: none !important;",
+                "  border-left: none !important;",
+                "  border-radius: 0 !important;",
+                "  padding: 0 !important;",
+                "  box-shadow: none !important;",
                 "}",
 
                 /* 5. 代码块与行内代码（高实 BA 代码块 + 顶部 2px 强调线） */
@@ -2336,6 +2374,11 @@
               });
 
               // 2. 扫描布局容器：全屏底色透出 + 左侧边栏 + 右侧 Overview + 中间对话气泡及外层黑边
+              // 前置廉价属性/祖先短路：在调用 getBoundingClientRect / getComputedStyle 之前过滤掉正文内部与已清理壳层，大幅降低长对话同步回流开销
+              const FAST_SKIP_ANCESTOR_SEL =
+                '[data-testid="custom-window-controls"], [data-window-controls], [data-shittim-topbar="1"], [data-markdown-root], pre, code, table, .shittim-gemini-header, [data-shittim-project-folder="1"]';
+              const SHELL_WRAPPER_SEL =
+                '.agy-shell, .agy-inset-shell, .agy-sheet, .browser-hole-opaque, .browser-hole-ancestor, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"], [data-split-sash], .agy-home, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]';
               const allEls = document.body
                 ? document.body.querySelectorAll("div, aside, section, nav, main, header, footer, article, ul, form")
                 : [];
@@ -2349,8 +2392,19 @@
                   el.classList.contains("shittim-menu-crayon-layer") ||
                   el.classList.contains("shittim-crayon-sticker") ||
                   el.classList.contains("shittim-panel-crayon-peek") ||
-                  el.closest('[data-testid="custom-window-controls"], [data-window-controls]') ||
-                  el.closest('[data-shittim-topbar="1"]')
+                  el.closest(FAST_SKIP_ANCESTOR_SEL)
+                ) {
+                  return;
+                }
+                // 2.32.2 新增中间容器与主布局壳层：前置归入全透包装层，避免不必要的几何与样式计算
+                if (el.matches(SHELL_WRAPPER_SEL)) {
+                  fullWrappers.add(el);
+                  return;
+                }
+                if (
+                  el.getAttribute("data-shittim-bg-cleared") === "1" &&
+                  el.getAttribute("data-shittim-topbar-controls") !== "1" &&
+                  el.getAttribute("data-shittim-sidebar") !== "1"
                 ) {
                   return;
                 }
@@ -2363,16 +2417,6 @@
                 const isStickyBar = cs.position === "sticky" && rect.height <= 220 && rect.width >= 180;
                 const inSidebar = Boolean(el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"]'));
                 const inConvContent = Boolean(el.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL));
-
-                // 2.32.2 新增中间容器与主布局壳层：强制归入全透包装层，避免因 12px 圆角被误判为对话气泡
-                if (
-                  el.matches(
-                    '.agy-shell, .agy-inset-shell, .agy-sheet, .browser-hole-opaque, .browser-hole-ancestor, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"], [data-split-sash], .agy-home, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]'
-                  )
-                ) {
-                  fullWrappers.add(el);
-                  return;
-                }
 
                 // 对话区或顶栏内的渐变遮罩条 / sticky 吸顶条（无论侧边栏是否收起、无论是否全宽，全部清理）
                 if (!inSidebar && (hasGradient || isStickyBar) && (rect.width >= 180 || (hasGradient && rect.top >= -4 && rect.top <= 96 && rect.height <= 64 && rect.right >= vw - 480)) && rect.height <= 240 && !el.matches('[data-testid="user-message-bubble"], .agy-user-bubble')) {
@@ -2565,7 +2609,7 @@
                 if (!node || node.nodeType !== 1) return false;
                 if (
                   node.matches(
-                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
+                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
                   )
                 ) {
                   return true;
@@ -2573,7 +2617,7 @@
                 if (node.matches('[class~="bg-card"]') && node.closest('[data-testid="agent-input-box"], [data-testid="lifted-context-menu-trigger"], [data-testid="user-input-step"]')) {
                   return true;
                 }
-                return Boolean(node.closest('[data-testid="agent-input-box"] [class~="bg-card"], .surface-composer-card, .agy-takeover-card, [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, .artifact-card, .agy-card, .animate-overview-panel, [data-side-panel-body], [data-shittim-topbar="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-section-header="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'));
+                return Boolean(node.closest('[data-testid="agent-input-box"] [class~="bg-card"], .surface-composer-card, .agy-takeover-card, [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, .artifact-card, .agy-card, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-section-header="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'));
               };
 
               const isTopbarOrPaneGradientOverlay = (node) => {
@@ -2731,6 +2775,44 @@
                   }
                 }
               });
+
+              // 补扫新版右上角窗口控制区（custom-window-controls / legacy-window-controls-reserve / 无传统顶栏的悬浮右上控件带）
+              const rightWindowAnchors = document.querySelectorAll(
+                '[data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"]'
+              );
+              const clearTopRightBox = (el) => {
+                if (!el || el.nodeType !== 1 || !isClearableChromeNode(el)) return;
+                if (el.matches(skipCtrlBoundary)) return;
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height < 18 || r.height > 64 || r.width > 420 || r.top < -4 || r.top > 96 || r.bottom <= 0) return;
+                if (r.right < vw - 480) return;
+                const cs = getComputedStyle(el);
+                const hasBg = Boolean(parseRgba(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage.includes("gradient")));
+                if (!hasBg && el.getAttribute("data-shittim-topbar-controls") !== "1") return;
+                if (el.getAttribute("data-shittim-topbar-controls") !== "1") {
+                  el.setAttribute("data-shittim-topbar-controls", "1");
+                }
+                if (isBgEnabled && hasBg) {
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                  el.style.setProperty("background-image", "none", "important");
+                  el.style.setProperty("box-shadow", "none", "important");
+                }
+              };
+              rightWindowAnchors.forEach((anchor) => {
+                if (!anchor || !anchor.isConnected) return;
+                let p = anchor.parentElement;
+                for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
+                  if (p.matches(skipCtrlBoundary) || p.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
+                  clearTopRightBox(p);
+                  if (p.parentElement && p.parentElement !== document.body) {
+                    Array.from(p.parentElement.children).forEach(clearTopRightBox);
+                  }
+                }
+                if (anchor.matches('[data-main-content-header], [data-testid="pane-titlebar-toolbar"]')) {
+                  anchor.querySelectorAll("div, span").forEach(clearTopRightBox);
+                }
+              });
             };
             window.__shittimSyncTopbarControls = () => {
               const c = window.__shittimBgConfig;
@@ -2817,6 +2899,7 @@
               syncComposerDoodles(themeEnabled && showComposerDoodles, cur.composerDecorUrl || "");
               syncMenuCrayonDoodles(themeEnabled && showComposerDoodles, cur.crayonDecorUrls || null);
               applyShittimHomeHero(cur);
+              tagConversationStepBlocks(themeEnabled);
               applyGeminiAvatars(cur);
               if (window.__shittimCursorFx && cur.cursorFx) {
                 const cfxPayload = { ...cur.cursorFx, isNight: useNight };
@@ -2842,6 +2925,7 @@
                 syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
                 syncSidebarFolders(themeEnabled);
                 syncSettingsCapsuleToggles(themeEnabled);
+                tagConversationStepBlocks(themeEnabled);
                 if (typeof window.__shittimCheckStartupHydration === "function") {
                   window.__shittimCheckStartupHydration();
                 }
@@ -3109,6 +3193,9 @@
                   }
                   card.appendChild(wrap);
                 });
+                if (typeof window.__shittimCheckStartupHydration === "function") {
+                  window.__shittimCheckStartupHydration();
+                }
               });
             };
 
@@ -5432,10 +5519,11 @@
               if (window.__shittimAvatarTimer) return;
               const runQuickSync = () => {
                 const cur = window.__shittimBgConfig;
+                const active = Boolean(cur && (cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999));
                 applyShittimHomeHero(cur);
+                tagConversationStepBlocks(active);
                 applyGeminiAvatars(cur);
                 if (cur && cur.showComposerDoodles !== false && !document.querySelector(".shittim-composer-doodles")) {
-                  const active = cur.mode !== "off" || (typeof cur.uiOpacity === "number" ? cur.uiOpacity : 0.88) < 0.999;
                   syncComposerDoodles(active, cur.composerDecorUrl || "");
                 }
               };
@@ -5702,6 +5790,13 @@
               const hasConvMessages = Boolean(
                 scopeRoot.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root], [data-testid="interaction-takeover-card"]')
               );
+              // 已有真实对话消息且无残留首页标记时 O(1) 快速退出，避免对话页滚动时无意义遍历首页节点
+              if (
+                hasConvMessages &&
+                !document.querySelector('[data-shittim-home-greeting="1"], [data-shittim-home-logo="1"]')
+              ) {
+                return;
+              }
               const isValidGreetCandidate = (el) => {
                 if (!el || el.closest('[role="navigation"], [data-testid="conversation-list-sidebar"], [role="dialog"], [role="menu"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], [role="article"], button, [role="button"], a')) {
                   return false;
@@ -5859,6 +5954,141 @@
               }
             };
 
+            const STEP_TRIGGER_TEXT_RE = /^(?:thinking|thought(?:\s+for\b|\b)|working|worked\s+for\b|analyzing|planning|思考中|已思考|思考了|正在处理|正在工作|已处理|已工作)/i;
+            const STEP_STATUS_TEXT_RE = /^(?:thinking(?:\.{1,3}|…)?|working(?:\.{1,3}|…)?|thought\s+for\s+\S+.*|worked\s+for\s+\S+.*|analyzing(?:\.{1,3}|…)?|planning(?:\.{1,3}|…)?|思考中(?:…|\.{1,3})?|正在处理(?:…|\.{1,3})?|正在工作(?:…|\.{1,3})?|思考了.+|已思考.+|已工作.+)$/i;
+
+            /**
+             * 为新版 Antigravity 中 Thinking / Working / Thought / Worked 步骤标题、实时状态条与展开面板打轻量标记，
+             * 使步骤区采用「什亭 OS 轨迹日志」轻风格，彻底与正式 AI 回复卡片区分开，严禁误伤正式回复、用户气泡或工具/文件芯片按钮。
+             */
+            const tagConversationStepBlocks = (enabled) => {
+              const clearAll = () => {
+                document.querySelectorAll('[data-shittim-step-trigger="1"]').forEach((el) => el.removeAttribute("data-shittim-step-trigger"));
+                document.querySelectorAll('[data-shittim-step-block="1"]').forEach((el) => el.removeAttribute("data-shittim-step-block"));
+                document.querySelectorAll('[data-shittim-step-body="1"]').forEach((el) => el.removeAttribute("data-shittim-step-body"));
+                document.querySelectorAll('[data-shittim-step-status="1"]').forEach((el) => el.removeAttribute("data-shittim-step-status"));
+              };
+              if (!enabled) {
+                clearAll();
+                return;
+              }
+              const conv = pickActiveConversationView();
+              if (!conv) return;
+
+              const nextTriggers = new Set();
+              const nextBlocks = new Set();
+              const nextBodies = new Set();
+              const nextStatuses = new Set();
+
+              const isUnsafeStepContainer = (el) => {
+                if (!el || el.nodeType !== 1 || el === conv || el === document.body) return true;
+                if (
+                  el.matches(
+                    '.shittim-discord-turn, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]'
+                  )
+                ) {
+                  return true;
+                }
+                if (el.querySelector('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]')) {
+                  return true;
+                }
+                return false;
+              };
+
+              const markTriggerAndPanel = (triggerEl, isExplicitTestId) => {
+                if (!triggerEl || triggerEl.nodeType !== 1) return;
+                if (triggerEl.closest('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"]')) {
+                  return;
+                }
+                nextTriggers.add(triggerEl);
+
+                // 若 trigger 自身就是包裹整个折叠块的容器（如 worked-for-collapsible / tool-group-collapsible）
+                if (
+                  isExplicitTestId &&
+                  !triggerEl.matches('button, [role="button"], summary') &&
+                  !isUnsafeStepContainer(triggerEl)
+                ) {
+                  nextBlocks.add(triggerEl);
+                }
+
+                // 查找紧邻的展开内容面板（仅限共享紧凑折叠容器或明确 region/open-state 的直接兄弟节点）
+                const parent = triggerEl.parentElement;
+                const sibling = triggerEl.nextElementSibling;
+                if (
+                  sibling &&
+                  !isUnsafeStepContainer(sibling) &&
+                  !sibling.matches('.shittim-gemini-header, button, [role="button"]') &&
+                  !sibling.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')
+                ) {
+                  const isCollapsibleParent = Boolean(
+                    parent &&
+                    !isUnsafeStepContainer(parent) &&
+                    (parent.hasAttribute("data-state") ||
+                      parent.tagName === "DETAILS" ||
+                      parent.matches('[data-testid*="thinking" i], [data-testid*="worked" i], [data-testid*="working" i], [data-testid*="collapsible" i]') ||
+                      (parent.children.length <= 2 && parent.firstElementChild === triggerEl))
+                  );
+                  const isExplicitPanel = Boolean(
+                    sibling.matches('[role="region"], [data-state="open"], [data-testid*="thinking" i], [data-testid*="worked" i], [data-testid*="working" i], [data-testid*="step" i]')
+                  );
+                  if (isCollapsibleParent || isExplicitPanel) {
+                    nextBodies.add(sibling);
+                    if (isCollapsibleParent && parent.children.length <= 2) {
+                      nextBlocks.add(parent);
+                    }
+                  }
+                }
+              };
+
+              conv
+                .querySelectorAll('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]')
+                .forEach((el) => markTriggerAndPanel(el, true));
+
+              const candidates = conv.querySelectorAll('button, [role="button"], summary, [aria-expanded], [data-state]');
+              for (let i = 0; i < candidates.length; i += 1) {
+                const el = candidates[i];
+                if (nextTriggers.has(el)) continue;
+                if (el.closest('pre, code, table, [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]')) {
+                  continue;
+                }
+                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                if (!txt || txt.length > 72) continue;
+                if (STEP_TRIGGER_TEXT_RE.test(txt)) {
+                  markTriggerAndPanel(el, false);
+                }
+              }
+
+              // 识别暴露在折叠器外部的实时状态 div（如 Working / Thinking 渲染在 div.leading-relaxed 上，避免命中正式回复重卡片）
+              const statusCandidates = conv.querySelectorAll('div.leading-relaxed, article.leading-relaxed, section.leading-relaxed, [data-markdown-root], [class*="prose"]');
+              for (let i = 0; i < statusCandidates.length; i += 1) {
+                const el = statusCandidates[i];
+                if (el.closest('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"], pre, code, table')) {
+                  continue;
+                }
+                if (el.querySelector('p, ul, ol, pre, table, blockquote, h1, h2, h3, h4')) {
+                  continue;
+                }
+                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                if (!txt || txt.length > 56) continue;
+                if (STEP_STATUS_TEXT_RE.test(txt)) {
+                  nextStatuses.add(el);
+                }
+              }
+
+              const syncAttrSet = (attr, set) => {
+                conv.querySelectorAll("[" + attr + "='1']").forEach((el) => {
+                  if (!set.has(el)) el.removeAttribute(attr);
+                });
+                set.forEach((el) => {
+                  if (el.getAttribute(attr) !== "1") el.setAttribute(attr, "1");
+                });
+              };
+              syncAttrSet("data-shittim-step-trigger", nextTriggers);
+              syncAttrSet("data-shittim-step-block", nextBlocks);
+              syncAttrSet("data-shittim-step-body", nextBodies);
+              syncAttrSet("data-shittim-step-status", nextStatuses);
+            };
+
             const applyGeminiAvatars = (latestCfg) => {
               const profile = resolveShittimAvatarProfile(latestCfg);
               const activeAvatarUrl = profile.url;
@@ -5877,7 +6107,35 @@
 
               if (!conv.dataset.shittimConvRootObserved) {
                 conv.dataset.shittimConvRootObserved = "1";
-                const rootObs = new MutationObserver(scheduleAvatarOnly);
+                const rootObs = new MutationObserver((mutations) => {
+                  // O(1) 流式输出快速过滤：Markdown/代码块高频打字变更与自注入头栏不触发全回合扫描
+                  let needSync = false;
+                  for (let i = 0; i < mutations.length; i += 1) {
+                    const m = mutations[i];
+                    const tEl = m.target && m.target.nodeType === 1 ? m.target : null;
+                    if (tEl && tEl.closest('[data-markdown-root], pre, code, .shittim-gemini-header')) {
+                      continue;
+                    }
+                    const added = m.addedNodes;
+                    if (added && added.length > 0) {
+                      for (let j = 0; j < added.length; j += 1) {
+                        const an = added[j];
+                        if (!an || an.nodeType !== 1) continue;
+                        if (an.classList && (an.classList.contains("shittim-gemini-header") || an.classList.contains("shittim-composer-doodles"))) {
+                          continue;
+                        }
+                        needSync = true;
+                        break;
+                      }
+                    } else if (m.removedNodes && m.removedNodes.length > 0) {
+                      needSync = true;
+                    }
+                    if (needSync) break;
+                  }
+                  if (needSync) {
+                    scheduleAvatarOnly();
+                  }
+                });
                 rootObs.observe(conv, { childList: true, subtree: true });
                 if (typeof ResizeObserver === "function") {
                   const rObs = new ResizeObserver(scheduleAvatarOnly);
@@ -6037,8 +6295,6 @@
                 }
 
                 turnEl.classList.add("shittim-discord-turn");
-                // 清理旧版直接散落注入的子节点，统一收拢进独立头栏 .shittim-gemini-header
-                turnEl.querySelectorAll(":scope > .shittim-gemini-avatar-col, :scope > .shittim-gemini-name-row, :scope > .shittim-gemini-model-row").forEach((el) => el.remove());
 
                 let headerEl = turnEl.querySelector(":scope > .shittim-gemini-header");
                 if (!headerEl) {
@@ -6301,18 +6557,27 @@
                 }, 140);
               };
 
-              // 仅在点击切换面板/会话或窗口缩放时低频补扫，待机与打字流式输出期间 0 消耗
+              // 仅在必要区域滚动/点击或窗口缩放时低频补扫，待机与打字流式输出期间零无效重扫
               window.addEventListener("scroll", (ev) => {
-                scheduleAvatarOnly();
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 if (t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
                   scheduleStalePopupCleanup("sidebar-scroll", null);
+                  return;
+                }
+                if (!t || t === document.documentElement || t === document.body || t.closest('[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]')) {
+                  scheduleAvatarOnly();
                 }
               }, { capture: true, passive: true });
               let clickSyncTimer = 0;
               window.addEventListener("click", (ev) => {
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
                 const inSidebarClick = Boolean(t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]'));
+                const inPureContentClick = Boolean(
+                  t &&
+                  !inSidebarClick &&
+                  !t.closest('button, [role="button"], a, [role="menuitem"], [role="tab"], [role="switch"], [data-shittim-topbar="1"], [data-shittim-topbar-controls="1"]') &&
+                  t.closest('[data-testid="agent-input-box"], [data-markdown-root], pre, code')
+                );
                 if (inSidebarClick) {
                   requestAnimationFrame(() => {
                     syncSidebarFolders(resolveFolderThemeActive());
@@ -6323,6 +6588,9 @@
                   // menu click handled by debounced sync below
                 } else if (t) {
                   scheduleStalePopupCleanup("conv-click", t);
+                }
+                if (inPureContentClick) {
+                  return;
                 }
                 requestAnimationFrame(() => {
                   if (typeof window.__shittimSyncTopbarControls === "function") {
@@ -6368,42 +6636,200 @@
                 scheduleStalePopupCleanup("window-blur", null);
               });
               window.addEventListener("resize", scheduleDebouncedRescan, { passive: true });
-              setTimeout(() => syncSidebarFolders(resolveFolderThemeActive()), 650);
 
-              // 启动期轻量挂载监听：React 冷启动异步挂载顶栏、侧栏文件夹与主页徽标/欢迎语期间自动补扫，就绪后即刻断开（待机零开销）
+              // 启动期轻量挂载监听：延迟到 window.__shittimRuntime.apply() 写入配置后再激活，彻底消除“配置未到即提前断开”缺陷；
+              // 覆盖右上角控件带黑底、传统顶栏、侧栏文件夹、输入框涂鸦、主页 Hero 与直达对话页（气泡/头像/步骤日志），就绪后即刻断开（待机零开销）。
               (() => {
-                const startAt = Date.now();
                 const MAX_HYDRATE_MS = 20000;
+                const SIDEBAR_QUERY_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]';
+                const COMPOSER_CARD_SEL = '.surface-composer > .surface-composer-card, [data-testid="agent-input-box"] [class~="bg-card-border"] > [class~="bg-card"], [data-testid="agent-input-box"] > div[class~="bg-card"]';
+                const RIGHT_CTRL_BTN_SEL = '[aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i]';
+                const RIGHT_CTRL_HOST_SEL = '[data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"]';
+
+                let startAt = 0;
                 let hydrateTimer = null;
                 let maxExpireTimer = null;
+                let checkpointTimers = [];
                 let mountObs = null;
-                window.__shittimStartupHydrating = true;
+                window.__shittimStartupHydrating = false;
+                window.__shittimBootHydrationReady = false;
 
-                const isChromeAndFoldersReady = () => {
-                  if (!resolveFolderThemeActive()) return true;
-                  const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
-                  const sidebarEl = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
-                  const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
-                  const hasFolders = Boolean(
+                const clearCheckpointTimers = () => {
+                  for (let i = 0; i < checkpointTimers.length; i += 1) {
+                    clearTimeout(checkpointTimers[i]);
+                  }
+                  checkpointTimers = [];
+                };
+
+                // 合并检测传统全宽顶栏候选与右上角残留实底/渐变控件，单次遍历避免重复布局读取
+                const scanTopChromeState = (hasTopbarEl) => {
+                  const curCfg = window.__shittimBgConfig;
+                  const needBgCheck = Boolean(curCfg && curCfg.mode !== "off");
+                  const vw = window.innerWidth || 1;
+                  const boundarySel =
+                    '.agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
+                  const isUncleanTopRightEl = (el) => {
+                    if (!el || el.nodeType !== 1 || !el.isConnected) return false;
+                    if (el.id === "shittim-arona-bg-layer" || (el.id && el.id.startsWith("shittim-"))) return false;
+                    if (el.matches('button, [role="button"], a, input, textarea, svg, path, img') || el.matches(boundarySel)) return false;
+                    if (el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')) return false;
+                    if (el.getAttribute("data-shittim-topbar-controls") === "1" || el.getAttribute("data-shittim-bg-cleared") === "1") return false;
+                    const pr = el.getBoundingClientRect();
+                    if (pr.width <= 0 || pr.width > 420 || pr.height < 18 || pr.height > 64 || pr.top < -4 || pr.top > 96 || pr.bottom <= 0) return false;
+                    if (pr.right < vw - 480) return false;
+                    const pcs = getComputedStyle(el);
+                    return Boolean(parseRgba(pcs.backgroundColor) || (pcs.backgroundImage && pcs.backgroundImage.includes("gradient")));
+                  };
+
+                  let hasVisibleTopbar = false;
+                  let hasUncleanTopRight = false;
+
+                  if (needBgCheck) {
+                    const anchors = document.querySelectorAll(RIGHT_CTRL_BTN_SEL + ", " + RIGHT_CTRL_HOST_SEL);
+                    for (let i = 0; i < anchors.length && !hasUncleanTopRight; i += 1) {
+                      const anchor = anchors[i];
+                      if (!anchor || !anchor.isConnected) continue;
+                      const ar = anchor.getBoundingClientRect();
+                      if (ar.width <= 0 || ar.height <= 0 || ar.top < -4 || ar.top > 96 || ar.bottom <= 0 || ar.right < vw - 480) continue;
+                      let p = anchor.parentElement;
+                      for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
+                        if (p.matches(boundarySel)) break;
+                        if (isUncleanTopRightEl(p)) {
+                          hasUncleanTopRight = true;
+                          break;
+                        }
+                      }
+                    }
+                  }
+
+                  if (!hasTopbarEl || (needBgCheck && !hasUncleanTopRight)) {
+                    const topNodes = document.querySelectorAll("header, nav, div");
+                    const limit = Math.min(topNodes.length, 200);
+                    for (let i = 0; i < limit; i += 1) {
+                      const el = topNodes[i];
+                      if (!hasTopbarEl && !hasVisibleTopbar && i < 160) {
+                        const rect = el.getBoundingClientRect();
+                        if (isValidTopbarCandidate(el, rect, vw) && parseRgba(getComputedStyle(el).backgroundColor)) {
+                          hasVisibleTopbar = true;
+                        }
+                      }
+                      if (needBgCheck && !hasUncleanTopRight && isUncleanTopRightEl(el)) {
+                        hasUncleanTopRight = true;
+                      }
+                      if ((hasTopbarEl || hasVisibleTopbar) && (!needBgCheck || hasUncleanTopRight)) {
+                        break;
+                      }
+                    }
+                  }
+                  return { hasVisibleTopbar, hasUncleanTopRight };
+                };
+
+                const inspectHydrationState = () => {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg || !resolveFolderThemeActive()) {
+                    return {
+                      ready: true,
+                      needFullRescan: false,
+                      needFolders: false,
+                      needDoodles: false,
+                      needAvatars: false
+                    };
+                  }
+
+                  const hasTopbarEl = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
+                  const topChromeState = scanTopChromeState(hasTopbarEl);
+                  const topbarReady = hasTopbarEl || !topChromeState.hasVisibleTopbar;
+                  const hasRightBtn = Boolean(document.querySelector(RIGHT_CTRL_BTN_SEL));
+                  const hasRightHost = Boolean(document.querySelector(RIGHT_CTRL_HOST_SEL));
+                  const topbarControlsReady =
+                    (!hasRightBtn || Boolean(document.querySelector('[data-shittim-topbar-controls="1"]'))) &&
+                    !topChromeState.hasUncleanTopRight &&
+                    (hasTopbarEl || hasRightBtn || hasRightHost);
+
+                  const sidebarEl = document.querySelector(SIDEBAR_QUERY_SEL);
+                  const sidebarVisible = Boolean(sidebarEl && sidebarEl.getBoundingClientRect().width >= 100);
+                  const hasSidebarTag = Boolean(sidebarEl && sidebarEl.getAttribute("data-shittim-sidebar") === "1");
+                  const sidebarObserved = Boolean(sidebarEl && sidebarEl.dataset.shittimFolderObserved === "1");
+                  const hasTaggedFolder = Boolean(sidebarEl && sidebarEl.querySelector('[data-shittim-project-folder="1"]'));
+                  const hasTaggedHeader = Boolean(sidebarEl && sidebarEl.querySelector('[data-shittim-section-header="1"]'));
+                  const hasUntaggedProjectCandidate = Boolean(
                     sidebarEl &&
-                    sidebarEl.dataset.shittimFolderObserved === "1" &&
-                    sidebarEl.querySelector('[data-shittim-project-folder="1"], [data-shittim-section-header="1"]')
+                    !hasTaggedFolder &&
+                    (sidebarEl.querySelector('[aria-label*="New Conversation in Project" i], [aria-label*="in Project" i], [aria-label*="in Workspace" i], [aria-label*="in Folder" i]') ||
+                      (hasTaggedHeader && Array.from(sidebarEl.querySelectorAll("svg")).some((svg) => {
+                        if (svg.closest('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-section-header="1"], [data-shittim-folder-icon="1"]')) return false;
+                        const btn = svg.closest("button, a, [role='button']");
+                        if (btn && /new\s+(conversation|chat)/i.test((btn.getAttribute("aria-label") || btn.textContent || "").trim())) return false;
+                        const sr = svg.getBoundingClientRect();
+                        return sr.width >= 11 && sr.width <= 24 && sr.height >= 11 && sr.height <= 24;
+                      })))
                   );
-                  const hasTopbarControls = Boolean(
-                    !document.querySelector('[aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"]') ||
-                    document.querySelector('[data-shittim-topbar-controls="1"]')
-                  );
+                  // 若可见侧栏尚未挂出，或未打标/未挂 folderObs，或有尚未识别的文件夹图标，继续等待补扫
+                  const foldersReady =
+                    !sidebarVisible ||
+                    (hasSidebarTag && sidebarObserved && (hasTaggedFolder || (hasTaggedHeader && !hasUntaggedProjectCandidate)));
+
+                  const wantDoodles = curCfg.showComposerDoodles !== false && Boolean(curCfg.composerDecorUrl);
+                  let composerCards = [];
+                  if (wantDoodles) {
+                    composerCards = Array.from(document.querySelectorAll(COMPOSER_CARD_SEL)).filter((card) => {
+                      if (card.closest('[role="menu"], [role="listbox"], [role="dialog"], .agy-takeover-card')) return false;
+                      if (card.matches(".agy-takeover-card") || card.querySelector(COMPOSER_CARD_SEL)) return false;
+                      const r = card.getBoundingClientRect();
+                      return r.width >= 180 && r.height >= 44;
+                    });
+                  }
+                  const hasMissingDoodle =
+                    wantDoodles &&
+                    composerCards.some((card) => !card.querySelector(":scope > .shittim-composer-doodles"));
+
                   const activeConv = pickActiveConversationView();
                   const hasConvMessages = Boolean(
                     activeConv &&
                     activeConv.querySelector('[role="article"], [data-testid="user-input-step"], [data-testid="worked-for-collapsible"], [data-markdown-root]')
                   );
+                  const hasAssistantContent = Boolean(
+                    activeConv &&
+                    activeConv.querySelector('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-markdown-root]')
+                  );
+                  const hasAvatarAsset = Boolean(resolveShittimAvatarProfile(curCfg).url);
+                  const needAvatars = Boolean(
+                    curCfg.showAvatar !== false &&
+                    hasAvatarAsset &&
+                    hasAssistantContent &&
+                    !activeConv.querySelector(".shittim-gemini-header")
+                  );
                   const hasHomeHeroReady = Boolean(
                     (document.querySelector('[data-shittim-home-greeting="1"]') && document.querySelector('[data-shittim-home-logo="1"]')) ||
-                    hasConvMessages
+                    (hasConvMessages && !needAvatars)
                   );
-                  return hasTopbar && hasTopbarControls && hasSidebar && hasFolders && hasHomeHeroReady;
+                  // 输入框尚未挂载（冷启动早期）或涂鸦未挂齐时均视为未就绪
+                  const doodlesReady = !wantDoodles || (composerCards.length > 0 && !hasMissingDoodle);
+
+                  const needFullRescan =
+                    !topbarReady ||
+                    !topbarControlsReady ||
+                    (sidebarVisible && !hasSidebarTag) ||
+                    (!sidebarVisible && !hasConvMessages && !document.querySelector('[data-shittim-home-greeting="1"]'));
+
+                  const ready =
+                    topbarReady &&
+                    topbarControlsReady &&
+                    Boolean(sidebarVisible ? hasSidebarTag : true) &&
+                    foldersReady &&
+                    doodlesReady &&
+                    hasHomeHeroReady;
+
+                  return {
+                    ready,
+                    needFullRescan,
+                    needFolders: sidebarVisible && !foldersReady,
+                    needDoodles: wantDoodles && (composerCards.length === 0 || hasMissingDoodle),
+                    needAvatars
+                  };
                 };
+
+                const isChromeAndFoldersReady = () => inspectHydrationState().ready;
 
                 const stopHydrationWatch = () => {
                   window.__shittimStartupHydrating = false;
@@ -6415,6 +6841,7 @@
                     clearTimeout(maxExpireTimer);
                     maxExpireTimer = null;
                   }
+                  clearCheckpointTimers();
                   if (mountObs) {
                     mountObs.disconnect();
                     mountObs = null;
@@ -6422,32 +6849,54 @@
                 };
 
                 window.__shittimCheckStartupHydration = () => {
-                  if (!window.__shittimStartupHydrating) return;
-                  if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
+                  const st = inspectHydrationState();
+                  if (st.ready) {
+                    window.__shittimBootHydrationReady = true;
+                    if (window.__shittimStartupHydrating) {
+                      stopHydrationWatch();
+                    }
+                    return true;
+                  }
+                  if (window.__shittimStartupHydrating && startAt > 0 && Date.now() - startAt >= MAX_HYDRATE_MS) {
                     stopHydrationWatch();
                   }
+                  return false;
                 };
 
                 const runHydrationCheck = () => {
                   hydrateTimer = null;
                   if (!window.__shittimStartupHydrating) return;
-                  applyShittimHomeHero(window.__shittimBgConfig);
-                  if (isChromeAndFoldersReady() || Date.now() - startAt >= MAX_HYDRATE_MS) {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg) return;
+                  const st = inspectHydrationState();
+                  if (st.ready) {
+                    window.__shittimBootHydrationReady = true;
                     stopHydrationWatch();
                     return;
                   }
-                  const hasTopbar = Boolean(document.querySelector('[data-shittim-topbar="1"]'));
-                  const hasTopbarControls = Boolean(
-                    !document.querySelector('[aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"]') ||
-                    document.querySelector('[data-shittim-topbar-controls="1"]')
-                  );
-                  const hasSidebar = Boolean(document.querySelector('[data-shittim-sidebar="1"]'));
-                  if (!hasTopbar || !hasTopbarControls || !hasSidebar) {
-                    scheduleApply(true);
-                  } else {
-                    syncSidebarFolders(resolveFolderThemeActive());
-                    window.__shittimCheckStartupHydration();
+                  if (startAt > 0 && Date.now() - startAt >= MAX_HYDRATE_MS) {
+                    stopHydrationWatch();
+                    return;
                   }
+                  if (st.needFullRescan) {
+                    scheduleApply(true);
+                    return;
+                  }
+                  if (typeof window.__shittimSyncTopbarControls === "function") {
+                    window.__shittimSyncTopbarControls();
+                  }
+                  if (st.needFolders) {
+                    syncSidebarFolders(resolveFolderThemeActive());
+                  }
+                  if (st.needDoodles) {
+                    syncComposerDoodles(true, curCfg.composerDecorUrl || "");
+                  }
+                  applyShittimHomeHero(curCfg);
+                  tagConversationStepBlocks(resolveFolderThemeActive());
+                  if (st.needAvatars) {
+                    applyGeminiAvatars(curCfg);
+                  }
+                  window.__shittimCheckStartupHydration();
                 };
 
                 const scheduleHydrationCheck = (mutations) => {
@@ -6485,20 +6934,84 @@
                     if (!hasAppDom) return;
                   }
                   if (hydrateTimer) return;
-                  hydrateTimer = setTimeout(runHydrationCheck, 100);
+                  hydrateTimer = setTimeout(runHydrationCheck, 80);
                 };
 
-                if (!isChromeAndFoldersReady()) {
+                const ensureStartupHydrationWatch = () => {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg || !resolveFolderThemeActive()) {
+                    stopHydrationWatch();
+                    window.__shittimBootHydrationReady = true;
+                    return;
+                  }
+                  if (isChromeAndFoldersReady()) {
+                    window.__shittimBootHydrationReady = true;
+                    stopHydrationWatch();
+                    return;
+                  }
+                  window.__shittimBootHydrationReady = false;
+                  if (window.__shittimStartupHydrating && mountObs) {
+                    if (!hydrateTimer) {
+                      hydrateTimer = setTimeout(runHydrationCheck, 80);
+                    }
+                    return;
+                  }
+                  stopHydrationWatch();
+                  startAt = Date.now();
+                  window.__shittimStartupHydrating = true;
                   const targetRoot = document.getElementById("root") || document.body || document.documentElement;
                   if (targetRoot && typeof MutationObserver === "function") {
                     mountObs = new MutationObserver(scheduleHydrationCheck);
                     mountObs.observe(targetRoot, { childList: true, subtree: true, characterData: true });
                   }
                   maxExpireTimer = setTimeout(stopHydrationWatch, MAX_HYDRATE_MS);
-                  setTimeout(runHydrationCheck, 150);
-                } else {
-                  stopHydrationWatch();
-                }
+                  // 3 个轻量定时兜底检查点（就绪后立即清除），防止纯样式/布局晚到或无 DOM 变更窗口漏扫
+                  checkpointTimers = [120, 450, 1100].map((delayMs) =>
+                    setTimeout(() => {
+                      if (window.__shittimStartupHydrating) {
+                        runHydrationCheck();
+                      }
+                    }, delayMs)
+                  );
+                };
+
+                window.__shittimEnsureStartupHydration = ensureStartupHydrationWatch;
+                window.__shittimBootSyncAndCheck = () => {
+                  const curCfg = window.__shittimBgConfig;
+                  if (!curCfg) return false;
+                  if (!resolveFolderThemeActive()) {
+                    window.__shittimBootHydrationReady = true;
+                    return Boolean(window.__shittimFirstPaintReady);
+                  }
+                  const stBefore = inspectHydrationState();
+                  if (!stBefore.ready) {
+                    if (stBefore.needFullRescan) {
+                      applyLayer(true);
+                    } else {
+                      if (typeof window.__shittimSyncTopbarControls === "function") {
+                        window.__shittimSyncTopbarControls();
+                      }
+                      if (stBefore.needFolders) {
+                        syncSidebarFolders(true);
+                      }
+                      if (stBefore.needDoodles) {
+                        syncComposerDoodles(true, curCfg.composerDecorUrl || "");
+                      }
+                      applyShittimHomeHero(curCfg);
+                      tagConversationStepBlocks(true);
+                      if (stBefore.needAvatars) {
+                        applyGeminiAvatars(curCfg);
+                      }
+                    }
+                    ensureStartupHydrationWatch();
+                  }
+                  const readyNow = isChromeAndFoldersReady();
+                  if (readyNow) {
+                    window.__shittimBootHydrationReady = true;
+                    stopHydrationWatch();
+                  }
+                  return Boolean(window.__shittimFirstPaintReady && readyNow);
+                };
               })();
 
               // 主页内容区轻量监听：启动异步重绘或切回主页（含空白 conversation-view 及文本更新）时立即重绑夏莱徽标与欢迎语；
@@ -6508,7 +7021,7 @@
                 if (!heroRoot || typeof MutationObserver !== "function") return;
                 let heroRaf = 0;
                 const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header';
-                const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], .animate-overview-panel, [data-side-panel-body], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
+                const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], [data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], .animate-overview-panel, [data-side-panel-body], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
                 let chromeRaf = 0;
                 const scheduleChromeSync = () => {
                   if (chromeRaf) return;
@@ -6522,9 +7035,18 @@
                     }
                   });
                 };
+                let stepTagRaf = 0;
+                const scheduleStepBlockSync = () => {
+                  if (stepTagRaf) return;
+                  stepTagRaf = requestAnimationFrame(() => {
+                    stepTagRaf = 0;
+                    tagConversationStepBlocks(resolveFolderThemeActive());
+                  });
+                };
                 const homeObs = new MutationObserver((mutations) => {
                   let needSync = false;
                   let needChromeSync = false;
+                  let needStepSync = false;
                   for (let i = 0; i < mutations.length; i += 1) {
                     const m = mutations[i];
                     const tEl = m.target && m.target.nodeType === 1 ? m.target : (m.target && m.target.parentElement ? m.target.parentElement : null);
@@ -6546,6 +7068,21 @@
                     if (tEl && tEl.closest(ignoredZoneSel)) continue;
                     const convAncestor = tEl ? tEl.closest('[data-testid="conversation-view"]') : null;
                     if (convAncestor && convAncestor.querySelector('[role="article"], [data-testid="user-input-step"], [data-markdown-root]')) {
+                      if (!needStepSync && m.addedNodes && m.addedNodes.length > 0) {
+                        for (let k = 0; k < m.addedNodes.length; k += 1) {
+                          const an = m.addedNodes[k];
+                          if (!an || an.nodeType !== 1) continue;
+                          if (an.id && an.id.startsWith("shittim-")) continue;
+                          if (an.classList && (an.classList.contains("shittim-gemini-header") || an.classList.contains("shittim-composer-doodles"))) continue;
+                          if (
+                            (an.matches && an.matches('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], button, [role="button"], [data-state], .leading-relaxed, [class*="prose"]')) ||
+                            (an.querySelector && an.querySelector('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], button[aria-expanded], [data-state], .leading-relaxed'))
+                          ) {
+                            needStepSync = true;
+                            break;
+                          }
+                        }
+                      }
                       continue;
                     }
                     if (m.type === "characterData") {
@@ -6580,10 +7117,22 @@
                   if (needChromeSync) {
                     scheduleChromeSync();
                   }
+                  if (needStepSync) {
+                    scheduleStepBlockSync();
+                  }
                   if (!needSync || heroRaf) return;
                   heroRaf = requestAnimationFrame(() => {
                     heroRaf = 0;
-                    applyShittimHomeHero(window.__shittimBgConfig);
+                    const curCfg = window.__shittimBgConfig;
+                    const active = resolveFolderThemeActive();
+                    applyShittimHomeHero(curCfg);
+                    if (active && curCfg && curCfg.showComposerDoodles !== false && curCfg.composerDecorUrl && !document.querySelector(".shittim-composer-doodles")) {
+                      syncComposerDoodles(true, curCfg.composerDecorUrl);
+                    }
+                    const sbNow = document.querySelector('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
+                    if (active && sbNow && sbNow.getBoundingClientRect().width >= 100 && (sbNow.getAttribute("data-shittim-sidebar") !== "1" || sbNow.dataset.shittimFolderObserved !== "1")) {
+                      scheduleApply(true);
+                    }
                   });
                 });
                 homeObs.observe(heroRoot, { childList: true, subtree: true, characterData: true });
@@ -6636,6 +7185,9 @@
       const merged = Object.assign({}, global.__shittimAssetBank || {}, cfg || {});
       window.__shittimBgConfig = merged;
       applyLayer(false);
+      if (typeof window.__shittimEnsureStartupHydration === "function") {
+        window.__shittimEnsureStartupHydration();
+      }
     },
   };
   global.__shittimRuntimeVersion = 2;
