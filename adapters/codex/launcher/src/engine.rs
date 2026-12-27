@@ -1,13 +1,16 @@
 use crate::assets::{
-    build_asset_data_uris, BOOT_OVERLAY_JS, CURSOR_FX_RUNTIME_JS, THEME_CSS, THEME_RUNTIME_JS,
+    EmbeddedAssetsSerialize, BOOT_OVERLAY_JS, CURSOR_FX_RUNTIME_JS, THEME_CSS, THEME_RUNTIME_JS,
 };
-use crate::config::ConfigStore;
+use crate::config::{CodexConfig, ConfigStore};
 use crate::transport::{CdpPipeClient, TransportError};
+use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
+use std::io;
 
 pub const ADAPTER_VERSION: &str = "0.1.0";
 pub const ISOLATED_WORLD_NAME: &str = "ShittimChest.Codex.v1";
+const ESTIMATED_BUNDLE_BYTES: usize = 2_450_000;
 
 pub fn is_accepted_page_url(url: &str) -> bool {
     if !url.starts_with("app://-/") && url != "app://-" {
@@ -18,29 +21,65 @@ pub fn is_accepted_page_url(url: &str) -> bool {
     path != "/application-network" && path != "/browser"
 }
 
-fn safe_json(value: &Value) -> Result<String, TransportError> {
-    let raw = serde_json::to_string(value)
-        .map_err(|e| TransportError::Protocol(format!("serialize payload failed: {e}")))?;
-    Ok(raw.replace('<', r"\u003c"))
+/// Streams JSON bytes directly into a `Vec<u8>` while escaping `<` as `\u003c` in a single pass.
+struct HtmlSafeJsonWriter<'a>(&'a mut Vec<u8>);
+
+impl io::Write for HtmlSafeJsonWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut start = 0usize;
+        for (idx, &b) in buf.iter().enumerate() {
+            if b == b'<' {
+                if idx > start {
+                    self.0.extend_from_slice(&buf[start..idx]);
+                }
+                self.0.extend_from_slice(br"\u003c");
+                start = idx + 1;
+            }
+        }
+        if start < buf.len() {
+            self.0.extend_from_slice(&buf[start..]);
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BundlePayload<'a> {
+    version: &'a str,
+    css: &'a str,
+    assets: EmbeddedAssetsSerialize,
+    config: &'a CodexConfig,
+    revision: u64,
+    play_boot: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TargetSummary {
+    target_type: String,
+    url: String,
 }
 
 pub struct ShittimEngine {
-    assets: Option<BTreeMap<String, String>>,
     sessions: HashMap<String, String>,
     bridges: HashMap<String, (String, i64, String)>,
     fx_loaded_contexts: HashSet<(String, i64)>,
     fx_notified_contexts: HashSet<(String, i64)>,
-    known_targets: HashMap<String, Value>,
+    known_targets: HashMap<String, TargetSummary>,
     target_discovery_enabled: Option<bool>,
     boot_played: bool,
     pub saw_theme_page: bool,
     pub last_had_action: bool,
+    pub last_had_topology_change: bool,
 }
 
 impl ShittimEngine {
     pub fn new() -> Self {
         Self {
-            assets: Some(build_asset_data_uris()),
             sessions: HashMap::new(),
             bridges: HashMap::new(),
             fx_loaded_contexts: HashSet::new(),
@@ -50,41 +89,34 @@ impl ShittimEngine {
             boot_played: false,
             saw_theme_page: false,
             last_had_action: false,
+            last_had_topology_change: false,
         }
     }
 
-    fn get_assets(&mut self) -> &BTreeMap<String, String> {
-        self.assets.get_or_insert_with(build_asset_data_uris)
-    }
-
     fn build_bundle_source(
-        &mut self,
+        &self,
         config_store: &ConfigStore,
         play_boot: bool,
     ) -> Result<String, TransportError> {
-        let cfg_val = serde_json::to_value(&config_store.values)
-            .map_err(|e| TransportError::Protocol(format!("serialize config: {e}")))?;
-        let assets = self.get_assets();
-        let init_payload = json!({
-            "version": ADAPTER_VERSION,
-            "css": THEME_CSS,
-            "assets": assets,
-            "config": cfg_val,
-            "revision": config_store.revision,
-            "playBoot": play_boot,
-        });
-        let payload_json = safe_json(&init_payload)?;
-        Ok(format!(
-            "(function(){{\n\
-const __bootFactory = ({});\n\
-const __runtimeFactory = ({});\n\
-const __payload = {};\n\
-return __runtimeFactory(__payload, __bootFactory);\n\
-}})()",
-            BOOT_OVERLAY_JS.trim(),
-            THEME_RUNTIME_JS.trim(),
-            payload_json
-        ))
+        let payload = BundlePayload {
+            version: ADAPTER_VERSION,
+            css: THEME_CSS,
+            assets: EmbeddedAssetsSerialize,
+            config: &config_store.values,
+            revision: config_store.revision,
+            play_boot,
+        };
+        let mut buf = Vec::with_capacity(ESTIMATED_BUNDLE_BYTES);
+        buf.extend_from_slice(b"(function(){\nconst __bootFactory = (");
+        buf.extend_from_slice(BOOT_OVERLAY_JS.trim().as_bytes());
+        buf.extend_from_slice(b");\nconst __runtimeFactory = (");
+        buf.extend_from_slice(THEME_RUNTIME_JS.trim().as_bytes());
+        buf.extend_from_slice(b");\nconst __payload = ");
+        serde_json::to_writer(HtmlSafeJsonWriter(&mut buf), &payload)
+            .map_err(|e| TransportError::Protocol(format!("serialize payload failed: {e}")))?;
+        buf.extend_from_slice(b";\nreturn __runtimeFactory(__payload, __bootFactory);\n})()");
+        String::from_utf8(buf)
+            .map_err(|e| TransportError::Protocol(format!("bundle payload utf8 error: {e}")))
     }
 
     fn call_bridge(
@@ -122,7 +154,10 @@ return __runtimeFactory(__payload, __bootFactory);\n\
         if self.fx_loaded_contexts.contains(&key) {
             return Ok(true);
         }
-        let expr = format!("{CURSOR_FX_RUNTIME_JS}\n;Boolean(globalThis.__shittimCursorFx);");
+        let suffix = "\n;Boolean(globalThis.__shittimCursorFx);";
+        let mut expr = String::with_capacity(CURSOR_FX_RUNTIME_JS.len() + suffix.len());
+        expr.push_str(CURSOR_FX_RUNTIME_JS);
+        expr.push_str(suffix);
         let res = pipe.call(
             "Runtime.evaluate",
             Some(json!({
@@ -192,15 +227,42 @@ return __runtimeFactory(__payload, __bootFactory);\n\
         }
     }
 
-    fn apply_target_events(&mut self, pipe: &CdpPipeClient) {
-        for ev in pipe.drain_events() {
+    fn upsert_target_info(&mut self, info: &Value) -> bool {
+        let Some(tid) = info.get("targetId").and_then(|v| v.as_str()) else {
+            return false;
+        };
+        let target_type = info.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        let url = info.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        if let Some(existing) = self.known_targets.get_mut(tid) {
+            if existing.target_type == target_type && existing.url == url {
+                return false;
+            }
+            existing.target_type.clear();
+            existing.target_type.push_str(target_type);
+            existing.url.clear();
+            existing.url.push_str(url);
+            return true;
+        }
+        self.known_targets.insert(
+            tid.to_string(),
+            TargetSummary {
+                target_type: target_type.to_string(),
+                url: url.to_string(),
+            },
+        );
+        true
+    }
+
+    fn apply_event_list(&mut self, events: Vec<Value>) -> bool {
+        let mut changed = false;
+        for ev in events {
             let method = ev.get("method").and_then(|v| v.as_str()).unwrap_or("");
             let params = ev.get("params");
             match method {
                 "Target.targetCreated" | "Target.targetInfoChanged" => {
                     if let Some(info) = params.and_then(|p| p.get("targetInfo")) {
-                        if let Some(tid) = info.get("targetId").and_then(|v| v.as_str()) {
-                            self.known_targets.insert(tid.to_string(), info.clone());
+                        if self.upsert_target_info(info) {
+                            changed = true;
                         }
                     }
                 }
@@ -211,6 +273,7 @@ return __runtimeFactory(__payload, __bootFactory);\n\
                     {
                         self.known_targets.remove(tid);
                         self.drop_target(tid);
+                        changed = true;
                     }
                 }
                 "Target.detachedFromTarget" => {
@@ -227,18 +290,24 @@ return __runtimeFactory(__payload, __bootFactory);\n\
                         for tid in tids {
                             self.drop_target(&tid);
                         }
+                        changed = true;
                     }
                 }
                 _ => {}
             }
         }
+        changed
+    }
+
+    fn apply_target_events(&mut self, pipe: &CdpPipeClient) -> bool {
+        self.apply_event_list(pipe.drain_events())
     }
 
     fn resolve_targets(
         &mut self,
         pipe: &CdpPipeClient,
         prefetched: Option<Vec<Value>>,
-    ) -> Result<Vec<Value>, TransportError> {
+    ) -> Result<bool, TransportError> {
         if self.target_discovery_enabled.is_none() {
             match pipe.call(
                 "Target.setDiscoverTargets",
@@ -257,41 +326,50 @@ return __runtimeFactory(__payload, __bootFactory);\n\
             }
         }
 
+        let mut changed = false;
         if let Some(list) = prefetched {
             self.known_targets.clear();
-            for info in list {
-                if let Some(tid) = info.get("targetId").and_then(|v| v.as_str()) {
-                    self.known_targets.insert(tid.to_string(), info);
+            for info in &list {
+                if self.upsert_target_info(info) {
+                    changed = true;
                 }
             }
-            self.apply_target_events(pipe);
+            if self.apply_target_events(pipe) {
+                changed = true;
+            }
         } else if self.target_discovery_enabled == Some(true) {
-            self.apply_target_events(pipe);
+            if self.apply_target_events(pipe) {
+                changed = true;
+            }
             if self.known_targets.is_empty() {
                 let res = pipe.call("Target.getTargets", None, None, None, Some("list targets"))?;
                 if let Some(arr) = res.get("targetInfos").and_then(|v| v.as_array()) {
                     for info in arr {
-                        if let Some(tid) = info.get("targetId").and_then(|v| v.as_str()) {
-                            self.known_targets.insert(tid.to_string(), info.clone());
+                        if self.upsert_target_info(info) {
+                            changed = true;
                         }
                     }
                 }
-                self.apply_target_events(pipe);
+                if self.apply_target_events(pipe) {
+                    changed = true;
+                }
             }
         } else {
             let res = pipe.call("Target.getTargets", None, None, None, Some("list targets"))?;
             self.known_targets.clear();
             if let Some(arr) = res.get("targetInfos").and_then(|v| v.as_array()) {
                 for info in arr {
-                    if let Some(tid) = info.get("targetId").and_then(|v| v.as_str()) {
-                        self.known_targets.insert(tid.to_string(), info.clone());
+                    if self.upsert_target_info(info) {
+                        changed = true;
                     }
                 }
             }
-            self.apply_target_events(pipe);
+            if self.apply_target_events(pipe) {
+                changed = true;
+            }
         }
 
-        Ok(self.known_targets.values().cloned().collect())
+        Ok(changed)
     }
 
     pub fn tick(
@@ -301,15 +379,13 @@ return __runtimeFactory(__payload, __bootFactory);\n\
         prefetched: Option<Vec<Value>>,
     ) -> Result<Vec<Value>, TransportError> {
         self.last_had_action = false;
-        let target_infos = self.resolve_targets(pipe, prefetched)?;
-        let pages: Vec<(String, String)> = target_infos
-            .into_iter()
-            .filter_map(|info| {
-                let is_page = info.get("type").and_then(|v| v.as_str()) == Some("page");
-                let url = info.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                let tid = info.get("targetId").and_then(|v| v.as_str())?;
-                if is_page && is_accepted_page_url(url) {
-                    Some((tid.to_string(), url.to_string()))
+        self.last_had_topology_change = self.resolve_targets(pipe, prefetched)?;
+        let pages: Vec<(String, String)> = self
+            .known_targets
+            .iter()
+            .filter_map(|(tid, summary)| {
+                if summary.target_type == "page" && is_accepted_page_url(&summary.url) {
+                    Some((tid.clone(), summary.url.clone()))
                 } else {
                     None
                 }
@@ -320,18 +396,17 @@ return __runtimeFactory(__payload, __bootFactory);\n\
             self.saw_theme_page = true;
         }
 
-        let active_ids: HashSet<String> = pages.iter().map(|(id, _)| id.clone()).collect();
         let stale_ids: Vec<String> = self
             .sessions
             .keys()
-            .filter(|id| !active_ids.contains(*id))
+            .filter(|id| !pages.iter().any(|(active_id, _)| active_id == *id))
             .cloned()
             .collect();
         for sid in stale_ids {
             self.drop_target(&sid);
         }
 
-        let mut statuses = Vec::new();
+        let mut statuses = Vec::with_capacity(pages.len());
         for (target_id, target_url) in &pages {
             match self.sync_page(pipe, config_store, target_id, target_url) {
                 Ok(mut status) => {
@@ -349,21 +424,6 @@ return __runtimeFactory(__payload, __bootFactory);\n\
                         self.known_targets.clear();
                     }
                 }
-            }
-        }
-
-        // Release in-memory base64 asset strings once all active pages are mounted.
-        if !pages.is_empty() && pages.iter().all(|(id, _)| self.bridges.contains_key(id)) {
-            let fx_enabled = config_store.values.cursor_fx_enabled;
-            let fx_ready = !fx_enabled
-                || pages.iter().all(|(id, _)| {
-                    self.bridges
-                        .get(id)
-                        .map(|b| self.fx_loaded_contexts.contains(&(b.0.clone(), b.1)))
-                        .unwrap_or(false)
-                });
-            if fx_ready {
-                self.assets = None;
             }
         }
 
@@ -670,5 +730,60 @@ mod tests {
         assert!(!is_accepted_page_url("https://chatgpt.com/"));
         assert!(!is_accepted_page_url("about:blank"));
         assert!(!is_accepted_page_url(""));
+    }
+
+    #[test]
+    fn target_info_changed_ignores_title_only_and_detects_url_transition() {
+        let mut engine = ShittimEngine::new();
+        assert!(engine.apply_event_list(vec![json!({
+            "method": "Target.targetCreated",
+            "params": {
+                "targetInfo": { "targetId": "t1", "type": "page", "url": "about:blank", "title": "Init" }
+            }
+        })]));
+        // Pure title change must NOT trigger topology change.
+        assert!(!engine.apply_event_list(vec![json!({
+            "method": "Target.targetInfoChanged",
+            "params": {
+                "targetInfo": { "targetId": "t1", "type": "page", "url": "about:blank", "title": "Chat #1" }
+            }
+        })]));
+        // URL transition about:blank -> app://-/ MUST trigger topology change.
+        assert!(engine.apply_event_list(vec![json!({
+            "method": "Target.targetInfoChanged",
+            "params": {
+                "targetInfo": { "targetId": "t1", "type": "page", "url": "app://-/", "title": "Chat #1" }
+            }
+        })]));
+        // Subsequent title change on app://-/ must NOT trigger topology change.
+        assert!(!engine.apply_event_list(vec![json!({
+            "method": "Target.targetInfoChanged",
+            "params": {
+                "targetInfo": { "targetId": "t1", "type": "page", "url": "app://-/", "title": "Chat #2" }
+            }
+        })]));
+    }
+
+    #[test]
+    fn streaming_bundle_builder_escapes_html_and_preserves_payload_contract() {
+        let mut out = Vec::new();
+        serde_json::to_writer(
+            HtmlSafeJsonWriter(&mut out),
+            &json!({"tag": "</script><img src=x>"}),
+        )
+        .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(!text.contains('<'));
+        assert!(text.contains(r"\u003c/script>\u003cimg"));
+
+        let engine = ShittimEngine::new();
+        let store = ConfigStore::open(Some(std::path::PathBuf::from(
+            "nonexistent-shittim-test-config.json",
+        )));
+        let bundle = engine.build_bundle_source(&store, true).unwrap();
+        assert!(bundle.starts_with("(function(){\nconst __bootFactory = ("));
+        assert!(bundle.contains("\"playBoot\":true"));
+        assert!(bundle.contains("\"bgDay\":\"data:image/jpeg;base64,"));
+        assert!(bundle.ends_with("return __runtimeFactory(__payload, __bootFactory);\n})()"));
     }
 }

@@ -2501,10 +2501,10 @@
             const FLOATING_OVERLAY_EXCLUDE_SEL =
               '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
 
-            const isInsideScrollableContainer = (node) => {
+            const isInsideScrollableContainer = (node, getCs = getComputedStyle) => {
               let p = node ? node.parentElement : null;
               for (let d = 0; p && d < 8 && p !== document.body && p !== document.documentElement; d += 1, p = p.parentElement) {
-                const oy = getComputedStyle(p).overflowY;
+                const oy = getCs(p).overflowY;
                 if (oy === "auto" || oy === "scroll" || oy === "overlay") {
                   return true;
                 }
@@ -2512,16 +2512,16 @@
               return false;
             };
 
-            const isValidTopbarCandidate = (el, rect, vw) => {
+            const isValidTopbarCandidate = (el, rect, vw, getCs = getComputedStyle) => {
               if (!el || el.nodeType !== 1 || !rect) return false;
               if (el.id === "root" || el.id === "shittim-arona-bg-layer" || el.classList.contains("agy-shell")) return false;
               // 必须位于视口顶部正区间，防止滚出视口上方导致 rect.top < 0 的历史对话短消息被误判为顶栏
               if (rect.top < -4 || rect.top > 10 || rect.bottom <= 12) return false;
               if (rect.height < 24 || rect.height > 56 || rect.width < vw * 0.55) return false;
-              if (el.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) return false;
-              if (el.matches(SIDEBAR_SEMANTIC_SEL) || el.closest(SIDEBAR_SEMANTIC_SEL)) return false;
+              if (el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) return false;
+              if (el.closest(SIDEBAR_SEMANTIC_SEL)) return false;
               if (el.closest(FLOATING_OVERLAY_EXCLUDE_SEL)) return false;
-              if (isInsideScrollableContainer(el)) return false;
+              if (isInsideScrollableContainer(el, getCs)) return false;
               return true;
             };
 
@@ -2723,7 +2723,13 @@
               const allEls = document.body
                 ? document.body.querySelectorAll("div, aside, section, nav, main, header, footer, article, ul, form")
                 : [];
+              // 利用 querySelectorAll 严格 DOM 前序特性，对已命中的排除子树直接以原生 Node.contains 短路跳过数千后代
+              let skippedSubtreeRoot = null;
               allEls.forEach((el) => {
+                if (skippedSubtreeRoot) {
+                  if (skippedSubtreeRoot.contains(el)) return;
+                  skippedSubtreeRoot = null;
+                }
                 if (
                   isSkippedTag(el) ||
                   el.tagName === "TEXTAREA" ||
@@ -2732,10 +2738,17 @@
                   el.classList.contains("shittim-doodle-item") ||
                   el.classList.contains("shittim-menu-crayon-layer") ||
                   el.classList.contains("shittim-crayon-sticker") ||
-                  el.classList.contains("shittim-panel-crayon-peek") ||
-                  isPendingTopbarOrInside(el) ||
-                  el.closest(FAST_SKIP_ANCESTOR_SEL)
+                  el.classList.contains("shittim-panel-crayon-peek")
                 ) {
+                  return;
+                }
+                if (isPendingTopbarOrInside(el)) {
+                  skippedSubtreeRoot = pendingTopbarEl;
+                  return;
+                }
+                const skipAnc = el.closest(FAST_SKIP_ANCESTOR_SEL);
+                if (skipAnc) {
+                  skippedSubtreeRoot = skipAnc;
                   return;
                 }
                 // 2.32.2 新增中间容器与主布局壳层：前置归入全透包装层，避免不必要的几何与样式计算
@@ -2750,8 +2763,8 @@
                 const rgba = parseRgba(cs.backgroundColor);
                 const hasGradient = Boolean(cs.backgroundImage && cs.backgroundImage.includes("gradient"));
                 const isStickyBar = cs.position === "sticky" && rect.height <= 220 && rect.width >= 180;
-                const inSidebar = Boolean(el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"]') || isInPendingSidebar(el));
-                const inConvContent = Boolean(el.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL));
+                const inSidebar = Boolean(el.closest('[data-shittim-sidebar="1"]') || isInPendingSidebar(el));
+                const inConvContent = Boolean(el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL));
 
                 // 对话区或顶栏内的渐变遮罩条 / sticky 吸顶条（无论侧边栏是否收起、无论是否全宽，全部清理）
                 if (!inSidebar && (hasGradient || isStickyBar) && (rect.width >= 180 || (hasGradient && rect.top >= -4 && rect.top <= 96 && rect.height <= 64 && rect.right >= vw - 480)) && rect.height <= 240 && !el.matches('[data-testid="user-message-bubble"], .agy-user-bubble')) {
@@ -2778,8 +2791,7 @@
                   (rgba || hasGradient || hasRightCtrlBtn) &&
                   (hasRightCtrlBtn || rect.right >= vw - 480) &&
                   !isPendingTopbarOrHost(el) &&
-                  !el.matches('[data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls]') &&
-                  !el.closest('[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')
+                  !el.matches('[data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls]')
                 ) {
                   pendingTopbarControls.add(el);
                   if (hasGradient) stickyWrappers.add(el);
@@ -2795,7 +2807,7 @@
 
                 // 顶部标题栏 / 菜单栏（Antigravity / File / View / Window）
                 // 严格限制单一顶栏命中 + 视口正区间 + 排除对话区与滚动容器，防止竖屏下滚出顶部的消息卡被误标并摧毁滚动
-                if (!topbarAssigned && !inSidebar && isValidTopbarCandidate(el, rect, vw)) {
+                if (!topbarAssigned && !inSidebar && isValidTopbarCandidate(el, rect, vw, getCsCached)) {
                   let topbarTarget = el;
                   const parentEl = el.parentElement;
                   if (
@@ -2931,6 +2943,8 @@
                   stickyWrappers.add(bleedEl);
                 });
                 const userAnchors = convView.querySelectorAll('[role="article"][aria-label="User message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble');
+                // 仅在 pRect 符合阈值并完成 p.children 扫描后登记，避免嵌套锚点重复遍历公共祖先兄弟而不中断向上爬升
+                const visitedUserParents = new Set();
                 userAnchors.forEach((uEl) => {
                   const uRect = getRectCached(uEl);
                   let p = uEl;
@@ -2945,22 +2959,27 @@
                         targets.delete(p);
                         stickyWrappers.add(p);
                       }
+                      if (visitedUserParents.has(p)) continue;
                       Array.from(p.children).forEach((sib) => {
                         if (sib === uEl || sib.contains(uEl) || isSkippedTag(sib)) return;
                         const sRect = getRectCached(sib);
                         if (sRect.height <= 120 && sRect.width >= 120) {
                           const sCs = getCsCached(sib);
+                          const sibTextEmpty =
+                            (sib.textContent || "").trim() === "" ||
+                            ((sCs.visibility === "hidden" || sCs.display === "none" || sib.childElementCount > 0) &&
+                              (sib.innerText || "").trim() === "");
                           const isDecor =
                             sCs.pointerEvents === "none" ||
                             (sCs.backgroundImage && sCs.backgroundImage !== "none") ||
-                            (sib.textContent || "").trim() === "" ||
-                            (sib.innerText || "").trim() === "";
+                            sibTextEmpty;
                           if (isDecor) {
                             targets.delete(sib);
                             stickyWrappers.add(sib);
                           }
                         }
                       });
+                      visitedUserParents.add(p);
                     }
                   }
                 });
@@ -3072,37 +3091,87 @@
             const syncTopbarAndPaneControls = (themeEnabled, isBgEnabled) => {
               if (!themeEnabled) return;
               const vw = window.innerWidth || 1;
+              // 单次局部读缓存与待写内存态镜像，彻底隔离纯读阶段与末尾差量批写阶段，消除读写交错强制回流
+              const rectCache = new Map();
+              const csCache = new Map();
+              const getRectCached = (el) => {
+                let r = rectCache.get(el);
+                if (!r) {
+                  r = el.getBoundingClientRect();
+                  rectCache.set(el, r);
+                }
+                return r;
+              };
+              const getCsCached = (el) => {
+                let cs = csCache.get(el);
+                if (!cs) {
+                  cs = getComputedStyle(el);
+                  csCache.set(el, cs);
+                }
+                return cs;
+              };
+
+              const pendingShellBgClear = new Set();
+              const removedTopbarEls = new Set();
+              const pendingTopbarHosts = new Set();
+              const pendingRightCtrlBtns = new Map();
+              const pendingTopbarControls = new Set();
+              const pendingFullBgClear = new Set();
+              let pendingTopbarEl = null;
+              let pendingTopbarIsNew = false;
+              let needRewriteTopbarHosts = false;
+
               if (isBgEnabled) {
                 const shellSel = '.agy-shell, .agy-inset-shell, .agy-sheet, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"]';
                 document.querySelectorAll(shellSel).forEach((el) => {
                   if (el.getAttribute("data-shittim-bg-cleared") !== "1") {
-                    el.setAttribute("data-shittim-bg-cleared", "1");
-                    el.style.setProperty("background-color", "transparent", "important");
+                    pendingShellBgClear.add(el);
                   }
                 });
               }
 
+              const collectPendingTopbarHosts = (topbarTarget) => {
+                needRewriteTopbarHosts = true;
+                pendingTopbarHosts.clear();
+                if (!topbarTarget || !topbarTarget.isConnected) return;
+                let host = topbarTarget.parentElement;
+                for (let d = 0; host && d < 2 && host !== document.body && host !== document.documentElement && host.id !== "root"; d += 1, host = host.parentElement) {
+                  if (host.matches(TOPBAR_HOST_BOUNDARY_SEL)) break;
+                  if (
+                    host.querySelector(SIDEBAR_SEMANTIC_SEL) ||
+                    host.querySelector('[data-shittim-sidebar="1"], [data-main-content-body], [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]')
+                  ) {
+                    break;
+                  }
+                  const hCs = getCsCached(host);
+                  if (hCs.overflowY === "auto" || hCs.overflowY === "scroll" || hCs.overflowY === "overlay") break;
+                  const hr = getRectCached(host);
+                  if (hr.top < -4 || hr.top > 12 || hr.height < 24 || hr.height > 64) break;
+                  pendingTopbarHosts.add(host);
+                }
+              };
+
               const existingTopbars = Array.from(document.querySelectorAll('[data-shittim-topbar="1"]'));
               let validTopbar = null;
               existingTopbars.forEach((tb) => {
-                if (!validTopbar && tb.isConnected && isValidTopbarCandidate(tb, tb.getBoundingClientRect(), vw)) {
+                if (!validTopbar && tb.isConnected && isValidTopbarCandidate(tb, getRectCached(tb), vw, getCsCached)) {
                   validTopbar = tb;
                 } else {
-                  tb.removeAttribute("data-shittim-topbar");
-                  tb.removeAttribute("data-shittim-topbar-empty-center");
+                  removedTopbarEls.add(tb);
                 }
               });
               if (validTopbar) {
+                pendingTopbarEl = validTopbar;
                 if (!document.querySelector('[data-shittim-topbar-host="1"]')) {
-                  markTopbarHostWrappers(validTopbar);
+                  collectPendingTopbarHosts(validTopbar);
                 }
               } else {
                 const topCandidates = document.querySelectorAll("header, nav, div");
                 for (let i = 0; i < topCandidates.length && i < 160; i += 1) {
                   const el = topCandidates[i];
-                  const rect = el.getBoundingClientRect();
-                  if (!isValidTopbarCandidate(el, rect, vw)) continue;
-                  if (!parseRgba(getComputedStyle(el).backgroundColor)) continue;
+                  const rect = getRectCached(el);
+                  if (!isValidTopbarCandidate(el, rect, vw, getCsCached)) continue;
+                  if (pendingShellBgClear.has(el) || !parseRgba(getCsCached(el).backgroundColor)) continue;
                   let topbarTarget = el;
                   const parentEl = el.parentElement;
                   if (
@@ -3111,50 +3180,66 @@
                     parentEl.id !== "root" &&
                     !parentEl.matches(TOPBAR_HOST_BOUNDARY_SEL)
                   ) {
-                    const pRect = parentEl.getBoundingClientRect();
+                    const pRect = getRectCached(parentEl);
                     if (pRect.top >= -4 && pRect.top <= 10 && pRect.bottom > 12 && pRect.height >= 24 && pRect.height <= 56 && pRect.width >= vw * 0.95 && Math.abs(pRect.height - rect.height) <= 4) {
                       topbarTarget = parentEl;
                     }
                   }
-                  topbarTarget.setAttribute("data-shittim-topbar", "1");
-                  markTopbarHostWrappers(topbarTarget);
+                  pendingTopbarEl = topbarTarget;
+                  pendingTopbarIsNew = true;
+                  removedTopbarEls.delete(topbarTarget);
+                  collectPendingTopbarHosts(topbarTarget);
                   break;
                 }
               }
 
-              // 兼顾既有语义锚点与语言无关右上角图标按钮几何扫描（彻底免疫多语言 aria-label 变更）
+              const isEffectiveTopbarOrHost = (node) => {
+                if (!node || node.nodeType !== 1) return false;
+                if (node === pendingTopbarEl) return true;
+                if (!removedTopbarEls.has(node) && node.getAttribute("data-shittim-topbar") === "1") return true;
+                if (needRewriteTopbarHosts) {
+                  return pendingTopbarHosts.has(node);
+                }
+                return node.getAttribute("data-shittim-topbar-host") === "1";
+              };
+              const isEffectiveTopbarControl = (node) =>
+                Boolean(node && (pendingTopbarControls.has(node) || node.getAttribute("data-shittim-topbar-controls") === "1"));
+
+              // 兼顾既有语义锚点与语言无关右上角图标按钮几何扫描（先零回流剪枝并合并 closest，最后再按需测布局）
               const ctrlBtnSet = new Set(
                 document.querySelectorAll(
                   ':is(button, [role="button"]):is([data-shittim-right-ctrl-btn="1"], [aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])'
                 )
               );
               const maxAttrRe = /(maximize|restore|最大化|还原)/i;
+              const btnScanExcludeSel =
+                '[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper], [data-shittim-sidebar="1"], ' +
+                CONVERSATION_CONTENT_EXCLUDE_SEL +
+                ", " +
+                SIDEBAR_SEMANTIC_SEL;
               document.querySelectorAll('button, [role="button"]').forEach((btn) => {
+                if (ctrlBtnSet.has(btn)) return;
                 if (btn.id && btn.id.startsWith("shittim-")) return;
-                if (
-                  btn.closest('[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]') ||
-                  btn.closest(CONVERSATION_CONTENT_EXCLUDE_SEL) ||
-                  btn.closest(SIDEBAR_SEMANTIC_SEL) ||
-                  btn.closest('[data-shittim-sidebar="1"]')
-                ) {
-                  return;
-                }
-                const br = btn.getBoundingClientRect();
-                if (br.width < 18 || br.width > 52 || br.height < 18 || br.height > 52) return;
-                if (br.top < -4 || br.top > 72 || br.bottom <= 0 || br.right < vw - 460) return;
                 const txtLen = (btn.textContent || "").replace(/\s+/g, "").length;
                 if (txtLen > 2 || !btn.querySelector("svg")) return;
+                if (btn.closest(btnScanExcludeSel)) return;
+                const br = getRectCached(btn);
+                if (br.width < 18 || br.width > 52 || br.height < 18 || br.height > 52) return;
+                if (br.top < -4 || br.top > 72 || br.bottom <= 0 || br.right < vw - 460) return;
                 ctrlBtnSet.add(btn);
               });
               const ctrlBtns = Array.from(ctrlBtnSet);
-              const skipCtrlBoundary = '[data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
+              const skipCtrlBoundaryStatic =
+                '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
+              const isSkipCtrlBoundary = (node) =>
+                Boolean(node && (isEffectiveTopbarOrHost(node) || node.matches(skipCtrlBoundaryStatic)));
               const isClearableChromeNode = (node) =>
                 Boolean(
                   node &&
                   node.nodeType === 1 &&
-                  !node.matches('button, [role="button"], a, input, textarea, [data-shittim-topbar="1"], [data-shittim-topbar-host="1"], .animate-overview-panel, [data-side-panel-body], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [class*="bg-popover"], [data-testid="custom-window-controls"], [data-window-controls]') &&
+                  !isEffectiveTopbarOrHost(node) &&
+                  !node.matches('button, [role="button"], a, input, textarea, .animate-overview-panel, [data-side-panel-body], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [class*="bg-popover"], [data-testid="custom-window-controls"], [data-window-controls]') &&
                   !node.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [class*="bg-popover"], [data-testid="custom-window-controls"], [data-window-controls]') &&
-                  !node.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) &&
                   !node.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)
                 );
 
@@ -3162,44 +3247,27 @@
                 if (btn.closest('[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [data-radix-popper-content-wrapper]') || btn.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) {
                   return;
                 }
-                const br = btn.getBoundingClientRect();
+                const br = getRectCached(btn);
                 if (br.width <= 0 || br.height <= 0 || br.top < -4 || br.top > 96 || br.bottom <= 0) return;
-                if (btn.getAttribute("data-shittim-right-ctrl-btn") !== "1") {
-                  btn.setAttribute("data-shittim-right-ctrl-btn", "1");
-                }
                 const metaStr = (btn.getAttribute("aria-label") || "") + " " + (btn.getAttribute("title") || "") + " " + (btn.getAttribute("data-tooltip") || "");
-                if (maxAttrRe.test(metaStr)) {
-                  if (btn.getAttribute("data-shittim-right-max-btn") !== "1") {
-                    btn.setAttribute("data-shittim-right-max-btn", "1");
-                  }
-                } else if (btn.hasAttribute("data-shittim-right-max-btn")) {
-                  btn.removeAttribute("data-shittim-right-max-btn");
-                }
+                pendingRightCtrlBtns.set(btn, maxAttrRe.test(metaStr));
 
                 let p = btn.parentElement;
                 for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
-                  if (p.matches(skipCtrlBoundary) || p.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
-                  const pr = p.getBoundingClientRect();
+                  if (isSkipCtrlBoundary(p) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
+                  const pr = getRectCached(p);
                   if (pr.top >= -4 && pr.top <= 96 && pr.bottom > 0 && pr.height >= 20 && pr.height <= 64 && pr.width <= 380) {
-                    if (p.getAttribute("data-shittim-topbar-controls") !== "1") {
-                      p.setAttribute("data-shittim-topbar-controls", "1");
-                    }
+                    pendingTopbarControls.add(p);
                     if (isBgEnabled) {
-                      const pcs = getComputedStyle(p);
+                      const pcs = getCsCached(p);
                       if (parseRgba(pcs.backgroundColor) || (pcs.backgroundImage && pcs.backgroundImage.includes("gradient"))) {
-                        p.setAttribute("data-shittim-bg-cleared", "1");
-                        p.style.setProperty("background-color", "transparent", "important");
-                        p.style.setProperty("background-image", "none", "important");
-                        p.style.setProperty("box-shadow", "none", "important");
+                        pendingFullBgClear.add(p);
                       }
                       p.querySelectorAll("div, span").forEach((ch) => {
                         if (!isClearableChromeNode(ch)) return;
-                        const ccs = getComputedStyle(ch);
+                        const ccs = getCsCached(ch);
                         if (parseRgba(ccs.backgroundColor) || (ccs.backgroundImage && ccs.backgroundImage.includes("gradient"))) {
-                          ch.setAttribute("data-shittim-bg-cleared", "1");
-                          ch.style.setProperty("background-color", "transparent", "important");
-                          ch.style.setProperty("background-image", "none", "important");
-                          ch.style.setProperty("box-shadow", "none", "important");
+                          pendingFullBgClear.add(ch);
                         }
                       });
                     }
@@ -3207,14 +3275,11 @@
                   if (isBgEnabled && p.parentElement && p.parentElement !== document.body) {
                     Array.from(p.parentElement.children).forEach((sib) => {
                       if (sib === p || !isClearableChromeNode(sib)) return;
-                      const sr = sib.getBoundingClientRect();
+                      const sr = getRectCached(sib);
                       if (sr.height > 64 || sr.top < -4 || sr.top > 96 || sr.bottom <= 0) return;
-                      const scs = getComputedStyle(sib);
+                      const scs = getCsCached(sib);
                       if (scs.backgroundImage && scs.backgroundImage.includes("gradient")) {
-                        sib.setAttribute("data-shittim-bg-cleared", "1");
-                        sib.style.setProperty("background-color", "transparent", "important");
-                        sib.style.setProperty("background-image", "none", "important");
-                        sib.style.setProperty("box-shadow", "none", "important");
+                        pendingFullBgClear.add(sib);
                       }
                     });
                   }
@@ -3227,34 +3292,26 @@
               );
               const clearTopRightBox = (el) => {
                 if (!el || el.nodeType !== 1 || !isClearableChromeNode(el)) return;
-                if (el.matches(skipCtrlBoundary)) return;
-                const r = el.getBoundingClientRect();
+                if (isSkipCtrlBoundary(el)) return;
+                const r = getRectCached(el);
                 if (r.width <= 0 || r.height < 18 || r.height > 64 || r.width > 420 || r.top < -4 || r.top > 96 || r.bottom <= 0) return;
                 if (r.right < vw - 480) return;
-                const cs = getComputedStyle(el);
+                const cs = getCsCached(el);
                 const hasBg = Boolean(parseRgba(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage.includes("gradient")));
-                if (!hasBg && el.getAttribute("data-shittim-topbar-controls") !== "1") return;
-                if (el.getAttribute("data-shittim-topbar-controls") !== "1") {
-                  el.setAttribute("data-shittim-topbar-controls", "1");
-                }
+                if (!hasBg && !isEffectiveTopbarControl(el)) return;
+                pendingTopbarControls.add(el);
                 if (isBgEnabled && hasBg) {
-                  el.setAttribute("data-shittim-bg-cleared", "1");
-                  el.style.setProperty("background-color", "transparent", "important");
-                  el.style.setProperty("background-image", "none", "important");
-                  el.style.setProperty("box-shadow", "none", "important");
+                  pendingFullBgClear.add(el);
                 }
               };
               rightWindowAnchors.forEach((anchor) => {
                 if (!anchor || !anchor.isConnected) return;
                 if (isBgEnabled && anchor.matches('[data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls]')) {
-                  anchor.setAttribute("data-shittim-bg-cleared", "1");
-                  anchor.style.setProperty("background-color", "transparent", "important");
-                  anchor.style.setProperty("background-image", "none", "important");
-                  anchor.style.setProperty("box-shadow", "none", "important");
+                  pendingFullBgClear.add(anchor);
                 }
                 let p = anchor.parentElement;
                 for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
-                  if (p.matches(skipCtrlBoundary) || p.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
+                  if (isSkipCtrlBoundary(p) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
                   clearTopRightBox(p);
                   if (p.parentElement && p.parentElement !== document.body) {
                     Array.from(p.parentElement.children).forEach(clearTopRightBox);
@@ -3262,6 +3319,62 @@
                 }
                 if (anchor.matches('[data-main-content-header], [data-testid="pane-titlebar-toolbar"]')) {
                   anchor.querySelectorAll("div, span").forEach(clearTopRightBox);
+                }
+              });
+
+              // 统一差量批量写入阶段：所有布局/样式读取均已结束，杜绝写后读回流
+              pendingShellBgClear.forEach((el) => {
+                if (el.getAttribute("data-shittim-bg-cleared") !== "1" || el.style.getPropertyValue("background-color") !== "transparent") {
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                }
+              });
+              removedTopbarEls.forEach((tb) => {
+                tb.removeAttribute("data-shittim-topbar");
+                tb.removeAttribute("data-shittim-topbar-empty-center");
+              });
+              if (pendingTopbarIsNew && pendingTopbarEl && pendingTopbarEl.getAttribute("data-shittim-topbar") !== "1") {
+                pendingTopbarEl.setAttribute("data-shittim-topbar", "1");
+              }
+              if (needRewriteTopbarHosts) {
+                document.querySelectorAll("[data-shittim-topbar-host='1']").forEach((node) => {
+                  if (!pendingTopbarHosts.has(node)) {
+                    node.removeAttribute("data-shittim-topbar-host");
+                  }
+                });
+                pendingTopbarHosts.forEach((host) => {
+                  if (host.getAttribute("data-shittim-topbar-host") !== "1") {
+                    host.setAttribute("data-shittim-topbar-host", "1");
+                  }
+                });
+              }
+              pendingRightCtrlBtns.forEach((isMax, btn) => {
+                if (btn.getAttribute("data-shittim-right-ctrl-btn") !== "1") {
+                  btn.setAttribute("data-shittim-right-ctrl-btn", "1");
+                }
+                if (isMax) {
+                  if (btn.getAttribute("data-shittim-right-max-btn") !== "1") {
+                    btn.setAttribute("data-shittim-right-max-btn", "1");
+                  }
+                } else if (btn.hasAttribute("data-shittim-right-max-btn")) {
+                  btn.removeAttribute("data-shittim-right-max-btn");
+                }
+              });
+              pendingTopbarControls.forEach((el) => {
+                if (el.getAttribute("data-shittim-topbar-controls") !== "1") {
+                  el.setAttribute("data-shittim-topbar-controls", "1");
+                }
+              });
+              pendingFullBgClear.forEach((el) => {
+                if (
+                  el.getAttribute("data-shittim-bg-cleared") !== "1" ||
+                  el.style.getPropertyValue("background-color") !== "transparent" ||
+                  el.style.getPropertyValue("background-image") !== "none"
+                ) {
+                  el.setAttribute("data-shittim-bg-cleared", "1");
+                  el.style.setProperty("background-color", "transparent", "important");
+                  el.style.setProperty("background-image", "none", "important");
+                  el.style.setProperty("box-shadow", "none", "important");
                 }
               });
             };
@@ -5315,14 +5428,28 @@
               if (sRect.width <= 0 || sRect.height <= 0) {
                 return;
               }
+              // 单次只读扫描局部布局缓存（严格限定在 step 0-4，绝不跨末尾 DOM 写入复用）
+              const rectCache = new Map();
+              rectCache.set(sidebar, sRect);
+              const getRectCached = (el) => {
+                let r = rectCache.get(el);
+                if (!r) {
+                  r = el.getBoundingClientRect();
+                  rectCache.set(el, r);
+                }
+                return r;
+              };
 
               // 0. 语言无关识别侧栏顶部「新建对话」主横幅按钮（免疫多语言文本与描边样式变更）
               let primaryNewConvBtn = null;
               const topBtns = sidebar.querySelectorAll('button, a, [role="button"]');
               for (let i = 0; i < topBtns.length; i += 1) {
                 const btn = topBtns[i];
+                // 首行零回流文本长度剪枝，提前跳过空文本图标按钮与长标题会话项
+                const btnTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+                if (!btnTxt || btnTxt.length > 42) continue;
                 if (btn.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) continue;
-                const br = btn.getBoundingClientRect();
+                const br = getRectCached(btn);
                 if (br.width < sRect.width * 0.58 || br.height < 26 || br.height > 56) continue;
                 if (br.top < sRect.top - 4 || br.top > sRect.top + 150 || br.top > sRect.bottom - 90) continue;
                 const meta = (btn.getAttribute("data-testid") || "") + " " + (btn.getAttribute("aria-label") || "") + " " + (btn.getAttribute("title") || "");
@@ -5333,18 +5460,12 @@
                 const hasSolidBg = Boolean(bgRgba && bgRgba.a >= 0.15);
                 const hasTestIdOrBorder = /new[-_\s]*(chat|conversation)/i.test(meta) || borderW > 0 || hasSolidBg;
                 const hasIcon = Boolean(btn.querySelector("svg"));
-                const btnTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
-                if (btnTxt.length > 0 && btnTxt.length <= 42 && (hasTestIdOrBorder || hasIcon)) {
+                if (hasTestIdOrBorder || hasIcon) {
                   primaryNewConvBtn = btn;
                   break;
                 }
               }
-              document.querySelectorAll('[data-shittim-new-conv="1"]').forEach((el) => {
-                if (el !== primaryNewConvBtn) el.removeAttribute("data-shittim-new-conv");
-              });
-              if (primaryNewConvBtn && primaryNewConvBtn.getAttribute("data-shittim-new-conv") !== "1") {
-                primaryNewConvBtn.setAttribute("data-shittim-new-conv", "1");
-              }
+              const nextNewConvBtns = new Set(primaryNewConvBtn ? [primaryNewConvBtn] : []);
 
               const nextHeaders = new Set();
               const nextLabels = new Set();
@@ -5373,7 +5494,7 @@
 
               const isCompactNewConvBtn = (btn) => {
                 if (!btn || btn.nodeType !== 1) return false;
-                if (btn === primaryNewConvBtn || btn.getAttribute("data-shittim-new-conv") === "1") return false;
+                if (btn === primaryNewConvBtn) return false;
                 const meta = [
                   btn.getAttribute("aria-label") || "",
                   btn.getAttribute("title") || "",
@@ -5389,7 +5510,7 @@
                 for (let d = 0; p && d <= 5 && p !== sidebar && p !== document.body; d += 1, p = p.parentElement) {
                   if (p.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
                   if (primaryNewConvBtn && (p === primaryNewConvBtn || p.contains(primaryNewConvBtn))) break;
-                  const pr = p.getBoundingClientRect();
+                  const pr = getRectCached(p);
                   if (pr.height < 14 || pr.height > 56) {
                     if (pr.height > 56) break;
                     continue;
@@ -5416,11 +5537,11 @@
                 nextHeaders.add(headerRow);
                 if (labelEl) nextLabels.add(labelEl);
                 if (rawTxt && projectSectionRe.test(rawTxt)) {
-                  projectsHeaderBottom = Math.max(projectsHeaderBottom, headerRow.getBoundingClientRect().bottom);
+                  projectsHeaderBottom = Math.max(projectsHeaderBottom, getRectCached(headerRow).bottom);
                 }
                 headerRow.querySelectorAll("button, a, [role='button']").forEach((btn) => {
                   if (btn === labelEl || (labelEl && btn.contains(labelEl))) return;
-                  const br = btn.getBoundingClientRect();
+                  const br = getRectCached(btn);
                   if (br.width < 12 || br.width > 42 || br.height < 12 || br.height > 42) return;
                   const bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
                   if (bTxt.length <= 2) {
@@ -5432,6 +5553,32 @@
                 });
               };
 
+              // 仅缓存仅取决于 headerRow 自身拓扑的元数据，严禁缓存依赖具体子标签 el 的 hasRightCompactBtn
+              const headerRowMetaCache = new Map();
+              const getHeaderRowMeta = (headerRow, hRect) => {
+                let meta = headerRowMetaCache.get(headerRow);
+                if (!meta) {
+                  const rowSvgs = Array.from(headerRow.querySelectorAll("svg"));
+                  const rowHasFolderSvg = rowSvgs.some((svg) => {
+                    const k = classifyFolderSvg(svg);
+                    return k === "open" || k === "closed";
+                  });
+                  const hasExpandState = Boolean(
+                    headerRow.matches("[aria-expanded], [data-state]") ||
+                    headerRow.querySelector("[aria-expanded], [data-state]")
+                  );
+                  const hasSmallChevron =
+                    !rowHasFolderSvg &&
+                    rowSvgs.some((svg) => {
+                      const sr = getRectCached(svg);
+                      return sr.width >= 7 && sr.width <= 15 && sr.height >= 7 && sr.height <= 15 && sr.left - hRect.left <= 28;
+                    });
+                  meta = { rowHasFolderSvg, hasExpandState, hasSmallChevron };
+                  headerRowMetaCache.set(headerRow, meta);
+                }
+                return meta;
+              };
+
               sidebar.querySelectorAll("span, div, p, h2, h3, h4, label, button").forEach((el) => {
                 if (el.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
                 if (primaryNewConvBtn && (el === primaryNewConvBtn || primaryNewConvBtn.contains(el))) return;
@@ -5440,7 +5587,7 @@
                   ? (el.textContent || "").replace(/\s+/g, " ").trim()
                   : getDirectText(el);
                 if (!rawTxt || rawTxt.length > 24 || timeSuffixRe.test(rawTxt)) return;
-                const r = el.getBoundingClientRect();
+                const r = getRectCached(el);
                 if (r.width <= 0 || r.height <= 0 || r.height > 36) return;
                 // 排除顶部主新建区上方与底部 Settings 固定栏
                 if (r.top < sRect.top + 88 || r.top > sRect.bottom - 64) return;
@@ -5453,27 +5600,19 @@
                 // 语言无关结构兜底：侧栏内带折叠箭头或右侧紧凑功能按钮（如排序/筛选/+）的紧凑短标题行
                 const headerRow = resolveHeaderRowForLabel(el);
                 if (!headerRow || nextHeaders.has(headerRow)) return;
-                const hRect = headerRow.getBoundingClientRect();
+                const hRect = getRectCached(headerRow);
                 if (hRect.height < 16 || hRect.height > 40) return;
                 // 若行内含文件夹图标则属于项目文件夹行，跳过
-                const rowSvgs = Array.from(headerRow.querySelectorAll("svg"));
-                if (rowSvgs.some((svg) => { const k = classifyFolderSvg(svg); return k === "open" || k === "closed"; })) return;
-                const hasExpandState = Boolean(
-                  headerRow.matches("[aria-expanded], [data-state]") ||
-                  headerRow.querySelector("[aria-expanded], [data-state]")
-                );
+                const rowMeta = getHeaderRowMeta(headerRow, hRect);
+                if (rowMeta.rowHasFolderSvg) return;
                 const hasRightCompactBtn = Array.from(headerRow.querySelectorAll("button, [role='button']")).some((b) => {
                   if (b === el || b.contains(el) || b === headerRow) return false;
-                  const br = b.getBoundingClientRect();
+                  const br = getRectCached(b);
                   return br.width >= 12 && br.width <= 38 && br.height >= 12 && br.height <= 38 && br.left >= hRect.left + hRect.width * 0.55 && (b.textContent || "").trim().length <= 2;
                 });
-                const hasSmallChevron = rowSvgs.some((svg) => {
-                  const sr = svg.getBoundingClientRect();
-                  return sr.width >= 7 && sr.width <= 15 && sr.height >= 7 && sr.height <= 15 && sr.left - hRect.left <= 28;
-                });
-                if (hasRightCompactBtn || (hasExpandState && hasSmallChevron)) {
+                if (hasRightCompactBtn || (rowMeta.hasExpandState && rowMeta.hasSmallChevron)) {
                   registerSectionHeader(headerRow, el, rawTxt);
-                  if (hasExpandState && hasSmallChevron && projectsHeaderBottom < 0) {
+                  if (rowMeta.hasExpandState && rowMeta.hasSmallChevron && projectsHeaderBottom < 0) {
                     projectsHeaderBottom = Math.max(projectsHeaderBottom, hRect.bottom);
                   }
                 }
@@ -5487,7 +5626,7 @@
                   if (!isCompactNewConvBtn(btn)) return;
                   const meta = (btn.getAttribute("aria-label") || btn.getAttribute("title") || btn.getAttribute("data-testid") || "").toLowerCase();
                   if (/in\s+(project|folder|workspace)|in-project|project-new/.test(meta)) return;
-                  const br = btn.getBoundingClientRect();
+                  const br = getRectCached(btn);
                   const bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
                   if (br.width >= 12 && br.width <= 44 && br.height >= 12 && br.height <= 44 && bTxt.length <= 2) {
                     nextSectionBtns.add(btn);
@@ -5515,12 +5654,12 @@
               const resolveFolderRowFromChild = (childEl, allowLeftIconOnly) => {
                 const candidates = [];
                 let curr = childEl.parentElement;
-                const childRect = childEl.getBoundingClientRect();
+                const childRect = getRectCached(childEl);
                 for (let d = 0; curr && d < 6 && curr !== sidebar && curr !== document.body; d += 1, curr = curr.parentElement) {
                   if (isInsideHeader(curr)) break;
                   if (candidates.length > 0 && isLayoutPositionedWrapper(curr)) break;
                   if (curr.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) continue;
-                  const cr = curr.getBoundingClientRect();
+                  const cr = getRectCached(curr);
                   if (cr.width < sRect.width * 0.42 || cr.height < 20 || cr.height > 52) continue;
                   if (allowLeftIconOnly && childRect.left - cr.left > 52) continue;
                   const txt = (curr.textContent || "").replace(/\s+/g, " ").trim();
@@ -5547,7 +5686,7 @@
                   if (nextProjectActions.has(svg) || svg.closest("[data-shittim-project-action='1']")) continue;
                   const nearActionBtn = svg.closest("button, [role='button']");
                   if (nearActionBtn && nearActionBtn !== row && nextProjectActions.has(nearActionBtn)) continue;
-                  const sr = svg.getBoundingClientRect();
+                  const sr = getRectCached(svg);
                   if (sr.width < 11 || sr.width > 24 || sr.height < 11 || sr.height > 24) continue;
                   if (sr.left - rowRect.left > 48) continue;
                   const kind = classifyFolderSvg(svg);
@@ -5561,10 +5700,13 @@
                 return fallbackSvg;
               };
 
+              const collectedActionRows = new Set();
               const collectRowActions = (row, rowRect) => {
+                if (collectedActionRows.has(row)) return;
+                collectedActionRows.add(row);
                 row.querySelectorAll("button, [role='button']").forEach((btn) => {
                   if (btn === row || btn.contains(row)) return;
-                  const br = btn.getBoundingClientRect();
+                  const br = getRectCached(btn);
                   if (br.width < 12 || br.width > 38 || br.height < 12 || br.height > 38) return;
                   if (br.left > rowRect.left + rowRect.width * 0.45) {
                     nextProjectActions.add(btn);
@@ -5580,7 +5722,7 @@
                 nextProjectActions.add(btn);
                 const row = resolveFolderRowFromChild(btn, false);
                 if (!row) return;
-                const rowRect = row.getBoundingClientRect();
+                const rowRect = getRectCached(row);
                 collectRowActions(row, rowRect);
                 const iconInfo = pickLeftFolderSvg(row, rowRect);
                 if (iconInfo && !nextFolders.has(row)) {
@@ -5600,11 +5742,11 @@
                 if (isInsideHeader(svg)) return;
                 const nearBtn = svg.closest("button, a, [role='button']");
                 if (nearBtn) {
-                  if (nextProjectActions.has(nearBtn) || nearBtn === primaryNewConvBtn || nearBtn.getAttribute("data-shittim-new-conv") === "1") return;
+                  if (nextProjectActions.has(nearBtn) || nearBtn === primaryNewConvBtn) return;
                   const lbl = (nearBtn.getAttribute("aria-label") || nearBtn.textContent || "").trim();
                   if (/new\s+(conversation|chat)/i.test(lbl)) return;
                 }
-                const svgRect = svg.getBoundingClientRect();
+                const svgRect = getRectCached(svg);
                 if (svgRect.width < 11 || svgRect.width > 24 || svgRect.height < 11 || svgRect.height > 24) return;
 
                 const svgKind = classifyFolderSvg(svg);
@@ -5612,7 +5754,7 @@
 
                 const row = resolveFolderRowFromChild(svg, true);
                 if (!row) return;
-                const rowRect = row.getBoundingClientRect();
+                const rowRect = getRectCached(row);
                 const inProjectsZone = projectsHeaderBottom > 0 && rowRect.top >= projectsHeaderBottom - 2;
 
                 const rowExpHost = row.matches("[aria-expanded], [data-state]")
@@ -5675,7 +5817,7 @@
                   const wrapsMultipleFolders =
                     lc >= 2 ||
                     (infoA && infoA.rowRect && infoA.rowRect.height > 56) ||
-                    rowA.getBoundingClientRect().height > 56;
+                    getRectCached(rowA).height > 56;
                   if (wrapsMultipleFolders) {
                     nextFolders.delete(rowA);
                   } else {
@@ -5723,7 +5865,7 @@
                 if (info && info.svg) {
                   nextFolderIcons.add(info.svg);
                 }
-                collectRowActions(row, info && info.rowRect ? info.rowRect : row.getBoundingClientRect());
+                collectRowActions(row, info && info.rowRect ? info.rowRect : getRectCached(row));
               });
 
               // 3. 精确判定展开/收起状态（严禁越界读外层或右侧 Tooltip 的 data-state）
@@ -5758,7 +5900,7 @@
                 for (let i = 0; i < triggers.length; i += 1) {
                   const trg = triggers[i];
                   if (nextProjectActions.has(trg) || trg.closest("[data-shittim-project-action='1']")) continue;
-                  const tr = trg.getBoundingClientRect();
+                  const tr = getRectCached(trg);
                   if (tr.left > rowRect.left + rowRect.width * 0.45 && tr.width <= 42) continue;
                   const st = parseExplicitState(trg);
                   if (st !== null) return st;
@@ -5800,7 +5942,7 @@
                       break;
                     }
                   }
-                  if (!wrapsOther && p1.getBoundingClientRect().height <= rowRect.height + 16) {
+                  if (!wrapsOther && getRectCached(p1).height <= rowRect.height + 16) {
                     anchors.push(p1);
                   }
                 }
@@ -5809,7 +5951,7 @@
                   if (!sib || isSectionOrFolderBlock(sib)) continue;
                   const cs = getComputedStyle(sib);
                   if (cs.display === "none" || cs.visibility === "hidden") continue;
-                  const sr = sib.getBoundingClientRect();
+                  const sr = getRectCached(sib);
                   if (sr.height < 18 || sr.width < sRect.width * 0.42) continue;
                   if (!(sib.textContent || "").trim()) continue;
                   if (
@@ -5823,7 +5965,7 @@
               };
 
               nextFolders.forEach((info, row) => {
-                const rowRect = info.rowRect || row.getBoundingClientRect();
+                const rowRect = info.rowRect || getRectCached(row);
                 const explicitState = readRowExpandedState(row, rowRect);
                 if (explicitState !== null) {
                   info.isOpen = explicitState;
@@ -5849,6 +5991,7 @@
               document.querySelectorAll("[data-shittim-pos-rel='1']").forEach((el) => {
                 if (!nextPosRel.has(el)) {
                   el.removeAttribute("data-shittim-pos-rel");
+                  rectCache.delete(el);
                 }
               });
 
@@ -5893,7 +6036,7 @@
                 if (nextStickyWatch.has(cand)) return;
                 if (cand.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row') || cand.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
                 if (getPosCached(cand) !== "sticky") return;
-                const cr = cand.getBoundingClientRect();
+                const cr = getRectCached(cand);
                 if (cr.width >= sRect.width * 0.42 && cr.height >= 14 && cr.height <= 64) {
                   nextStickyWatch.add(cand);
                 }
@@ -5923,6 +6066,7 @@
                 });
               };
 
+              syncBoolSet("data-shittim-new-conv", nextNewConvBtns);
               syncBoolSet("data-shittim-section-header", nextHeaders);
               syncBoolSet("data-shittim-section-label", nextLabels);
               syncBoolSet("data-shittim-section-btn", nextSectionBtns);
@@ -7967,7 +8111,7 @@
                 if (!heroRoot || typeof MutationObserver !== "function") return;
                 let heroRaf = 0;
                 const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header';
-                const chromeSkipTargetSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [role="article"], [data-testid="agent-input-box"], [id^="shittim-"]';
+                const chromeSkipTargetSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [role="article"], [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="user-input-step"], [data-testid="agent-input-box"], [id^="shittim-"]';
                 const editableZoneSel = 'textarea, input, [contenteditable="true"]';
                 const composerCardMountSel = '.surface-composer-card, [class~="bg-card"]';
                 const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], [data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], .animate-overview-panel, [data-side-panel-body], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"], [data-shittim-right-ctrl-btn="1"], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
@@ -8160,6 +8304,8 @@
                 if (document.documentElement) {
                   let localeRescanTimerA = 0;
                   let localeRescanTimerB = 0;
+                  let lastLang = document.documentElement.lang || "";
+                  let lastDir = document.documentElement.dir || "";
                   const triggerLocaleRescan = () => {
                     if (typeof window.__shittimSyncTopbarControls === "function") {
                       window.__shittimSyncTopbarControls();
@@ -8181,6 +8327,12 @@
                     }, 480);
                   };
                   const langObs = new MutationObserver(() => {
+                    const nextLang = document.documentElement.lang || "";
+                    const nextDir = document.documentElement.dir || "";
+                    if (nextLang === lastLang && nextDir === lastDir) return;
+                    lastLang = nextLang;
+                    lastDir = nextDir;
+                    if (!window.__shittimBgConfig || !resolveFolderThemeActive()) return;
                     triggerLocaleRescan();
                   });
                   langObs.observe(document.documentElement, {

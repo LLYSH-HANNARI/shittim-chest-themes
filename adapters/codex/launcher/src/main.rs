@@ -7,12 +7,11 @@ mod platform;
 mod transport;
 
 use anyhow::{anyhow, Result};
-use clap::Parser;
 use config::ConfigStore;
 use engine::{ShittimEngine, ADAPTER_VERSION};
 use platform::{
     allow_any_foreground_window, attach_parent_console_if_available, install_dir, install_self,
-    is_running_from_install_dir, locate_store_chatgpt, show_notice,
+    is_running_from_install_dir, locate_store_chatgpt_for_launch, show_notice,
     signal_running_instance_to_front, spawn_installed_launcher, uninstall_self, write_log,
     BringToFrontSignal, SingleInstanceGuard, BRING_TO_FRONT_EVENT_NAME, IDRETRY, IDYES,
     MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL, MB_YESNO,
@@ -22,44 +21,156 @@ use std::env;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use transport::{CdpPipeClient, DEFAULT_REPLY_SECONDS};
 
 const STARTUP_REPLY_SECONDS: f64 = 30.0;
 const PROBE_READY_SECONDS: f64 = 60.0;
 const LAUNCH_READY_SECONDS: f64 = 90.0;
+const FAST_PROBE_MAX_WINDOW: Duration = Duration::from_secs(5);
+const FAST_PROBE_MAX_TICKS: u32 = 40;
 
-#[derive(Parser, Debug)]
-#[command(
-    name = "codex-shittim-chest",
-    version = ADAPTER_VERSION,
-    about = "Shittim Chest zero-patch launcher and installer for Microsoft Store ChatGPT / Codex"
-)]
+#[derive(Debug, PartialEq)]
 struct Cli {
-    /// Install to %LOCALAPPDATA%\\ShittimChest\\codex and create Desktop shortcut
-    #[arg(long)]
     install: bool,
-
-    /// Launch ChatGPT / Codex with Shittim Chest injected via anonymous CDP pipe
-    #[arg(long)]
     launch: bool,
-
-    /// Remove Desktop shortcut, install metadata, and installed executable
-    #[arg(long)]
     uninstall: bool,
-
-    /// Also delete saved theme config JSON when used with --uninstall
-    #[arg(long)]
     purge_config: bool,
-
-    /// Run isolated blank-profile smoke test (never touches real user profile)
-    #[arg(long)]
     check: bool,
-
-    /// Extra seconds to wait after theme ready during --check
-    #[arg(long, default_value_t = 1.5)]
     wait_extra: f64,
+}
+
+impl Default for Cli {
+    fn default() -> Self {
+        Self {
+            install: false,
+            launch: false,
+            uninstall: false,
+            purge_config: false,
+            check: false,
+            wait_extra: 1.5,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum CliAction {
+    Run(Cli),
+    PrintHelp,
+    PrintVersion,
+}
+
+const CLI_HELP_TEXT: &str = "\
+Shittim Chest zero-patch launcher and installer for Microsoft Store ChatGPT / Codex
+
+Usage: codex-shittim-chest [OPTIONS]
+
+Options:
+      --install                 Install to %LOCALAPPDATA%\\ShittimChest\\codex and create Desktop shortcut
+      --launch                  Launch ChatGPT / Codex with Shittim Chest injected via anonymous CDP pipe
+      --uninstall               Remove Desktop shortcut, install metadata, and installed executable
+      --purge-config            Also delete saved theme config JSON when used with --uninstall
+      --check                   Run isolated blank-profile smoke test (never touches real user profile)
+      --wait-extra <WAIT_EXTRA> Extra seconds to wait after theme ready during --check [default: 1.5]
+  -h, --help                    Print help
+  -V, --version                 Print version";
+
+fn parse_wait_extra_value(raw: &str) -> std::result::Result<f64, String> {
+    let parsed = raw
+        .parse::<f64>()
+        .map_err(|_| format!("invalid value '{raw}' for '--wait-extra <WAIT_EXTRA>'"))?;
+    if !parsed.is_finite() {
+        return Err(format!(
+            "invalid value '{raw}' for '--wait-extra <WAIT_EXTRA>'"
+        ));
+    }
+    Ok(parsed)
+}
+
+fn parse_cli_args<I, S>(args: I) -> std::result::Result<CliAction, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut cli = Cli::default();
+    let mut iter = args.into_iter();
+    let _program = iter.next();
+    while let Some(arg_raw) = iter.next() {
+        let arg = arg_raw.as_ref();
+        match arg {
+            "-h" | "--help" => return Ok(CliAction::PrintHelp),
+            "-V" | "--version" => return Ok(CliAction::PrintVersion),
+            "--install" => cli.install = true,
+            "--launch" => cli.launch = true,
+            "--uninstall" => cli.uninstall = true,
+            "--purge-config" => cli.purge_config = true,
+            "--check" => cli.check = true,
+            "--wait-extra" => {
+                let next = iter
+                    .next()
+                    .ok_or_else(|| "a value is required for '--wait-extra <WAIT_EXTRA>'".to_string())?;
+                cli.wait_extra = parse_wait_extra_value(next.as_ref())?;
+            }
+            _ => {
+                if let Some(val) = arg.strip_prefix("--wait-extra=") {
+                    cli.wait_extra = parse_wait_extra_value(val)?;
+                } else {
+                    return Err(format!("unexpected argument '{arg}' found"));
+                }
+            }
+        }
+    }
+    Ok(CliAction::Run(cli))
+}
+
+/// RAII wrapper around the named Win32 bring-to-front event and its blocking waiter thread.
+/// Guarantees strict teardown order: set shutdown -> SetEvent -> join thread -> CloseHandle.
+struct BringToFrontWatcher {
+    signal: BringToFrontSignal,
+    shutdown: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl BringToFrontWatcher {
+    fn start(
+        event_name: &str,
+        requested: Arc<AtomicBool>,
+        waker: Box<dyn Fn() + Send + Sync>,
+    ) -> Option<Self> {
+        let signal = BringToFrontSignal::create(event_name).ok()?;
+        let handle = signal.raw_handle();
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let stop_flag = Arc::clone(&shutdown);
+        let thread = thread::spawn(move || {
+            while !stop_flag.load(Ordering::SeqCst) {
+                if !BringToFrontSignal::wait_forever(handle) {
+                    // Wait failed or handle became invalid: exit immediately instead of spinning.
+                    break;
+                }
+                if stop_flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                requested.store(true, Ordering::SeqCst);
+                waker();
+            }
+        });
+        Some(Self {
+            signal,
+            shutdown,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for BringToFrontWatcher {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::SeqCst);
+        self.signal.trigger_shutdown();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
 }
 
 fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Value> {
@@ -124,33 +235,21 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
     let mut cooldown_until = Instant::now();
     let mut idle_interval_secs = 1.0f64;
     let mut initial_front_done = false;
+    let mut first_saw_theme_page_at: Option<Instant> = None;
+    let mut fast_probe_ticks: u32 = 0;
 
-    // Background listener for secondary shortcut clicks: wakes the event loop in <5ms
-    // so we bring the existing themed ChatGPT window to front instead of spawning a second un-themed copy.
-    let bring_signal = if !probe {
-        BringToFrontSignal::create(BRING_TO_FRONT_EVENT_NAME).ok()
+    // Background listener for secondary shortcut clicks: blocks indefinitely on Win32 Event
+    // (0 idle wakeups/hour) and wakes the event loop in <5ms when signaled.
+    let bring_requested = Arc::new(AtomicBool::new(false));
+    let bring_watcher = if !probe {
+        BringToFrontWatcher::start(
+            BRING_TO_FRONT_EVENT_NAME,
+            Arc::clone(&bring_requested),
+            pipe.make_waker(),
+        )
     } else {
         None
     };
-    let bring_requested = Arc::new(AtomicBool::new(false));
-    let bring_shutdown = Arc::new(AtomicBool::new(false));
-    let bring_thread = bring_signal.as_ref().map(|sig| {
-        let handle = sig.raw_handle();
-        let req_flag = Arc::clone(&bring_requested);
-        let stop_flag = Arc::clone(&bring_shutdown);
-        let waker = pipe.make_waker();
-        thread::spawn(move || {
-            while !stop_flag.load(Ordering::SeqCst) {
-                if BringToFrontSignal::wait_handle(handle, 1000) {
-                    if stop_flag.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    req_flag.store(true, Ordering::SeqCst);
-                    waker();
-                }
-            }
-        })
-    });
 
     while pipe.poll_exit_code().is_none() && pipe.is_pipe_alive() {
         let targets_arg = first_targets.take();
@@ -158,13 +257,7 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
             Ok(s) => s,
             Err(err) => {
                 if probe || !loaded {
-                    bring_shutdown.store(true, Ordering::SeqCst);
-                    if let Some(ref sig) = bring_signal {
-                        sig.trigger_shutdown();
-                    }
-                    if let Some(t) = bring_thread {
-                        let _ = t.join();
-                    }
+                    drop(bring_watcher);
                     if probe {
                         pipe.terminate_isolated();
                     }
@@ -195,7 +288,8 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
             }
         }
 
-        if !probe && bring_requested.swap(false, Ordering::SeqCst) {
+        let woke_by_bring = !probe && bring_requested.swap(false, Ordering::SeqCst);
+        if woke_by_bring {
             write_log("received bring-to-front signal from secondary shortcut click");
             allow_any_foreground_window();
             let _ = engine.bring_to_front(&pipe);
@@ -239,6 +333,7 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
                     .map(|p| p.join("DevToolsActivePort").exists())
                     .unwrap_or(false),
             );
+            drop(bring_watcher);
             pipe.terminate_isolated();
             return Ok(summary);
         }
@@ -250,6 +345,7 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
                 } else {
                     "超时未发现 app://-/ 页面"
                 };
+                drop(bring_watcher);
                 if probe {
                     pipe.terminate_isolated();
                 }
@@ -261,19 +357,39 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
             .iter()
             .any(|s| s.get("panelOpen").and_then(|v| v.as_bool()) == Some(true));
         let now = Instant::now();
+        if engine.saw_theme_page && first_saw_theme_page_at.is_none() {
+            first_saw_theme_page_at = Some(now);
+        }
         if (was_panel_open && !has_panel_open) || engine.last_had_action {
             cooldown_until = now + Duration::from_secs(1);
         }
         was_panel_open = has_panel_open;
 
+        if engine.last_had_topology_change
+            || woke_by_bring
+            || has_panel_open
+            || engine.last_had_action
+        {
+            idle_interval_secs = 1.0;
+        }
+
         let interval = if has_panel_open {
-            idle_interval_secs = 1.0;
             Duration::from_millis(250)
-        } else if probe || !loaded {
-            idle_interval_secs = 1.0;
+        } else if !loaded {
+            let within_fast_window = engine.saw_theme_page
+                && fast_probe_ticks < FAST_PROBE_MAX_TICKS
+                && first_saw_theme_page_at
+                    .map(|t| now.saturating_duration_since(t) < FAST_PROBE_MAX_WINDOW)
+                    .unwrap_or(false);
+            if within_fast_window {
+                fast_probe_ticks += 1;
+                Duration::from_millis(60)
+            } else {
+                Duration::from_millis(450)
+            }
+        } else if probe {
             Duration::from_millis(450)
         } else if now < cooldown_until {
-            idle_interval_secs = 1.0;
             Duration::from_millis(500)
         } else {
             let cur = Duration::from_secs_f64(idle_interval_secs);
@@ -281,18 +397,10 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
             cur
         };
 
-        if pipe.wait_event(interval) {
-            idle_interval_secs = 1.0;
-        }
+        let _ = pipe.wait_event(interval);
     }
 
-    bring_shutdown.store(true, Ordering::SeqCst);
-    if let Some(ref sig) = bring_signal {
-        sig.trigger_shutdown();
-    }
-    if let Some(t) = bring_thread {
-        let _ = t.join();
-    }
+    drop(bring_watcher);
 
     if !loaded {
         let code = pipe.poll_exit_code().unwrap_or(1);
@@ -325,7 +433,7 @@ fn launch_interactive() -> Result<()> {
         return Ok(());
     }
 
-    let mut spec = locate_store_chatgpt()?;
+    let mut spec = locate_store_chatgpt_for_launch()?;
     while spec.running > 0 {
         let choice = show_notice(
             "检测到 ChatGPT / Codex 正在运行。\n\n\
@@ -336,7 +444,7 @@ fn launch_interactive() -> Result<()> {
         if choice != IDRETRY {
             return Ok(());
         }
-        spec = locate_store_chatgpt()?;
+        spec = locate_store_chatgpt_for_launch()?;
     }
 
     write_log(&format!(
@@ -373,10 +481,24 @@ fn main() {
         attach_parent_console_if_available();
     }
 
-    let cli = Cli::parse();
+    let cli = match parse_cli_args(&raw_args) {
+        Ok(CliAction::PrintHelp) => {
+            println!("{CLI_HELP_TEXT}");
+            return;
+        }
+        Ok(CliAction::PrintVersion) => {
+            println!("codex-shittim-chest {ADAPTER_VERSION}");
+            return;
+        }
+        Ok(CliAction::Run(cli)) => cli,
+        Err(msg) => {
+            eprintln!("error: {msg}\n\nFor more information, try '--help'.");
+            std::process::exit(2);
+        }
+    };
 
     if cli.check {
-        match locate_store_chatgpt().and_then(|spec| {
+        match locate_store_chatgpt_for_launch().and_then(|spec| {
             let mut summary = run_session(&spec.exe, true, cli.wait_extra.max(0.0))?;
             summary["package"] = serde_json::to_value(&spec)?;
             Ok(summary)
@@ -507,5 +629,73 @@ fn main() {
             );
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_parser_supports_all_flags_and_errors() {
+        assert_eq!(
+            parse_cli_args(["exe"]).unwrap(),
+            CliAction::Run(Cli::default())
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "--install"]).unwrap(),
+            CliAction::Run(Cli {
+                install: true,
+                ..Cli::default()
+            })
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "--launch"]).unwrap(),
+            CliAction::Run(Cli {
+                launch: true,
+                ..Cli::default()
+            })
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "--uninstall", "--purge-config"]).unwrap(),
+            CliAction::Run(Cli {
+                uninstall: true,
+                purge_config: true,
+                ..Cli::default()
+            })
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "--check", "--wait-extra", "2.75"]).unwrap(),
+            CliAction::Run(Cli {
+                check: true,
+                wait_extra: 2.75,
+                ..Cli::default()
+            })
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "--check", "--wait-extra=0.5"]).unwrap(),
+            CliAction::Run(Cli {
+                check: true,
+                wait_extra: 0.5,
+                ..Cli::default()
+            })
+        );
+        assert_eq!(parse_cli_args(["exe", "-h"]).unwrap(), CliAction::PrintHelp);
+        assert_eq!(
+            parse_cli_args(["exe", "--help"]).unwrap(),
+            CliAction::PrintHelp
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "-V"]).unwrap(),
+            CliAction::PrintVersion
+        );
+        assert_eq!(
+            parse_cli_args(["exe", "--version"]).unwrap(),
+            CliAction::PrintVersion
+        );
+        assert!(parse_cli_args(["exe", "--unknown"]).is_err());
+        assert!(parse_cli_args(["exe", "--wait-extra"]).is_err());
+        assert!(parse_cli_args(["exe", "--wait-extra", "abc"]).is_err());
+        assert!(parse_cli_args(["exe", "--wait-extra=NaN"]).is_err());
     }
 }

@@ -389,17 +389,79 @@ mod win_proc {
 
     const SYNCHRONIZE: u32 = 0x0010_0000;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    const INVALID_HANDLE_VALUE: *mut c_void = (-1isize) as *mut c_void;
     const WAIT_OBJECT_0: u32 = 0x0000_0000;
     const WAIT_TIMEOUT: u32 = 0x0000_0102;
     const STILL_ACTIVE: u32 = 259;
     const ERROR_ACCESS_DENIED: i32 = 5;
     const ERROR_INVALID_PARAMETER: i32 = 87;
 
+    #[repr(C)]
+    pub(super) struct ProcessEntry32W {
+        pub(super) dw_size: u32,
+        pub(super) cnt_usage: u32,
+        pub(super) th32_process_id: u32,
+        pub(super) th32_default_heap_id: usize,
+        pub(super) th32_module_id: u32,
+        pub(super) cnt_threads: u32,
+        pub(super) th32_parent_process_id: u32,
+        pub(super) pc_pri_class_base: i32,
+        pub(super) dw_flags: u32,
+        pub(super) sz_exe_file: [u16; 260],
+    }
+
     extern "system" {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
         fn WaitForSingleObject(handle: *mut c_void, millis: u32) -> u32;
         fn GetExitCodeProcess(handle: *mut c_void, code: *mut u32) -> i32;
         fn CloseHandle(handle: *mut c_void) -> i32;
+        fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut c_void;
+        fn Process32FirstW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
+        fn Process32NextW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
+    }
+
+    pub(super) fn exe_name_matches_image(sz_exe_file: &[u16], image_name: &str) -> bool {
+        let nul_pos = sz_exe_file
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(sz_exe_file.len());
+        let exe_name = String::from_utf16_lossy(&sz_exe_file[..nul_pos]);
+        exe_name.eq_ignore_ascii_case(image_name)
+    }
+
+    /// 通过 Toolhelp32 系统进程快照精确收集匹配镜像名的 PID（严格区分快照成功为空与快照失败回退）
+    pub(super) fn collect_image_pids(image_name: &str) -> Option<Vec<u32>> {
+        let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        if raw.is_null() || raw == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let snapshot = WinHandle(raw);
+        let mut entry = ProcessEntry32W {
+            dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
+            cnt_usage: 0,
+            th32_process_id: 0,
+            th32_default_heap_id: 0,
+            th32_module_id: 0,
+            cnt_threads: 0,
+            th32_parent_process_id: 0,
+            pc_pri_class_base: 0,
+            dw_flags: 0,
+            sz_exe_file: [0; 260],
+        };
+        if unsafe { Process32FirstW(snapshot.0, &mut entry) } == 0 {
+            return None;
+        }
+        let mut pids = Vec::new();
+        loop {
+            if entry.th32_process_id != 0 && exe_name_matches_image(&entry.sz_exe_file, image_name) {
+                pids.push(entry.th32_process_id);
+            }
+            if unsafe { Process32NextW(snapshot.0, &mut entry) } == 0 {
+                break;
+            }
+        }
+        Some(pids)
     }
 
     /// RAII Win32 句柄守卫，确保所有非空 HANDLE 退出路径均调用 CloseHandle 零泄漏
@@ -558,7 +620,7 @@ fn apply_pending_staged_asar_before_relaunch<F: Fn(&str)>(asar_path: &Path, log:
 }
 
 #[cfg(target_os = "windows")]
-fn is_windows_image_running(image_name: &str) -> bool {
+fn is_windows_image_running_tasklist(image_name: &str) -> bool {
     let filter = format!("IMAGENAME eq {image_name}");
     let Ok(output) = Command::new("tasklist")
         .args(["/FI", &filter, "/FO", "CSV", "/NH"])
@@ -575,18 +637,51 @@ fn is_windows_image_running(image_name: &str) -> bool {
 }
 
 #[cfg(target_os = "windows")]
+fn is_windows_image_running(image_name: &str) -> bool {
+    match win_proc::collect_image_pids(image_name) {
+        Some(pids) => !pids.is_empty(),
+        None => is_windows_image_running_tasklist(image_name),
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn wait_windows_image_exit(image_name: &str, timeout: Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
+    let mut last_pid: Option<u32> = None;
     loop {
-        if !is_windows_image_running(image_name) {
-            return true;
+        match win_proc::collect_image_pids(image_name) {
+            Some(pids) => {
+                if pids.is_empty() {
+                    return true;
+                }
+                let now = std::time::Instant::now();
+                if now >= deadline {
+                    return false;
+                }
+                let remaining = deadline.saturating_duration_since(now);
+                let target_pid = pids[0];
+                // 同一 PID 在 wait_for_pid_exit 返回后仍存在于快照时短睡防忙等
+                if last_pid == Some(target_pid) {
+                    std::thread::sleep(remaining.min(Duration::from_millis(50)));
+                    continue;
+                }
+                last_pid = Some(target_pid);
+                let _ = win_proc::wait_for_pid_exit(target_pid, remaining);
+            }
+            None => {
+                if !is_windows_image_running_tasklist(image_name) {
+                    return true;
+                }
+                let now = std::time::Instant::now();
+                if now >= deadline {
+                    return false;
+                }
+                let step = deadline
+                    .saturating_duration_since(now)
+                    .min(Duration::from_millis(180));
+                std::thread::sleep(step);
+            }
         }
-        let now = std::time::Instant::now();
-        if now >= deadline {
-            return false;
-        }
-        let step = deadline.saturating_duration_since(now).min(Duration::from_millis(180));
-        std::thread::sleep(step);
     }
 }
 
@@ -612,7 +707,8 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
                 .status();
 
             // 2. 若因常驻托盘未能自行退出，再强制清理进程树并等待进程彻底归零
-            if !wait_windows_image_exit(IMAGE, Duration::from_millis(1800)) {
+            let mut exited = wait_windows_image_exit(IMAGE, Duration::from_millis(1800));
+            if !exited {
                 let _ = Command::new("taskkill")
                     .args(["/IM", IMAGE, "/T", "/F"])
                     .stdin(Stdio::null())
@@ -620,9 +716,10 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
                     .stderr(Stdio::null())
                     .creation_flags(CREATE_NO_WINDOW)
                     .status();
+                exited = wait_windows_image_exit(IMAGE, Duration::from_millis(4500));
             }
 
-            if !wait_windows_image_exit(IMAGE, Duration::from_millis(4500)) {
+            if !exited {
                 log("[提示] 仍有旧 Antigravity 进程未退出（可能以更高权限运行），已跳过自动启动以防黑屏冲突；请从系统托盘完全退出后手动打开。");
                 return Ok(false);
             }
@@ -749,5 +846,60 @@ mod tests {
         );
         assert!(!is_process_pid_alive_fast(child_pid));
         assert!(wait_for_pid_exit(child_pid, Duration::from_millis(200)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn win_toolhelp_entry_layout_and_exact_image_match() {
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(std::mem::size_of::<win_proc::ProcessEntry32W>(), 568);
+
+        let to_wide_buf = |s: &str, trailing: &str| -> [u16; 260] {
+            let mut buf = [0u16; 260];
+            let mut idx = 0usize;
+            for u in s.encode_utf16() {
+                buf[idx] = u;
+                idx += 1;
+            }
+            buf[idx] = 0;
+            idx += 1;
+            for u in trailing.encode_utf16() {
+                if idx >= buf.len() {
+                    break;
+                }
+                buf[idx] = u;
+                idx += 1;
+            }
+            buf
+        };
+
+        // 精确全名大小写不敏感匹配 + 首个 NUL 截断（忽略尾随残留脏数据）
+        assert!(win_proc::exe_name_matches_image(
+            &to_wide_buf("Antigravity.exe", " IDE.exe"),
+            "antigravity.exe"
+        ));
+        assert!(win_proc::exe_name_matches_image(
+            &to_wide_buf("antigravity.exe", ""),
+            "Antigravity.exe"
+        ));
+        // 严禁误匹配 Antigravity IDE.exe 或前缀/子串变体
+        assert!(!win_proc::exe_name_matches_image(
+            &to_wide_buf("Antigravity IDE.exe", ""),
+            "Antigravity.exe"
+        ));
+        assert!(!win_proc::exe_name_matches_image(
+            &to_wide_buf("MyAntigravity.exe", ""),
+            "Antigravity.exe"
+        ));
+
+        // 真实进程快照冒烟：可定位当前测试进程自身，且不匹配不存在镜像名
+        let self_name = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .expect("current_exe should have a filename");
+        let self_pids = win_proc::collect_image_pids(&self_name)
+            .expect("CreateToolhelp32Snapshot should succeed on Windows");
+        assert!(self_pids.contains(&std::process::id()));
+        assert!(!is_windows_image_running("__nonexistent_shittim_probe_99999__.exe"));
     }
 }

@@ -26,7 +26,20 @@ const DETACHED_PROCESS: u32 = 0x0000_0008;
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const EVENT_MODIFY_STATE: u32 = 0x0002;
 const WAIT_OBJECT_0: u32 = 0x0000_0000;
+const INFINITE: u32 = 0xFFFF_FFFF;
 const ASFW_ANY: u32 = 0xFFFF_FFFF;
+const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF;
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+const INVALID_HANDLE_VALUE: *mut c_void = (-1isize) as *mut c_void;
+const HKEY_CURRENT_USER: *mut c_void = 0x8000_0001usize as *mut c_void;
+const HKEY_LOCAL_MACHINE: *mut c_void = 0x8000_0002usize as *mut c_void;
+const KEY_READ: u32 = 0x0002_0019;
+const ERROR_SUCCESS: u32 = 0;
+const ERROR_NO_MORE_ITEMS: u32 = 259;
+const REG_SZ: u32 = 1;
+const REG_EXPAND_SZ: u32 = 2;
 
 pub const MB_OK: u32 = 0x0000_0000;
 pub const MB_YESNO: u32 = 0x0000_0004;
@@ -41,6 +54,20 @@ pub const IDYES: i32 = 6;
 extern "system" {
     fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, u_type: u32) -> i32;
     fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+}
+
+#[repr(C)]
+struct ProcessEntry32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
 }
 
 #[link(name = "kernel32")]
@@ -58,6 +85,47 @@ extern "system" {
     fn GetLastError() -> u32;
     fn CloseHandle(h: *mut c_void) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
+    fn GetFileAttributesW(lp_file_name: *const u16) -> u32;
+    fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut c_void;
+    fn Process32FirstW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
+    fn Process32NextW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
+    fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> *mut c_void;
+    fn QueryFullProcessImageNameW(
+        h_process: *mut c_void,
+        dw_flags: u32,
+        lp_exe_name: *mut u16,
+        lpdw_size: *mut u32,
+    ) -> i32;
+}
+
+#[link(name = "advapi32")]
+extern "system" {
+    fn RegOpenKeyExW(
+        h_key: *mut c_void,
+        lp_sub_key: *const u16,
+        ul_options: u32,
+        sam_desired: u32,
+        phk_result: *mut *mut c_void,
+    ) -> u32;
+    fn RegEnumKeyExW(
+        h_key: *mut c_void,
+        dw_index: u32,
+        lp_name: *mut u16,
+        lpcch_name: *mut u32,
+        lp_reserved: *mut u32,
+        lp_class: *mut u16,
+        lpcch_class: *mut u32,
+        lpft_last_write_time: *mut c_void,
+    ) -> u32;
+    fn RegQueryValueExW(
+        h_key: *mut c_void,
+        lp_value_name: *const u16,
+        lp_reserved: *mut u32,
+        lp_type: *mut u32,
+        lp_data: *mut u8,
+        lpcb_data: *mut u32,
+    ) -> u32;
+    fn RegCloseKey(h_key: *mut c_void) -> u32;
 }
 
 fn to_wide_nul(s: &str) -> Vec<u16> {
@@ -131,11 +199,20 @@ impl BringToFrontSignal {
     }
 
     /// Wait up to `timeout_ms` for the event to be signaled (auto-resets on return).
+    #[cfg(test)]
     pub fn wait_handle(handle_usize: usize, timeout_ms: u32) -> bool {
         if handle_usize == 0 {
             return false;
         }
         unsafe { WaitForSingleObject(handle_usize as *mut c_void, timeout_ms) == WAIT_OBJECT_0 }
+    }
+
+    /// Block indefinitely until the event is signaled; returns false if the handle is invalid or wait fails.
+    pub fn wait_forever(handle_usize: usize) -> bool {
+        if handle_usize == 0 {
+            return false;
+        }
+        unsafe { WaitForSingleObject(handle_usize as *mut c_void, INFINITE) == WAIT_OBJECT_0 }
     }
 
     /// Signal ourselves to unblock a background waiter thread during shutdown.
@@ -276,6 +353,297 @@ fn encode_ps_utf16le(script: &str) -> String {
     STANDARD.encode(bytes)
 }
 
+fn is_non_dir_reparse_safe(path: &Path) -> bool {
+    // Win32 GetFileAttributesW handles 0-byte WindowsApps IO_REPARSE_TAG_APPEXECLINK reparse points
+    // cleanly without chasing or failing on execution aliases; fall back to symlink_metadata if needed.
+    let wide = to_wide_nul(&path.to_string_lossy());
+    let attrs = unsafe { GetFileAttributesW(wide.as_ptr()) };
+    if attrs != INVALID_FILE_ATTRIBUTES {
+        return (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+    }
+    fs::symlink_metadata(path)
+        .map(|m| !m.is_dir())
+        .unwrap_or(false)
+}
+
+fn parse_store_package_version(pkg_full_name: &str) -> Option<String> {
+    let suffix = STORE_PACKAGE_FAMILY.split('_').next_back().unwrap_or("");
+    let lower = pkg_full_name.to_ascii_lowercase();
+    let expected_prefix = format!("{}_", STORE_PACKAGE_NAME.to_ascii_lowercase());
+    let expected_suffix = format!("__{}", suffix.to_ascii_lowercase());
+    let middle = lower
+        .strip_prefix(&expected_prefix)?
+        .strip_suffix(&expected_suffix)?;
+    let mut parts = middle.split('_');
+    let version = parts.next()?;
+    let arch = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let valid_ver = !version.is_empty()
+        && version.contains('.')
+        && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let valid_arch = matches!(arch, "x64" | "arm64" | "x86" | "neutral");
+    if valid_ver && valid_arch {
+        Some(version.to_string())
+    } else {
+        None
+    }
+}
+
+fn is_trusted_store_package_root(
+    pkg_root: &Path,
+    pkg_full_name: &str,
+    program_files: &Path,
+) -> bool {
+    if parse_store_package_version(pkg_full_name).is_none() {
+        return false;
+    }
+    let windows_apps_prefix = format!("{}\\windowsapps\\", normalize_win_path_key(program_files));
+    let root_norm = normalize_win_path_key(pkg_root);
+    let Some(leaf) = root_norm.strip_prefix(&windows_apps_prefix) else {
+        return false;
+    };
+    !leaf.contains('\\') && leaf == pkg_full_name.to_ascii_lowercase()
+}
+
+fn matches_store_chatgpt_process_path(full_path: &str, program_files: &Path) -> bool {
+    let windows_apps_prefix = format!("{}\\windowsapps\\", normalize_win_path_key(program_files));
+    let norm = normalize_win_path_key(Path::new(full_path));
+    let Some(rest) = norm.strip_prefix(&windows_apps_prefix) else {
+        return false;
+    };
+    let Some(pkg_dir) = rest.strip_suffix(r"\app\chatgpt.exe") else {
+        return false;
+    };
+    !pkg_dir.contains('\\') && parse_store_package_version(pkg_dir).is_some()
+}
+
+fn reg_query_string_value(h_key: *mut c_void, value_name: &str) -> Option<String> {
+    let val_w = to_wide_nul(value_name);
+    let mut val_type: u32 = 0;
+    let mut byte_len: u32 = 0;
+    let rc = unsafe {
+        RegQueryValueExW(
+            h_key,
+            val_w.as_ptr(),
+            std::ptr::null_mut(),
+            &mut val_type,
+            std::ptr::null_mut(),
+            &mut byte_len,
+        )
+    };
+    if rc != ERROR_SUCCESS || (val_type != REG_SZ && val_type != REG_EXPAND_SZ) || byte_len < 2 {
+        return None;
+    }
+    let mut wide_buf = vec![0u16; (byte_len as usize + 1) / 2];
+    let mut actual_bytes = (wide_buf.len() * 2) as u32;
+    let rc2 = unsafe {
+        RegQueryValueExW(
+            h_key,
+            val_w.as_ptr(),
+            std::ptr::null_mut(),
+            &mut val_type,
+            wide_buf.as_mut_ptr() as *mut u8,
+            &mut actual_bytes,
+        )
+    };
+    if rc2 != ERROR_SUCCESS {
+        return None;
+    }
+    let len = wide_buf
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(wide_buf.len());
+    let s = String::from_utf16_lossy(&wide_buf[..len]).trim().to_string();
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
+}
+
+fn find_store_package_in_registry(program_files: &Path) -> Option<(String, String, PathBuf)> {
+    let roots: [(*mut c_void, &str); 2] = [
+        (
+            HKEY_CURRENT_USER,
+            r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages",
+        ),
+        (
+            HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications",
+        ),
+    ];
+
+    for (hive, subkey) in roots {
+        let subkey_w = to_wide_nul(subkey);
+        let mut h_root: *mut c_void = std::ptr::null_mut();
+        let rc = unsafe { RegOpenKeyExW(hive, subkey_w.as_ptr(), 0, KEY_READ, &mut h_root) };
+        if rc != ERROR_SUCCESS || h_root.is_null() {
+            continue;
+        }
+
+        let mut matches: Vec<String> = Vec::new();
+        let mut idx: u32 = 0;
+        let mut name_buf = [0u16; 512];
+        loop {
+            let mut name_len = name_buf.len() as u32;
+            let er = unsafe {
+                RegEnumKeyExW(
+                    h_root,
+                    idx,
+                    name_buf.as_mut_ptr(),
+                    &mut name_len,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if er == ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            idx += 1;
+            if er != ERROR_SUCCESS {
+                continue;
+            }
+            let name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+            if parse_store_package_version(&name).is_some() {
+                matches.push(name);
+            }
+        }
+
+        matches.sort_by(|a, b| b.cmp(a));
+        for pkg_full_name in matches {
+            let child_w = to_wide_nul(&pkg_full_name);
+            let mut h_child: *mut c_void = std::ptr::null_mut();
+            let rc_child =
+                unsafe { RegOpenKeyExW(h_root, child_w.as_ptr(), 0, KEY_READ, &mut h_child) };
+            if rc_child != ERROR_SUCCESS || h_child.is_null() {
+                continue;
+            }
+            let root_folder = reg_query_string_value(h_child, "PackageRootFolder");
+            unsafe {
+                RegCloseKey(h_child);
+            }
+            if let Some(root_str) = root_folder {
+                let root_path = PathBuf::from(&root_str);
+                if is_trusted_store_package_root(&root_path, &pkg_full_name, program_files) {
+                    let install_exe = root_path.join("app").join("ChatGPT.exe");
+                    if install_exe.is_file() {
+                        let version = parse_store_package_version(&pkg_full_name)
+                            .unwrap_or_else(|| "store".to_string());
+                        unsafe {
+                            RegCloseKey(h_root);
+                        }
+                        return Some((pkg_full_name, version, install_exe));
+                    }
+                }
+            }
+        }
+        unsafe {
+            RegCloseKey(h_root);
+        }
+    }
+    None
+}
+
+/// Counts running Store ChatGPT.exe processes via Toolhelp32 + QueryFullProcessImageNameW.
+/// Returns `None` (triggering full PowerShell fallback) if any ChatGPT.exe process cannot be
+/// opened or queried (e.g. elevated/admin instance) so we NEVER undercount running instances.
+fn count_running_store_chatgpt_native(program_files: &Path) -> Option<i64> {
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snap.is_null() || snap == INVALID_HANDLE_VALUE {
+        return None;
+    }
+
+    let mut entry: ProcessEntry32W = unsafe { std::mem::zeroed() };
+    entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+    if unsafe { Process32FirstW(snap, &mut entry) } == 0 {
+        unsafe {
+            CloseHandle(snap);
+        }
+        return None;
+    }
+
+    let mut count: i64 = 0;
+    let mut path_buf = vec![0u16; 1024];
+    loop {
+        let name_len = entry
+            .sz_exe_file
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(entry.sz_exe_file.len());
+        let exe_name = String::from_utf16_lossy(&entry.sz_exe_file[..name_len]);
+        if exe_name.eq_ignore_ascii_case("ChatGPT.exe") {
+            let h_proc =
+                unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32_process_id) };
+            if h_proc.is_null() {
+                unsafe {
+                    CloseHandle(snap);
+                }
+                return None;
+            }
+            let mut size = path_buf.len() as u32;
+            let ok = unsafe {
+                QueryFullProcessImageNameW(h_proc, 0, path_buf.as_mut_ptr(), &mut size)
+            };
+            unsafe {
+                CloseHandle(h_proc);
+            }
+            if ok == 0 {
+                unsafe {
+                    CloseHandle(snap);
+                }
+                return None;
+            }
+            let full_path = String::from_utf16_lossy(&path_buf[..size as usize]);
+            if matches_store_chatgpt_process_path(&full_path, program_files) {
+                count += 1;
+            }
+        }
+        if unsafe { Process32NextW(snap, &mut entry) } == 0 {
+            break;
+        }
+    }
+
+    unsafe {
+        CloseHandle(snap);
+    }
+    Some(count)
+}
+
+fn locate_store_chatgpt_fast() -> Option<StoreChatGptSpec> {
+    let local_app_data = env::var("LOCALAPPDATA").ok()?;
+    let program_files = PathBuf::from(env::var("ProgramFiles").ok()?);
+    let alias = PathBuf::from(local_app_data)
+        .join("Microsoft")
+        .join("WindowsApps")
+        .join(STORE_PACKAGE_FAMILY)
+        .join("chatgpt-desktop.exe");
+    if !is_non_dir_reparse_safe(&alias) {
+        return None;
+    }
+    let (pkg_full_name, version, install_exe) = find_store_package_in_registry(&program_files)?;
+    let running = count_running_store_chatgpt_native(&program_files)?;
+    Some(StoreChatGptSpec {
+        exe: alias.to_string_lossy().into_owned(),
+        install_exe: install_exe.to_string_lossy().into_owned(),
+        version,
+        package_full_name: pkg_full_name,
+        running,
+    })
+}
+
+/// Fast native Win32 Store package probe for interactive `--launch` / `--check`,
+/// transparently falling back to full PowerShell `-EncodedCommand` validation if anything is uncertain.
+pub fn locate_store_chatgpt_for_launch() -> Result<StoreChatGptSpec> {
+    if let Some(spec) = locate_store_chatgpt_fast() {
+        return Ok(spec);
+    }
+    locate_store_chatgpt()
+}
+
 pub fn locate_store_chatgpt() -> Result<StoreChatGptSpec> {
     let suffix = STORE_PACKAGE_FAMILY.split('_').next_back().unwrap_or("");
     let script = format!(
@@ -377,6 +745,11 @@ $running = @(
 }
 
 pub fn desktop_dir() -> Result<PathBuf> {
+    if let Some(dir) = dirs::desktop_dir() {
+        if !dir.as_os_str().is_empty() {
+            return Ok(dir);
+        }
+    }
     let encoded = encode_ps_utf16le(
         "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false);[Environment]::GetFolderPath('Desktop')",
     );
@@ -574,5 +947,45 @@ mod tests {
         assert!(BringToFrontSignal::wait_handle(sig.raw_handle(), 100));
         // Auto-reset clears state immediately after wait succeeds
         assert!(!BringToFrontSignal::wait_handle(sig.raw_handle(), 0));
+    }
+
+    #[test]
+    fn store_package_root_and_process_path_validation() {
+        let pf = Path::new(r"C:\Program Files");
+        let valid_pkg = "OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0";
+        assert_eq!(
+            parse_store_package_version(valid_pkg).as_deref(),
+            Some("1.2026.120.0")
+        );
+        assert!(parse_store_package_version("OpenAI.Codex_1.0_x64__wrongfamily00").is_none());
+        assert!(parse_store_package_version("Other.Pkg_1.0_x64__2p2nqsd0c76g0").is_none());
+        assert!(parse_store_package_version("OpenAI.Codex_1.0_badarch__2p2nqsd0c76g0").is_none());
+
+        assert!(is_trusted_store_package_root(
+            Path::new(r"C:\Program Files\WindowsApps\OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0"),
+            valid_pkg,
+            pf
+        ));
+        // Reject untrusted directory outside %ProgramFiles%\WindowsApps
+        assert!(!is_trusted_store_package_root(
+            Path::new(r"C:\Temp\WindowsApps\OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0"),
+            valid_pkg,
+            pf
+        ));
+        // Reject nested or mismatched folder leaf
+        assert!(!is_trusted_store_package_root(
+            Path::new(r"C:\Program Files\WindowsApps\Evil\OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0"),
+            valid_pkg,
+            pf
+        ));
+
+        assert!(matches_store_chatgpt_process_path(
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+            pf
+        ));
+        assert!(!matches_store_chatgpt_process_path(
+            r"C:\Users\Demo\Downloads\WindowsApps\OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+            pf
+        ));
     }
 }

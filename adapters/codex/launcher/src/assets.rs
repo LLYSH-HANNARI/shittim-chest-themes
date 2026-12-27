@@ -1,5 +1,7 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use serde::ser::{Serialize, SerializeMap, Serializer};
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 pub const THEME_CSS: &str = include_str!("../../client/theme.css");
@@ -115,11 +117,44 @@ const ASSET_ENTRIES: &[(&str, &str, &[u8])] = &[
     ),
 ];
 
+/// Streams all 21 embedded assets directly into a JSON object map (`key -> data:<mime>;base64,...`)
+/// using a single reusable scratch buffer so we never retain a 2 MB `BTreeMap<String, String>` on the heap.
+pub struct EmbeddedAssetsSerialize;
+
+impl Serialize for EmbeddedAssetsSerialize {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(ASSET_ENTRIES.len()))?;
+        let max_len = ASSET_ENTRIES
+            .iter()
+            .map(|(_, mime, bytes)| 13 + mime.len() + ((bytes.len() + 2) / 3) * 4)
+            .max()
+            .unwrap_or(0);
+        let mut uri_buf = String::with_capacity(max_len);
+        for (key, mime, bytes) in ASSET_ENTRIES {
+            uri_buf.clear();
+            uri_buf.push_str("data:");
+            uri_buf.push_str(mime);
+            uri_buf.push_str(";base64,");
+            STANDARD.encode_string(bytes, &mut uri_buf);
+            map.serialize_entry(*key, &uri_buf)?;
+        }
+        map.end()
+    }
+}
+
+#[cfg(test)]
 pub fn build_asset_data_uris() -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for (key, mime, bytes) in ASSET_ENTRIES {
-        let b64 = STANDARD.encode(bytes);
-        map.insert((*key).to_string(), format!("data:{mime};base64,{b64}"));
+        let mut uri = String::with_capacity(13 + mime.len() + ((bytes.len() + 2) / 3) * 4);
+        uri.push_str("data:");
+        uri.push_str(mime);
+        uri.push_str(";base64,");
+        STANDARD.encode_string(bytes, &mut uri);
+        map.insert((*key).to_string(), uri);
     }
     map
 }
@@ -138,5 +173,9 @@ mod tests {
         assert!(BOOT_OVERLAY_JS.contains("WE THIRST FOR IMAGININGS"));
         assert!(THEME_RUNTIME_JS.contains("syncOpacityVarsFast"));
         assert!(CURSOR_FX_RUNTIME_JS.contains("__shittimCursorFx"));
+
+        let streamed = serde_json::to_value(EmbeddedAssetsSerialize).unwrap();
+        let expected = serde_json::to_value(&uris).unwrap();
+        assert_eq!(streamed, expected);
     }
 }

@@ -8,6 +8,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -34,7 +35,7 @@ impl std::fmt::Display for TransportError {
 
 impl std::error::Error for TransportError {}
 
-pub fn encode_cdp_frame(payload: &Value) -> Result<Vec<u8>> {
+pub fn encode_cdp_frame<T: serde::Serialize + ?Sized>(payload: &T) -> Result<Vec<u8>> {
     let mut out = serde_json::to_vec(payload)?;
     out.push(0);
     Ok(out)
@@ -192,6 +193,7 @@ mod win32 {
             lp_number_of_bytes_written: *mut Dword,
             lp_overlapped: *mut c_void,
         ) -> Bool;
+        pub fn CancelIoEx(h_file: Handle, lp_overlapped: *mut c_void) -> Bool;
         pub fn CloseHandle(h_object: Handle) -> Bool;
         pub fn WaitForSingleObject(h_handle: Handle, dw_milliseconds: Dword) -> Dword;
         pub fn GetExitCodeProcess(h_process: Handle, lp_exit_code: *mut Dword) -> Bool;
@@ -255,8 +257,38 @@ fn build_unicode_env_block(vars: &[(String, String)]) -> Vec<u16> {
 struct EventState {
     events: VecDeque<Value>,
     pipe_eof: bool,
+    reader_done: bool,
     closed: bool,
     wake_requested: bool,
+}
+
+#[derive(serde::Serialize)]
+struct EmptyObject {}
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum CdpParams<'a> {
+    Borrowed(&'a Value),
+    Empty(EmptyObject),
+}
+
+#[derive(serde::Serialize)]
+struct CdpRequest<'a> {
+    id: u64,
+    method: &'a str,
+    params: CdpParams<'a>,
+    #[serde(rename = "sessionId", skip_serializing_if = "Option::is_none")]
+    session_id: Option<&'a str>,
+}
+
+fn is_tracked_cdp_event(method: &str) -> bool {
+    matches!(
+        method,
+        "Target.targetCreated"
+            | "Target.targetInfoChanged"
+            | "Target.targetDestroyed"
+            | "Target.detachedFromTarget"
+    )
 }
 
 pub struct CdpPipeClient {
@@ -268,6 +300,8 @@ pub struct CdpPipeClient {
     proc_handle: usize,
     proc_pid: u32,
     write_handle: Mutex<Option<usize>>,
+    read_handle: Arc<Mutex<Option<usize>>>,
+    closing: Arc<AtomicBool>,
     seq: Mutex<u64>,
     rx: Mutex<Receiver<Option<Value>>>,
     event_state: Arc<(Mutex<EventState>, Condvar)>,
@@ -520,16 +554,20 @@ impl CdpPipeClient {
             Mutex::new(EventState {
                 events: VecDeque::with_capacity(64),
                 pipe_eof: false,
+                reader_done: false,
                 closed: false,
                 wake_requested: false,
             }),
             Condvar::new(),
         ));
 
+        let read_handle = Arc::new(Mutex::new(Some(parent_read as usize)));
+        let closing = Arc::new(AtomicBool::new(false));
         let reader_events = Arc::clone(&event_state);
-        let read_handle_usize = parent_read as usize;
+        let reader_handle_ref = Arc::clone(&read_handle);
+        let reader_closing = Arc::clone(&closing);
         let reader_thread = thread::spawn(move || {
-            Self::reader_loop(read_handle_usize, tx, reader_events);
+            Self::reader_loop(reader_handle_ref, reader_closing, tx, reader_events);
         });
 
         Ok(Self {
@@ -541,6 +579,8 @@ impl CdpPipeClient {
             proc_handle: proc_info.h_process as usize,
             proc_pid: proc_info.dw_process_id,
             write_handle: Mutex::new(Some(parent_write as usize)),
+            read_handle,
+            closing,
             seq: Mutex::new(0),
             rx: Mutex::new(rx),
             event_state,
@@ -549,65 +589,87 @@ impl CdpPipeClient {
     }
 
     fn reader_loop(
-        read_handle_usize: usize,
+        read_handle: Arc<Mutex<Option<usize>>>,
+        closing: Arc<AtomicBool>,
         tx: Sender<Option<Value>>,
         event_state: Arc<(Mutex<EventState>, Condvar)>,
     ) {
         use win32::*;
-        let h = read_handle_usize as Handle;
+        let h = match read_handle.lock().ok().and_then(|g| *g) {
+            Some(raw) => raw as Handle,
+            None => std::ptr::null_mut(),
+        };
         let mut buf: Vec<u8> = Vec::with_capacity(65536);
         let mut chunk = vec![0u8; 65536];
 
-        loop {
-            let mut bytes_read: Dword = 0;
-            let ok = unsafe {
-                ReadFile(
-                    h,
-                    chunk.as_mut_ptr() as *mut c_void,
-                    chunk.len() as Dword,
-                    &mut bytes_read,
-                    std::ptr::null_mut(),
-                )
-            };
-            if ok == 0 || bytes_read == 0 {
-                break;
-            }
-            let search_from = buf.len();
-            buf.extend_from_slice(&chunk[..bytes_read as usize]);
-            let mut start = 0usize;
-            let mut cursor = search_from;
-            while let Some(rel) = buf[cursor..].iter().position(|&b| b == 0) {
-                let idx = cursor + rel;
-                if idx > start {
-                    if let Ok(msg) = serde_json::from_slice::<Value>(&buf[start..idx]) {
-                        if msg.get("id").is_some() {
-                            let _ = tx.send(Some(msg));
-                        } else if msg.get("method").is_some() {
-                            let (lock, cvar) = &*event_state;
-                            if let Ok(mut guard) = lock.lock() {
-                                if guard.events.len() >= 256 {
-                                    guard.events.pop_front();
+        if !h.is_null() {
+            loop {
+                if closing.load(Ordering::SeqCst) {
+                    break;
+                }
+                let mut bytes_read: Dword = 0;
+                let ok = unsafe {
+                    ReadFile(
+                        h,
+                        chunk.as_mut_ptr() as *mut c_void,
+                        chunk.len() as Dword,
+                        &mut bytes_read,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if ok == 0 || bytes_read == 0 {
+                    break;
+                }
+                let search_from = buf.len();
+                buf.extend_from_slice(&chunk[..bytes_read as usize]);
+                let mut start = 0usize;
+                let mut cursor = search_from;
+                while let Some(rel) = buf[cursor..].iter().position(|&b| b == 0) {
+                    let idx = cursor + rel;
+                    if idx > start {
+                        if let Ok(msg) = serde_json::from_slice::<Value>(&buf[start..idx]) {
+                            if msg.get("id").is_some() {
+                                let _ = tx.send(Some(msg));
+                            } else if let Some(method) =
+                                msg.get("method").and_then(|v| v.as_str())
+                            {
+                                if is_tracked_cdp_event(method) {
+                                    let (lock, cvar) = &*event_state;
+                                    if let Ok(mut guard) = lock.lock() {
+                                        if guard.events.len() >= 256 {
+                                            guard.events.pop_front();
+                                        }
+                                        guard.events.push_back(msg);
+                                        cvar.notify_all();
+                                    }
                                 }
-                                guard.events.push_back(msg);
-                                cvar.notify_all();
                             }
                         }
                     }
+                    start = idx + 1;
+                    cursor = start;
                 }
-                start = idx + 1;
-                cursor = start;
-            }
-            if start > 0 {
-                buf.drain(..start);
+                if start > 0 {
+                    buf.drain(..start);
+                    if buf.is_empty() && buf.capacity() > 65536 {
+                        buf.shrink_to(65536);
+                    }
+                }
             }
         }
 
-        unsafe {
-            CloseHandle(h);
+        // Single ownership: only reader_loop closes `read_handle`, synchronized with CancelIoEx in close().
+        if let Ok(mut rh) = read_handle.lock() {
+            if let Some(raw) = rh.take() {
+                unsafe {
+                    CloseHandle(raw as Handle);
+                }
+            }
         }
         let (lock, cvar) = &*event_state;
         if let Ok(mut guard) = lock.lock() {
             guard.pipe_eof = true;
+            guard.reader_done = true;
             cvar.notify_all();
         }
         let _ = tx.send(None);
@@ -687,7 +749,7 @@ impl CdpPipeClient {
     pub fn send(
         &self,
         method: &str,
-        params: Option<Value>,
+        params: Option<&Value>,
         session_id: Option<&str>,
     ) -> std::result::Result<u64, TransportError> {
         use win32::*;
@@ -708,15 +770,16 @@ impl CdpPipeClient {
             *s
         };
 
-        let mut payload = json!({
-            "id": msg_id,
-            "method": method,
-            "params": params.unwrap_or_else(|| json!({})),
-        });
-        if let Some(sid) = session_id {
-            payload["sessionId"] = Value::String(sid.to_string());
-        }
-        let raw = encode_cdp_frame(&payload)
+        let request = CdpRequest {
+            id: msg_id,
+            method,
+            params: match params {
+                Some(v) => CdpParams::Borrowed(v),
+                None => CdpParams::Empty(EmptyObject {}),
+            },
+            session_id,
+        };
+        let raw = encode_cdp_frame(&request)
             .map_err(|e| TransportError::Protocol(format!("encode frame failed: {e}")))?;
 
         let mut written_total = 0usize;
@@ -769,7 +832,7 @@ impl CdpPipeClient {
         }
 
         let mut pending = HashSet::new();
-        pending.insert(self.send(method, params.clone(), session_id)?);
+        pending.insert(self.send(method, params.as_ref(), session_id)?);
 
         let started = now;
         let mut until = started + effective_timeout;
@@ -816,7 +879,7 @@ impl CdpPipeClient {
                         && pending.len() == 1
                         && now_t < self.reply_deadline.unwrap()
                     {
-                        pending.insert(self.send(method, params.clone(), session_id)?);
+                        pending.insert(self.send(method, params.as_ref(), session_id)?);
                         until = (now_t + effective_timeout).min(self.reply_deadline.unwrap());
                         continue;
                     }
@@ -825,6 +888,45 @@ impl CdpPipeClient {
                         now_t.saturating_duration_since(started).as_secs_f64()
                     )));
                 }
+            }
+        }
+    }
+
+    fn cancel_and_wait_reader(
+        read_handle: &Arc<Mutex<Option<usize>>>,
+        closing: &Arc<AtomicBool>,
+        event_state: &Arc<(Mutex<EventState>, Condvar)>,
+        deadline: Duration,
+    ) -> bool {
+        use win32::*;
+        closing.store(true, Ordering::SeqCst);
+        let started = Instant::now();
+        let (lock, cvar) = &**event_state;
+        loop {
+            {
+                if let Ok(rh) = read_handle.lock() {
+                    if let Some(raw) = *rh {
+                        unsafe {
+                            let _ = CancelIoEx(raw as Handle, std::ptr::null_mut());
+                        }
+                    }
+                }
+            }
+            let Ok(guard) = lock.lock() else {
+                return false;
+            };
+            if guard.reader_done {
+                return true;
+            }
+            if started.elapsed() >= deadline {
+                return false;
+            }
+            let (guard_after, _) = match cvar.wait_timeout(guard, Duration::from_millis(15)) {
+                Ok(pair) => pair,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if guard_after.reader_done {
+                return true;
             }
         }
     }
@@ -841,6 +943,7 @@ impl CdpPipeClient {
                 cvar.notify_all();
             }
         }
+        self.closing.store(true, Ordering::SeqCst);
         if let Ok(mut wg) = self.write_handle.lock() {
             if let Some(h) = wg.take() {
                 unsafe {
@@ -849,7 +952,19 @@ impl CdpPipeClient {
             }
         }
         if let Some(handle) = self.reader_thread.take() {
-            let _ = handle.join();
+            let done = Self::cancel_and_wait_reader(
+                &self.read_handle,
+                &self.closing,
+                &self.event_state,
+                Duration::from_secs(2),
+            );
+            if done {
+                let _ = handle.join();
+            } else {
+                crate::platform::write_log(
+                    "warn: CDP pipe reader_thread did not exit within 2s CancelIoEx fallback timeout",
+                );
+            }
         }
         if self.proc_handle != 0 {
             unsafe {
@@ -996,5 +1111,65 @@ $outFs.Flush()
         assert_eq!(all.len(), 2);
         assert_eq!(all[0], m1);
         assert_eq!(all[1], m2);
+    }
+
+    #[test]
+    fn cancel_io_ex_unblocks_blocked_pipe_reader_quickly() {
+        use win32::*;
+        let mut read_h: Handle = std::ptr::null_mut();
+        let mut write_h: Handle = std::ptr::null_mut();
+        let mut sa = SecurityAttributes {
+            n_length: std::mem::size_of::<SecurityAttributes>() as Dword,
+            lp_security_descriptor: std::ptr::null_mut(),
+            b_inherit_handle: 0,
+        };
+        unsafe {
+            assert_ne!(CreatePipe(&mut read_h, &mut write_h, &mut sa, 0), 0);
+        }
+
+        let (tx, _rx) = mpsc::channel();
+        let event_state = Arc::new((
+            Mutex::new(EventState {
+                events: VecDeque::new(),
+                pipe_eof: false,
+                reader_done: false,
+                closed: false,
+                wake_requested: false,
+            }),
+            Condvar::new(),
+        ));
+        let read_handle = Arc::new(Mutex::new(Some(read_h as usize)));
+        let closing = Arc::new(AtomicBool::new(false));
+
+        let rh_clone = Arc::clone(&read_handle);
+        let closing_clone = Arc::clone(&closing);
+        let ev_clone = Arc::clone(&event_state);
+        let reader = thread::spawn(move || {
+            CdpPipeClient::reader_loop(rh_clone, closing_clone, tx, ev_clone);
+        });
+
+        // Give reader_loop a moment to enter blocking ReadFile while write_h stays open.
+        thread::sleep(Duration::from_millis(30));
+
+        let started = Instant::now();
+        let done = CdpPipeClient::cancel_and_wait_reader(
+            &read_handle,
+            &closing,
+            &event_state,
+            Duration::from_secs(2),
+        );
+        reader.join().unwrap();
+        let elapsed = started.elapsed();
+
+        // Keep write_h open until after reader exited to prove CancelIoEx (not EOF) unblocked it.
+        unsafe {
+            CloseHandle(write_h);
+        }
+        assert!(done, "reader_loop should exit via CancelIoEx");
+        assert!(
+            elapsed < Duration::from_millis(200),
+            "CancelIoEx unblock took too long: {elapsed:?}"
+        );
+        assert!(read_handle.lock().unwrap().is_none());
     }
 }
