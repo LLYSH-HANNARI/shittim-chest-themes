@@ -10,11 +10,12 @@ use anyhow::{anyhow, Result};
 use config::ConfigStore;
 use engine::{ShittimEngine, ADAPTER_VERSION};
 use platform::{
-    allow_any_foreground_window, attach_parent_console_if_available, install_dir, install_self,
-    is_running_from_install_dir, locate_store_chatgpt_for_launch, show_notice,
-    signal_running_instance_to_front, spawn_installed_launcher, uninstall_self, write_log,
-    BringToFrontSignal, SingleInstanceGuard, BRING_TO_FRONT_EVENT_NAME, IDRETRY, IDYES,
-    MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL, MB_YESNO,
+    allow_any_foreground_window, attach_parent_console_if_available, detect_ui_lang, install_dir,
+    install_self, is_running_from_install_dir, locate_store_chatgpt_for_launch,
+    shortcut_display_name, show_notice, signal_running_instance_to_front, spawn_installed_launcher,
+    uninstall_self, write_log, BringToFrontSignal, SingleInstanceGuard, UiLang,
+    BRING_TO_FRONT_EVENT_NAME, IDRETRY, IDYES, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK,
+    MB_RETRYCANCEL, MB_YESNO,
 };
 use serde_json::{json, Value};
 use std::env;
@@ -61,7 +62,37 @@ enum CliAction {
     PrintVersion,
 }
 
-const CLI_HELP_TEXT: &str = "\
+fn cli_help_text(lang: UiLang) -> &'static str {
+    match lang {
+        UiLang::Zh => "\
+什亭之匣 · 微软商店版 ChatGPT / Codex 零改包启动器与安装程序
+
+用法: codex-shittim-chest [选项]
+
+选项:
+      --install                 安装到 %LOCALAPPDATA%\\ShittimChest\\codex 并创建桌面快捷方式
+      --launch                  通过匿名 CDP 管道注入什亭之匣并启动 ChatGPT / Codex
+      --uninstall               移除桌面快捷方式、安装元数据与已安装的可执行文件
+      --purge-config            配合 --uninstall 同时删除已保存的主题配置 JSON
+      --check                   运行隔离空白 Profile 冒烟检查（不触碰真实用户数据）
+      --wait-extra <WAIT_EXTRA> --check 主题就绪后的额外等待秒数 [默认: 1.5]
+  -h, --help                    显示帮助信息
+  -V, --version                 显示版本号",
+        UiLang::Ja => "\
+シッテムの箱 · Microsoft Store 版 ChatGPT / Codex ゼロパッチランチャー＆インストーラー
+
+使用法: codex-shittim-chest [オプション]
+
+オプション:
+      --install                 %LOCALAPPDATA%\\ShittimChest\\codex にインストールしデスクトップショートカットを作成
+      --launch                  匿名 CDP パイプ経由でシッテムの箱を適用して ChatGPT / Codex を起動
+      --uninstall               デスクトップショートカット・インストール情報・実行ファイルを削除
+      --purge-config            --uninstall 時に保存済みのテーマ設定 JSON も削除
+      --check                   隔離された空プロファイルで動作チェックを実行（実データには一切触れません）
+      --wait-extra <WAIT_EXTRA> --check でテーマ準備完了後に追加待機する秒数 [既定値: 1.5]
+  -h, --help                    ヘルプを表示
+  -V, --version                 バージョンを表示",
+        UiLang::En => "\
 Shittim Chest zero-patch launcher and installer for Microsoft Store ChatGPT / Codex
 
 Usage: codex-shittim-chest [OPTIONS]
@@ -74,7 +105,17 @@ Options:
       --check                   Run isolated blank-profile smoke test (never touches real user profile)
       --wait-extra <WAIT_EXTRA> Extra seconds to wait after theme ready during --check [default: 1.5]
   -h, --help                    Print help
-  -V, --version                 Print version";
+  -V, --version                 Print version",
+    }
+}
+
+fn err_init_comm(lang: UiLang, err: impl std::fmt::Display) -> anyhow::Error {
+    match lang {
+        UiLang::Zh => anyhow!("主题初始化通信失败：{err}"),
+        UiLang::Ja => anyhow!("テーマの初期化通信に失敗しました：{err}"),
+        UiLang::En => anyhow!("Theme initialization communication failed: {err}"),
+    }
+}
 
 fn parse_wait_extra_value(raw: &str) -> std::result::Result<f64, String> {
     let parsed = raw
@@ -174,6 +215,7 @@ impl Drop for BringToFrontWatcher {
 }
 
 fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Value> {
+    let lang = detect_ui_lang();
     let mut config_store = ConfigStore::open(None);
     let mut pipe = CdpPipeClient::spawn(Path::new(exe_path), probe, probe)?;
     let mut engine = ShittimEngine::new();
@@ -196,7 +238,7 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
             Some(startup_timeout),
             Some("browser handshake"),
         )
-        .map_err(|e| anyhow!("主题初始化通信失败：{e}"))?;
+        .map_err(|e| err_init_comm(lang, e))?;
     summary["protocolVersion"] = version_info
         .get("protocolVersion")
         .cloned()
@@ -214,7 +256,7 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
             Some(startup_timeout),
             Some("initial target discovery"),
         )
-        .map_err(|e| anyhow!("主题初始化通信失败：{e}"))?;
+        .map_err(|e| err_init_comm(lang, e))?;
     let mut first_targets = first_targets_res
         .get("targetInfos")
         .and_then(|v| v.as_array())
@@ -261,7 +303,7 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
                     if probe {
                         pipe.terminate_isolated();
                     }
-                    return Err(anyhow!("主题初始化通信失败：{err}"));
+                    return Err(err_init_comm(lang, err));
                 }
                 if pipe.poll_exit_code().is_none() && pipe.is_pipe_alive() {
                     pipe.wait_event(Duration::from_millis(700));
@@ -340,16 +382,27 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
 
         if let Some(dl) = pipe.reply_deadline {
             if Instant::now() >= dl {
-                let detail = if engine.saw_theme_page {
-                    "已发现应用页面但样式未能就绪"
-                } else {
-                    "超时未发现 app://-/ 页面"
+                let msg = match (lang, engine.saw_theme_page) {
+                    (UiLang::Zh, true) => "等待主题就绪超时：已发现应用页面但样式未能就绪",
+                    (UiLang::Zh, false) => "等待主题就绪超时：超时未发现 app://-/ 页面",
+                    (UiLang::Ja, true) => {
+                        "テーマ準備タイムアウト：アプリ画面を検出しましたがスタイルの適用が完了しませんでした"
+                    }
+                    (UiLang::Ja, false) => {
+                        "テーマ準備タイムアウト：app://-/ ページが見つかりませんでした"
+                    }
+                    (UiLang::En, true) => {
+                        "Timed out waiting for theme ready: app page was found, but styles did not become ready"
+                    }
+                    (UiLang::En, false) => {
+                        "Timed out waiting for theme ready: app://-/ page was not discovered"
+                    }
                 };
                 drop(bring_watcher);
                 if probe {
                     pipe.terminate_isolated();
                 }
-                return Err(anyhow!("等待主题就绪超时：{detail}"));
+                return Err(anyhow!("{msg}"));
             }
         }
 
@@ -407,9 +460,15 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
         if probe {
             pipe.terminate_isolated();
         }
-        return Err(anyhow!(
-            "主题就绪前 ChatGPT 进程已退出（退出码 {code}）。"
-        ));
+        return Err(match lang {
+            UiLang::Zh => anyhow!("主题就绪前 ChatGPT 进程已退出（退出码 {code}）。"),
+            UiLang::Ja => anyhow!(
+                "テーマの準備が完了する前に ChatGPT プロセスが終了しました（終了コード {code}）。"
+            ),
+            UiLang::En => anyhow!(
+                "ChatGPT exited before the theme became ready (exit code {code})."
+            ),
+        });
     }
 
     if loaded && !probe && pipe.poll_exit_code().is_none() {
@@ -420,27 +479,38 @@ fn run_session(exe_path: &str, probe: bool, probe_wait_extra: f64) -> Result<Val
 }
 
 fn launch_interactive() -> Result<()> {
+    let lang = detect_ui_lang();
     let guard = SingleInstanceGuard::acquire()?;
     if guard.already_exists {
         if signal_running_instance_to_front() {
             return Ok(());
         }
-        show_notice(
-            "什亭之匣 · ChatGPT 已在运行中。\n\n\
+        let msg = match lang {
+            UiLang::Zh => "什亭之匣 · ChatGPT 已在运行中。\n\n\
 请从任务栏或系统托盘打开已有窗口；若窗口未显示，请先从系统托盘完全退出 ChatGPT 后再重新点击快捷方式。",
-            MB_OK | MB_ICONINFORMATION,
-        );
+            UiLang::Ja => "シッテムの箱 · ChatGPT はすでに起動しています。\n\n\
+タスクバーまたはシステムトレイから既存のウィンドウを開いてください。表示されない場合は、システムトレイから ChatGPT を完全に終了してからショートカットを再度開いてください。",
+            UiLang::En => "Shittim Chest · ChatGPT is already running.\n\n\
+Please open the existing window from the taskbar or system tray. If it does not appear, completely quit ChatGPT from the system tray and click the shortcut again.",
+        };
+        show_notice(msg, MB_OK | MB_ICONINFORMATION);
         return Ok(());
     }
 
     let mut spec = locate_store_chatgpt_for_launch()?;
     while spec.running > 0 {
-        let choice = show_notice(
-            "检测到 ChatGPT / Codex 正在运行。\n\n\
+        let msg = match lang {
+            UiLang::Zh => "检测到 ChatGPT / Codex 正在运行。\n\n\
 为避免打断当前对话或丢失未保存内容，什亭之匣不会强制关闭现有进程。\n\
 请先保存工作并从系统托盘完全退出 ChatGPT，然后点击“重试”。",
-            MB_RETRYCANCEL | MB_ICONWARNING,
-        );
+            UiLang::Ja => "ChatGPT / Codex が実行中であることを検出しました。\n\n\
+進行中の会話の中断や未保存データの消失を防ぐため、シッテムの箱は既存のプロセスを強制終了しません。\n\
+作業を保存し、システムトレイから ChatGPT を完全に終了してから「再試行」をクリックしてください。",
+            UiLang::En => "ChatGPT / Codex is currently running.\n\n\
+To avoid interrupting active chats or losing unsaved work, Shittim Chest will not force-close the existing process.\n\
+Please save your work, completely quit ChatGPT from the system tray, and click \"Retry\".",
+        };
+        let choice = show_notice(msg, MB_RETRYCANCEL | MB_ICONWARNING);
         if choice != IDRETRY {
             return Ok(());
         }
@@ -455,26 +525,70 @@ fn launch_interactive() -> Result<()> {
     Ok(())
 }
 
-fn format_actionable_error(prefix: &str, err: &anyhow::Error) -> String {
+#[derive(Clone, Copy)]
+enum ErrorKind {
+    LaunchFailed,
+    InstallFailed,
+}
+
+fn format_actionable_error(lang: UiLang, kind: ErrorKind, err: &anyhow::Error) -> String {
+    let prefix = match (lang, kind) {
+        (UiLang::Zh, ErrorKind::LaunchFailed) => "启动失败",
+        (UiLang::Zh, ErrorKind::InstallFailed) => "安装失败",
+        (UiLang::Ja, ErrorKind::LaunchFailed) => "起動に失敗しました",
+        (UiLang::Ja, ErrorKind::InstallFailed) => "インストールに失敗しました",
+        (UiLang::En, ErrorKind::LaunchFailed) => "Launch failed",
+        (UiLang::En, ErrorKind::InstallFailed) => "Installation failed",
+    };
     let chain = format!("{err:#}");
     let lower = chain.to_ascii_lowercase();
     let is_access_denied = lower.contains("os error 5")
         || lower.contains("access is denied")
-        || chain.contains("拒绝访问");
+        || chain.contains("拒绝访问")
+        || chain.contains("アクセスが拒否されました");
     if is_access_denied {
-        format!(
-            "{prefix}：{chain}\n\n\
+        match lang {
+            UiLang::Zh => format!(
+                "{prefix}：{chain}\n\n\
 可能原因：\n\
 1. 当前 EXE 带有 NTFS 低完整性标签（Low Mandatory Level）导致无法写入 AppData，可在普通 PowerShell 执行：\n\
    icacls \"<此EXE路径>\" /setintegritylevel Medium\n\
 2. 或被安全软件拦截了写入权限，请放行后重试。"
-        )
+            ),
+            UiLang::Ja => format!(
+                "{prefix}：{chain}\n\n\
+考えられる原因：\n\
+1. 現在の EXE に NTFS の低整合性レベル（Low Mandatory Level）が付与されており AppData へ書き込めない場合があります。通常の PowerShell で次を実行してください：\n\
+   icacls \"<このEXEのパス>\" /setintegritylevel Medium\n\
+2. セキュリティソフトにより書き込みがブロックされている可能性があります。許可してから再試行してください。"
+            ),
+            UiLang::En => format!(
+                "{prefix}: {chain}\n\n\
+Possible causes:\n\
+1. This EXE carries an NTFS Low Mandatory Level integrity label that blocks writes to AppData. Run the following in a normal PowerShell window:\n\
+   icacls \"<path-to-this-EXE>\" /setintegritylevel Medium\n\
+2. Security software blocked write permissions. Allow it and try again."
+            ),
+        }
     } else {
-        format!("{prefix}：{chain}")
+        match lang {
+            UiLang::Zh | UiLang::Ja => format!("{prefix}：{chain}"),
+            UiLang::En => format!("{prefix}: {chain}"),
+        }
+    }
+}
+
+fn format_launch_error_notice(lang: UiLang, err: &anyhow::Error) -> String {
+    let base = format_actionable_error(lang, ErrorKind::LaunchFailed, err);
+    match lang {
+        UiLang::Zh => format!("{base}\n\n您仍可直接点击原版 ChatGPT 图标恢复官方界面。"),
+        UiLang::Ja => format!("{base}\n\n元の ChatGPT アイコンからいつでも公式の画面で起動できます。"),
+        UiLang::En => format!("{base}\n\nYou can still open the original ChatGPT icon to launch the stock interface."),
     }
 }
 
 fn main() {
+    let lang = detect_ui_lang();
     let raw_args: Vec<String> = env::args().collect();
     let has_cli_flags = raw_args.len() > 1;
     if has_cli_flags && !raw_args.iter().any(|a| a == "--launch") {
@@ -483,7 +597,7 @@ fn main() {
 
     let cli = match parse_cli_args(&raw_args) {
         Ok(CliAction::PrintHelp) => {
-            println!("{CLI_HELP_TEXT}");
+            println!("{}", cli_help_text(lang));
             return;
         }
         Ok(CliAction::PrintVersion) => {
@@ -542,11 +656,23 @@ fn main() {
 
     if cli.install {
         match install_self() {
-            Ok(meta) => {
-                println!("[OK] Installed standalone launcher: {}", meta.exe);
-                println!("[OK] Created Desktop shortcut: {}", meta.shortcut);
-                println!("[OK] Verified Store package: {}", meta.verified_package);
-            }
+            Ok(meta) => match lang {
+                UiLang::Zh => {
+                    println!("[OK] 已安装独立启动器：{}", meta.exe);
+                    println!("[OK] 已创建桌面快捷方式：{}", meta.shortcut);
+                    println!("[OK] 已验证微软商店安装包：{}", meta.verified_package);
+                }
+                UiLang::Ja => {
+                    println!("[OK] スタンドアロンランチャーをインストールしました：{}", meta.exe);
+                    println!("[OK] デスクトップショートカットを作成しました：{}", meta.shortcut);
+                    println!("[OK] Microsoft Store パッケージを確認しました：{}", meta.verified_package);
+                }
+                UiLang::En => {
+                    println!("[OK] Installed standalone launcher: {}", meta.exe);
+                    println!("[OK] Created Desktop shortcut: {}", meta.shortcut);
+                    println!("[OK] Verified Store package: {}", meta.verified_package);
+                }
+            },
             Err(err) => {
                 eprintln!("ERROR: {err:#}");
                 std::process::exit(1);
@@ -558,13 +684,7 @@ fn main() {
     if cli.launch {
         if let Err(err) = launch_interactive() {
             write_log(&format!("launch-error: {err:#}"));
-            show_notice(
-                &format!(
-                    "{}\n\n您仍可直接点击原版 ChatGPT 图标恢复官方界面。",
-                    format_actionable_error("启动失败", &err)
-                ),
-                MB_OK | MB_ICONWARNING,
-            );
+            show_notice(&format_launch_error_notice(lang, &err), MB_OK | MB_ICONWARNING);
             std::process::exit(1);
         }
         return;
@@ -580,13 +700,7 @@ fn main() {
     if from_install_dir {
         if let Err(err) = launch_interactive() {
             write_log(&format!("launch-error: {err:#}"));
-            show_notice(
-                &format!(
-                    "{}\n\n您仍可直接点击原版 ChatGPT 图标恢复官方界面。",
-                    format_actionable_error("启动失败", &err)
-                ),
-                MB_OK | MB_ICONWARNING,
-            );
+            show_notice(&format_launch_error_notice(lang, &err), MB_OK | MB_ICONWARNING);
             std::process::exit(1);
         }
         return;
@@ -595,28 +709,47 @@ fn main() {
     match install_self() {
         Ok(meta) => {
             write_log(&format!("installed standalone exe to {}", meta.exe));
-            let choice = show_notice(
-                &format!(
+            let sc_name = shortcut_display_name(lang);
+            let installed_msg = match lang {
+                UiLang::Zh => format!(
                     "什亭之匣 · ChatGPT (Codex) 安装完成！\n\n\
-已在桌面创建独立快捷方式「什亭之匣 · ChatGPT」（不修改官方安装包，随时可删）。\n\
+已在桌面创建独立快捷方式「{sc_name}」（不修改官方安装包，随时可删）。\n\
 以后直接双击桌面快捷方式即可启用主题。\n\n\
 是否立即启动 ChatGPT？"
                 ),
-                MB_YESNO | MB_ICONINFORMATION,
-            );
+                UiLang::Ja => format!(
+                    "シッテムの箱 · ChatGPT (Codex) のインストールが完了しました！\n\n\
+デスクトップに独立したショートカット「{sc_name}」を作成しました（公式パッケージは変更せず、いつでも削除できます）。\n\
+次回からはこのショートカットをダブルクリックするだけでテーマ付きで起動できます。\n\n\
+今すぐ ChatGPT を起動しますか？"
+                ),
+                UiLang::En => format!(
+                    "Shittim Chest · ChatGPT (Codex) installation complete!\n\n\
+A standalone Desktop shortcut \"{sc_name}\" has been created (the official Store package is untouched and you can remove it anytime).\n\
+Double-click the Desktop shortcut anytime to launch with the theme enabled.\n\n\
+Launch ChatGPT now?"
+                ),
+            };
+            let choice = show_notice(&installed_msg, MB_YESNO | MB_ICONINFORMATION);
             if choice == IDYES {
                 // Launch the freshly installed standalone executable in its own detached process
                 // and exit the installer immediately so the downloaded EXE is not held open and
                 // Windows foreground activation is cleanly handed to ChatGPT.
                 if let Err(err) = spawn_installed_launcher(Path::new(&meta.exe)) {
                     write_log(&format!("post-install-spawn-error: {err:#}"));
-                    show_notice(
-                        &format!(
-                            "{}\n\n您可稍后双击桌面「什亭之匣 · ChatGPT」重新启动。",
-                            format_actionable_error("启动失败", &err)
+                    let base = format_actionable_error(lang, ErrorKind::LaunchFailed, &err);
+                    let msg = match lang {
+                        UiLang::Zh => {
+                            format!("{base}\n\n您可稍后双击桌面「{sc_name}」重新启动。")
+                        }
+                        UiLang::Ja => format!(
+                            "{base}\n\nあとからデスクトップの「{sc_name}」をダブルクリックして起動できます。"
                         ),
-                        MB_OK | MB_ICONWARNING,
-                    );
+                        UiLang::En => format!(
+                            "{base}\n\nYou can double-click \"{sc_name}\" on the Desktop later to launch."
+                        ),
+                    };
+                    show_notice(&msg, MB_OK | MB_ICONWARNING);
                     std::process::exit(1);
                 }
             }
@@ -624,7 +757,7 @@ fn main() {
         Err(err) => {
             write_log(&format!("install-error: {err:#}"));
             show_notice(
-                &format_actionable_error("安装失败", &err),
+                &format_actionable_error(lang, ErrorKind::InstallFailed, &err),
                 MB_OK | MB_ICONWARNING,
             );
             std::process::exit(1);
@@ -697,5 +830,22 @@ mod tests {
         assert!(parse_cli_args(["exe", "--wait-extra"]).is_err());
         assert!(parse_cli_args(["exe", "--wait-extra", "abc"]).is_err());
         assert!(parse_cli_args(["exe", "--wait-extra=NaN"]).is_err());
+    }
+
+    #[test]
+    fn actionable_error_preserves_full_chain_in_all_languages() {
+        let err = anyhow!("inner root cause").context("outer context");
+        for lang in [UiLang::Zh, UiLang::Ja, UiLang::En] {
+            let formatted = format_actionable_error(lang, ErrorKind::LaunchFailed, &err);
+            assert!(formatted.contains("outer context"));
+            assert!(formatted.contains("inner root cause"));
+            assert!(!cli_help_text(lang).is_empty());
+        }
+        let denied = anyhow!("os error 5: Access is denied");
+        for lang in [UiLang::Zh, UiLang::Ja, UiLang::En] {
+            let formatted = format_actionable_error(lang, ErrorKind::InstallFailed, &denied);
+            assert!(formatted.contains("os error 5: Access is denied"));
+            assert!(formatted.contains("icacls"));
+        }
     }
 }

@@ -17,9 +17,102 @@ pub const STORE_PACKAGE_NAME: &str = "OpenAI.Codex";
 pub const STORE_PACKAGE_FAMILY: &str = "OpenAI.Codex_2p2nqsd0c76g0";
 pub const MUTEX_NAME: &str = r"Local\ShittimChestCodexV1";
 pub const BRING_TO_FRONT_EVENT_NAME: &str = r"Local\ShittimChestCodexBringToFrontV1";
-pub const SHORTCUT_FILENAME: &str = "什亭之匣 · ChatGPT.lnk";
+pub const SHORTCUT_FILENAME_ZH: &str = "什亭之匣 · ChatGPT.lnk";
+pub const SHORTCUT_FILENAME_JA: &str = "シッテムの箱 · ChatGPT.lnk";
+pub const SHORTCUT_FILENAME_EN: &str = "Shittim Chest · ChatGPT.lnk";
+pub const ALL_SHORTCUT_FILENAMES: [&str; 3] = [
+    SHORTCUT_FILENAME_ZH,
+    SHORTCUT_FILENAME_JA,
+    SHORTCUT_FILENAME_EN,
+];
 pub const INSTALLED_EXE_NAME: &str = "codex-shittim-chest.exe";
-pub const DIALOG_TITLE: &str = "什亭之匣 · ChatGPT (Codex)";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiLang {
+    Zh,
+    Ja,
+    En,
+}
+
+/// Maps a Win32 LANGID (from `GetUserDefaultUILanguage`) to `UiLang` via primary language ID (`lang_id & 0x03FF`).
+/// `0x04` (LANG_CHINESE) -> `Zh`, `0x11` (LANG_JAPANESE) -> `Ja`, all others -> `En`.
+pub fn lang_from_win32_lang_id(lang_id: u16) -> UiLang {
+    match lang_id & 0x03FF {
+        0x04 => UiLang::Zh,
+        0x11 => UiLang::Ja,
+        _ => UiLang::En,
+    }
+}
+
+/// Parses a BCP-47 / POSIX locale tag (e.g. `zh-CN`, `ja_JP.UTF-8`, `en-US`) into `UiLang`.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_lang_tag(tag: &str) -> UiLang {
+    let trimmed = tag.trim();
+    if trimmed.is_empty() {
+        return UiLang::En;
+    }
+    let primary = trimmed
+        .split(|c| matches!(c, '-' | '_' | '.' | '@'))
+        .next()
+        .unwrap_or("");
+    if primary.eq_ignore_ascii_case("zh") {
+        UiLang::Zh
+    } else if primary.eq_ignore_ascii_case("ja") {
+        UiLang::Ja
+    } else {
+        UiLang::En
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn detect_ui_lang() -> UiLang {
+    let lang_id = unsafe { GetUserDefaultUILanguage() };
+    lang_from_win32_lang_id(lang_id)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn detect_ui_lang() -> UiLang {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = env::var(key) {
+            if !val.trim().is_empty() {
+                return parse_lang_tag(&val);
+            }
+        }
+    }
+    UiLang::En
+}
+
+pub fn shortcut_filename(lang: UiLang) -> &'static str {
+    match lang {
+        UiLang::Zh => SHORTCUT_FILENAME_ZH,
+        UiLang::Ja => SHORTCUT_FILENAME_JA,
+        UiLang::En => SHORTCUT_FILENAME_EN,
+    }
+}
+
+pub fn shortcut_display_name(lang: UiLang) -> &'static str {
+    match lang {
+        UiLang::Zh => "什亭之匣 · ChatGPT",
+        UiLang::Ja => "シッテムの箱 · ChatGPT",
+        UiLang::En => "Shittim Chest · ChatGPT",
+    }
+}
+
+pub fn shortcut_description(lang: UiLang) -> &'static str {
+    match lang {
+        UiLang::Zh => "什亭之匣 · ChatGPT / Codex 桌面端零改包主题启动器",
+        UiLang::Ja => "シッテムの箱 · ChatGPT / Codex デスクトップ ゼロパッチテーマランチャー",
+        UiLang::En => "Shittim Chest Theme Launcher for ChatGPT / Codex Desktop (Zero-Patch)",
+    }
+}
+
+pub fn dialog_title(lang: UiLang) -> &'static str {
+    match lang {
+        UiLang::Zh => "什亭之匣 · ChatGPT (Codex)",
+        UiLang::Ja => "シッテムの箱 · ChatGPT (Codex)",
+        UiLang::En => "Shittim Chest · ChatGPT (Codex)",
+    }
+}
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -83,6 +176,7 @@ extern "system" {
     fn SetEvent(h_event: *mut c_void) -> i32;
     fn WaitForSingleObject(h_handle: *mut c_void, dw_milliseconds: u32) -> u32;
     fn GetLastError() -> u32;
+    fn GetUserDefaultUILanguage() -> u16;
     fn CloseHandle(h: *mut c_void) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
     fn GetFileAttributesW(lp_file_name: *const u16) -> u32;
@@ -144,7 +238,7 @@ pub fn attach_parent_console_if_available() {
 
 pub fn show_notice(message: &str, flags: u32) -> i32 {
     let text_w = to_wide_nul(message);
-    let title_w = to_wide_nul(DIALOG_TITLE);
+    let title_w = to_wide_nul(dialog_title(detect_ui_lang()));
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
@@ -246,8 +340,14 @@ pub fn spawn_installed_launcher(exe_path: &Path) -> Result<()> {
     if let Some(dir) = exe_path.parent() {
         cmd.current_dir(dir);
     }
-    cmd.spawn()
-        .with_context(|| format!("启动已安装的启动器失败：{}", exe_path.display()))?;
+    cmd.spawn().with_context(|| match detect_ui_lang() {
+        UiLang::Zh => format!("启动已安装的启动器失败：{}", exe_path.display()),
+        UiLang::Ja => format!(
+            "インストール済みランチャーの起動に失敗しました：{}",
+            exe_path.display()
+        ),
+        UiLang::En => format!("Failed to launch installed launcher: {}", exe_path.display()),
+    })?;
     Ok(())
 }
 
@@ -734,9 +834,11 @@ $running = @(
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         write_log(&format!("locate_store_chatgpt failed: {}", stderr.trim()));
-        return Err(anyhow!(
-            "未检测到有效的微软商店版 ChatGPT / Codex 安装包。"
-        ));
+        return Err(anyhow!(match detect_ui_lang() {
+            UiLang::Zh => "未检测到有效的微软商店版 ChatGPT / Codex 安装包。",
+            UiLang::Ja => "有効な Microsoft Store 版 ChatGPT / Codex パッケージが見つかりませんでした。",
+            UiLang::En => "No valid Microsoft Store ChatGPT / Codex package was detected.",
+        }));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let trimmed = text.trim_start_matches('\u{feff}').trim();
@@ -759,17 +861,25 @@ pub fn desktop_dir() -> Result<PathBuf> {
         .output()
         .context("resolve Windows Desktop folder")?;
     if !output.status.success() {
-        return Err(anyhow!("无法获取 Windows 桌面目录。"));
+        return Err(anyhow!(match detect_ui_lang() {
+            UiLang::Zh => "无法获取 Windows 桌面目录。",
+            UiLang::Ja => "Windows デスクトップフォルダを取得できませんでした。",
+            UiLang::En => "Failed to resolve Windows Desktop folder.",
+        }));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let trimmed = text.trim_start_matches('\u{feff}').trim();
     if trimmed.is_empty() {
-        return Err(anyhow!("桌面目录为空。"));
+        return Err(anyhow!(match detect_ui_lang() {
+            UiLang::Zh => "桌面目录为空。",
+            UiLang::Ja => "デスクトップフォルダのパスが空です。",
+            UiLang::En => "Desktop folder path is empty.",
+        }));
     }
     Ok(PathBuf::from(trimmed))
 }
 
-pub fn create_desktop_shortcut(shortcut_path: &Path, target_exe: &Path) -> Result<()> {
+pub fn create_desktop_shortcut(shortcut_path: &Path, target_exe: &Path, lang: UiLang) -> Result<()> {
     let ps = r#"
 $ErrorActionPreference = 'Stop'
 $ws = New-Object -ComObject WScript.Shell
@@ -778,7 +888,7 @@ $s.TargetPath = $env:SC_EXE
 $s.Arguments = '--launch'
 $s.WorkingDirectory = $env:SC_CWD
 $s.IconLocation = $env:SC_EXE + ',0'
-$s.Description = 'Shittim Chest Theme Launcher for ChatGPT / Codex Desktop (Zero-Patch)'
+$s.Description = $env:SC_DESC
 $s.Save()
 "#;
     let encoded = encode_ps_utf16le(ps);
@@ -792,11 +902,16 @@ $s.Save()
         .env("SC_LNK", shortcut_path)
         .env("SC_EXE", target_exe)
         .env("SC_CWD", cwd)
+        .env("SC_DESC", shortcut_description(lang))
         .creation_flags(CREATE_NO_WINDOW)
         .status()
         .context("create Desktop shortcut")?;
     if !status.success() {
-        return Err(anyhow!("创建桌面快捷方式失败。"));
+        return Err(anyhow!(match lang {
+            UiLang::Zh => "创建桌面快捷方式失败。",
+            UiLang::Ja => "デスクトップショートカットの作成に失敗しました。",
+            UiLang::En => "Failed to create Desktop shortcut.",
+        }));
     }
     Ok(())
 }
@@ -811,7 +926,34 @@ pub struct InstallMeta {
     pub verified_package: String,
 }
 
+fn collect_uninstall_shortcut_candidates(
+    meta_shortcut: Option<&str>,
+    desktop: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut raw = Vec::new();
+    if let Some(sc) = meta_shortcut {
+        if !sc.trim().is_empty() {
+            raw.push(PathBuf::from(sc));
+        }
+    }
+    if let Some(desk) = desktop {
+        for name in ALL_SHORTCUT_FILENAMES {
+            raw.push(desk.join(name));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for path in raw {
+        let key = normalize_win_path_key(&path);
+        if seen.insert(key) {
+            out.push(path);
+        }
+    }
+    out
+}
+
 pub fn install_self() -> Result<InstallMeta> {
+    let lang = detect_ui_lang();
     let spec = locate_store_chatgpt()?;
     let current = env::current_exe().context("resolve current executable path")?;
     let target_dir = install_dir();
@@ -822,17 +964,38 @@ pub fn install_self() -> Result<InstallMeta> {
     if normalize_win_path_key(&current) != normalize_win_path_key(&target_exe) {
         if let Err(err) = fs::copy(&current, &target_exe) {
             // If an older copy is running or locked, surface a clear actionable message.
-            return Err(anyhow!(
-                "无法更新已安装的启动器文件（{}）：{}\n请先退出正在运行的什亭之匣 / ChatGPT 后重试。",
-                target_exe.display(),
-                err
-            ));
+            return Err(anyhow!(match lang {
+                UiLang::Zh => format!(
+                    "无法更新已安装的启动器文件（{}）：{}\n请先退出正在运行的什亭之匣 / ChatGPT 后重试。",
+                    target_exe.display(),
+                    err
+                ),
+                UiLang::Ja => format!(
+                    "インストール済みランチャーを更新できません（{}）：{}\n実行中のシッテムの箱 / ChatGPT を終了してから再試行してください。",
+                    target_exe.display(),
+                    err
+                ),
+                UiLang::En => format!(
+                    "Unable to update installed launcher ({}): {}\nPlease exit running Shittim Chest / ChatGPT and try again.",
+                    target_exe.display(),
+                    err
+                ),
+            }));
         }
     }
 
     let desktop = desktop_dir()?;
-    let shortcut_path = desktop.join(SHORTCUT_FILENAME);
-    create_desktop_shortcut(&shortcut_path, &target_exe)?;
+    let shortcut_path = desktop.join(shortcut_filename(lang));
+    create_desktop_shortcut(&shortcut_path, &target_exe, lang)?;
+
+    // Remove older shortcuts created under other UI languages so the Desktop never gets duplicate icons.
+    let new_shortcut_key = normalize_win_path_key(&shortcut_path);
+    for other_name in ALL_SHORTCUT_FILENAMES {
+        let candidate = desktop.join(other_name);
+        if normalize_win_path_key(&candidate) != new_shortcut_key && candidate.is_file() {
+            let _ = fs::remove_file(&candidate);
+        }
+    }
 
     let meta = InstallMeta {
         version: ADAPTER_VERSION.to_string(),
@@ -851,36 +1014,40 @@ pub fn install_self() -> Result<InstallMeta> {
 }
 
 pub fn uninstall_self(purge_config: bool) -> Result<Vec<String>> {
+    let lang = detect_ui_lang();
     let mut notes = Vec::new();
     let meta_path = install_meta_path();
-    let mut candidates = Vec::new();
-    if let Ok(raw) = fs::read_to_string(&meta_path) {
-        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(sc) = val.get("shortcut").and_then(|v| v.as_str()) {
-                candidates.push(PathBuf::from(sc));
-            }
-        }
-    }
-    if let Ok(desk) = desktop_dir() {
-        candidates.push(desk.join(SHORTCUT_FILENAME));
-    }
+    let meta_shortcut = fs::read_to_string(&meta_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|val| {
+            val.get("shortcut")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+        });
+    let desk = desktop_dir().ok();
+    let candidates = collect_uninstall_shortcut_candidates(meta_shortcut.as_deref(), desk.as_deref());
 
-    let mut seen = std::collections::HashSet::new();
     for path in candidates {
-        let key = normalize_win_path_key(&path);
-        if !seen.insert(key) {
-            continue;
-        }
-        if path.is_file() {
-            if fs::remove_file(&path).is_ok() {
-                notes.push(format!("已删除快捷方式：{}", path.display()));
-            }
+        if path.is_file() && fs::remove_file(&path).is_ok() {
+            notes.push(match lang {
+                UiLang::Zh => format!("已删除快捷方式：{}", path.display()),
+                UiLang::Ja => format!("ショートカットを削除しました：{}", path.display()),
+                UiLang::En => format!("Removed shortcut: {}", path.display()),
+            });
         }
     }
 
     if meta_path.is_file() {
         let _ = fs::remove_file(&meta_path);
-        notes.push(format!("已删除安装元数据：{}", meta_path.display()));
+        notes.push(match lang {
+            UiLang::Zh => format!("已删除安装元数据：{}", meta_path.display()),
+            UiLang::Ja => format!(
+                "インストールメタデータを削除しました：{}",
+                meta_path.display()
+            ),
+            UiLang::En => format!("Removed install metadata: {}", meta_path.display()),
+        });
     }
 
     let current = env::current_exe().ok();
@@ -891,24 +1058,49 @@ pub fn uninstall_self(purge_config: bool) -> Result<Vec<String>> {
         .unwrap_or(false);
     if installed_exe.is_file() && !is_self_installed {
         if fs::remove_file(&installed_exe).is_ok() {
-            notes.push(format!("已删除安装程序：{}", installed_exe.display()));
+            notes.push(match lang {
+                UiLang::Zh => format!("已删除安装程序：{}", installed_exe.display()),
+                UiLang::Ja => format!(
+                    "インストール済み実行ファイルを削除しました：{}",
+                    installed_exe.display()
+                ),
+                UiLang::En => format!("Removed installed executable: {}", installed_exe.display()),
+            });
         }
         let _ = fs::remove_dir(install_dir());
     } else if is_self_installed {
-        notes.push(format!(
-            "当前正从安装目录运行，如需彻底删除可执行文件请关闭后手动删除：{}",
-            installed_exe.display()
-        ));
+        notes.push(match lang {
+            UiLang::Zh => format!(
+                "当前正从安装目录运行，如需彻底删除可执行文件请关闭后手动删除：{}",
+                installed_exe.display()
+            ),
+            UiLang::Ja => format!(
+                "インストール先ディレクトリから実行中のため、実行ファイルを完全に削除するには終了後に手動で削除してください：{}",
+                installed_exe.display()
+            ),
+            UiLang::En => format!(
+                "Currently running from the install directory. Close this app and manually delete the executable if needed: {}",
+                installed_exe.display()
+            ),
+        });
     }
 
     let cfg_path = default_config_path();
     if purge_config {
         if cfg_path.is_file() {
             let _ = fs::remove_file(&cfg_path);
-            notes.push(format!("已清除用户配置：{}", cfg_path.display()));
+            notes.push(match lang {
+                UiLang::Zh => format!("已清除用户配置：{}", cfg_path.display()),
+                UiLang::Ja => format!("ユーザー設定を削除しました：{}", cfg_path.display()),
+                UiLang::En => format!("Removed user config: {}", cfg_path.display()),
+            });
         }
     } else {
-        notes.push(format!("已保留用户配置：{}", cfg_path.display()));
+        notes.push(match lang {
+            UiLang::Zh => format!("已保留用户配置：{}", cfg_path.display()),
+            UiLang::Ja => format!("ユーザー設定を保持しました：{}", cfg_path.display()),
+            UiLang::En => format!("Preserved user config: {}", cfg_path.display()),
+        });
     }
 
     Ok(notes)
@@ -987,5 +1179,47 @@ mod tests {
             r"C:\Users\Demo\Downloads\WindowsApps\OpenAI.Codex_1.2026.120.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
             pf
         ));
+    }
+
+    #[test]
+    fn ui_lang_detection_and_tag_parsing() {
+        assert_eq!(lang_from_win32_lang_id(0x0804), UiLang::Zh); // zh-CN
+        assert_eq!(lang_from_win32_lang_id(0x0404), UiLang::Zh); // zh-TW
+        assert_eq!(lang_from_win32_lang_id(0x0C04), UiLang::Zh); // zh-HK
+        assert_eq!(lang_from_win32_lang_id(0x0411), UiLang::Ja); // ja-JP
+        assert_eq!(lang_from_win32_lang_id(0x0409), UiLang::En); // en-US
+        assert_eq!(lang_from_win32_lang_id(0x0412), UiLang::En); // ko-KR -> En
+        assert_eq!(lang_from_win32_lang_id(0x040C), UiLang::En); // fr-FR -> En
+        assert_eq!(lang_from_win32_lang_id(0x0000), UiLang::En);
+
+        assert_eq!(parse_lang_tag("zh"), UiLang::Zh);
+        assert_eq!(parse_lang_tag("zh-CN"), UiLang::Zh);
+        assert_eq!(parse_lang_tag("zh_TW.UTF-8"), UiLang::Zh);
+        assert_eq!(parse_lang_tag("ZH-Hans"), UiLang::Zh);
+        assert_eq!(parse_lang_tag("ja"), UiLang::Ja);
+        assert_eq!(parse_lang_tag("ja-JP"), UiLang::Ja);
+        assert_eq!(parse_lang_tag("ja_JP.UTF-8"), UiLang::Ja);
+        assert_eq!(parse_lang_tag("en-US"), UiLang::En);
+        assert_eq!(parse_lang_tag("ko-KR"), UiLang::En);
+        assert_eq!(parse_lang_tag("fr_FR.UTF-8"), UiLang::En);
+        assert_eq!(parse_lang_tag("C"), UiLang::En);
+        assert_eq!(parse_lang_tag(""), UiLang::En);
+    }
+
+    #[test]
+    fn uninstall_shortcut_candidates_cover_all_three_languages() {
+        let desk = Path::new(r"C:\Users\Demo\Desktop");
+        let list = collect_uninstall_shortcut_candidates(
+            Some(r"C:\Users\Demo\Desktop\Shittim Chest · ChatGPT.lnk"),
+            Some(desk),
+        );
+        assert_eq!(list.len(), 3);
+        let names: Vec<String> = list
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        assert!(names.contains(&SHORTCUT_FILENAME_ZH.to_string()));
+        assert!(names.contains(&SHORTCUT_FILENAME_JA.to_string()));
+        assert!(names.contains(&SHORTCUT_FILENAME_EN.to_string()));
     }
 }

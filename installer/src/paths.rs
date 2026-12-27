@@ -16,6 +16,75 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const PLUGIN_ID: &str = "antigravity-shittim-chest";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiLang {
+    Zh,
+    Ja,
+    En,
+}
+
+impl UiLang {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Zh => "zh",
+            Self::Ja => "ja",
+            Self::En => "en",
+        }
+    }
+
+    pub fn pick<'a>(self, zh: &'a str, ja: &'a str, en: &'a str) -> &'a str {
+        match self {
+            Self::Zh => zh,
+            Self::Ja => ja,
+            Self::En => en,
+        }
+    }
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_ui_lang(raw: &str) -> UiLang {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.starts_with("zh") {
+        UiLang::Zh
+    } else if lower.starts_with("ja") {
+        UiLang::Ja
+    } else {
+        UiLang::En
+    }
+}
+
+pub fn detect_system_ui_lang() -> UiLang {
+    #[cfg(target_os = "windows")]
+    {
+        extern "system" {
+            fn GetUserDefaultUILanguage() -> u16;
+        }
+        let lang_id = unsafe { GetUserDefaultUILanguage() };
+        match lang_id & 0x03FF {
+            0x04 => UiLang::Zh,
+            0x11 => UiLang::Ja,
+            _ => UiLang::En,
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            if let Ok(val) = env::var(key) {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    return parse_ui_lang(trimmed);
+                }
+            }
+        }
+        UiLang::En
+    }
+}
+
+/// 读取界面语言：严格跟随操作系统显示语言（不读取 Antigravity 内部 agy.locale）
+pub fn detect_antigravity_host_ui_lang() -> UiLang {
+    detect_system_ui_lang()
+}
+
 pub fn binary_file_name() -> &'static str {
     if cfg!(windows) {
         "ag-shittim-chest.exe"
@@ -279,7 +348,15 @@ pub fn detect_asar_path(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(first) = candidates.into_iter().next() {
         return Ok(first);
     }
-    bail!("未能探测到 Antigravity 的 app.asar 路径，请使用 --asar 显式指定")
+    let lang = detect_system_ui_lang();
+    bail!(
+        "{}",
+        lang.pick(
+            "未能探测到 Antigravity 的 app.asar 路径，请使用 --asar 显式指定",
+            "Antigravity の app.asar パスを検出できませんでした。--asar で明示的に指定してください",
+            "Could not detect Antigravity's app.asar path. Please specify it explicitly with --asar",
+        )
+    )
 }
 
 /// 根据 app.asar 路径反推 Antigravity 主程序可执行文件
@@ -593,6 +670,7 @@ pub fn wait_for_pid_exit(pid: u32, timeout: Duration) -> bool {
 
 /// 关闭 Antigravity 释放锁后，若存在待应用的 staged ASAR，尝试在重启前完成流式原子替换
 fn apply_pending_staged_asar_before_relaunch<F: Fn(&str)>(asar_path: &Path, log: &F) {
+    let lang = detect_system_ui_lang();
     let mut candidates = vec![Path::new(&format!("{}.shittim-staged", asar_path.display())).to_path_buf()];
     if let Ok(root) = plugin_root() {
         candidates.insert(0, crate::patcher::staged_asar_path_in_plugin(&root));
@@ -601,7 +679,15 @@ fn apply_pending_staged_asar_before_relaunch<F: Fn(&str)>(asar_path: &Path, log:
         if !staged.exists() {
             continue;
         }
-        log(&format!("[重启] 正在应用暂存的 ASAR 引导补丁: {}", staged.display()));
+        log(&format!(
+            "{} {}",
+            lang.pick(
+                "[重启] 正在应用暂存的 ASAR 引导补丁:",
+                "[再起動] ステージング済みの ASAR ブートパッチを適用しています:",
+                "[Relaunch] Applying staged ASAR loader patch:",
+            ),
+            staged.display()
+        ));
         if let Ok(sha256) = crate::patcher::apply_staged_asar_file(
             asar_path,
             &staged,
@@ -613,7 +699,11 @@ fn apply_pending_staged_asar_before_relaunch<F: Fn(&str)>(asar_path: &Path, log:
                 state.last_repaired_fingerprint = Some(sha256);
                 let _ = crate::plugin::write_state(&root, &state);
             }
-            log("[重启] 暂存 ASAR 引导补丁已生效。");
+            log(lang.pick(
+                "[重启] 暂存 ASAR 引导补丁已生效。",
+                "[再起動] ステージング済みの ASAR ブートパッチを適用しました。",
+                "[Relaunch] Staged ASAR loader patch applied.",
+            ));
             return;
         }
     }
@@ -687,8 +777,13 @@ fn wait_windows_image_exit(image_name: &str, timeout: Duration) -> bool {
 
 /// 重启 Antigravity 客户端（仅在用户明确允许重启时调用，绝不在 --no-relaunch 模式下调用）
 pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<bool> {
+    let lang = detect_system_ui_lang();
     let Some(exe) = detect_antigravity_executable(asar_path) else {
-        log("[提示] 未找到 Antigravity 主程序，请手动重启 Antigravity 生效。");
+        log(lang.pick(
+            "[提示] 未找到 Antigravity 主程序，请手动重启 Antigravity 生效。",
+            "[情報] Antigravity 実行ファイルが見つかりませんでした。変更を反映するため手動で Antigravity を再起動してください。",
+            "[Info] Antigravity executable not found. Please restart Antigravity manually to apply changes.",
+        ));
         return Ok(false);
     };
 
@@ -696,7 +791,11 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
     {
         const IMAGE: &str = "Antigravity.exe";
         if is_windows_image_running(IMAGE) {
-            log("[重启] 正在关闭运行中的 Antigravity 窗口...");
+            log(lang.pick(
+                "[重启] 正在关闭运行中的 Antigravity 窗口...",
+                "[再起動] 実行中の Antigravity ウィンドウを終了しています...",
+                "[Relaunch] Closing running Antigravity windows...",
+            ));
             // 1. 优先优雅发送 WM_CLOSE，避免先杀 GPU/渲染子进程在桌面留下黑块死窗
             let _ = Command::new("taskkill")
                 .args(["/IM", IMAGE])
@@ -720,7 +819,11 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
             }
 
             if !exited {
-                log("[提示] 仍有旧 Antigravity 进程未退出（可能以更高权限运行），已跳过自动启动以防黑屏冲突；请从系统托盘完全退出后手动打开。");
+                log(lang.pick(
+                    "[提示] 仍有旧 Antigravity 进程未退出（可能以更高权限运行），已跳过自动启动以防黑屏冲突；请从系统托盘完全退出后手动打开。",
+                    "[情報] 以前の Antigravity プロセスが終了していません（管理者権限で実行されている可能性があります）。画面競合を防ぐため自動起動をスキップしました。システムトレイから完全に終了してから手動で起動してください。",
+                    "[Info] An older Antigravity process is still running (possibly elevated). Skipped auto-launch to prevent black-screen conflicts; please exit it completely from the system tray and launch manually.",
+                ));
                 return Ok(false);
             }
             // 额外留出 250ms 供 DWM 与文件句柄彻底回收
@@ -728,14 +831,26 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
         }
 
         apply_pending_staged_asar_before_relaunch(asar_path, &log);
-        log(&format!("[重启] 正在后台独立启动 {}", exe.display()));
+        log(&format!(
+            "{} {}",
+            lang.pick(
+                "[重启] 正在后台独立启动",
+                "[再起動] バックグラウンドで独立起動しています:",
+                "[Relaunch] Launching detached in background:",
+            ),
+            exe.display()
+        ));
         spawn_detached_executable(&exe)?;
         Ok(true)
     }
 
     #[cfg(target_os = "macos")]
     {
-        log("[重启] 正在重启 Antigravity.app...");
+        log(lang.pick(
+            "[重启] 正在重启 Antigravity.app...",
+            "[再起動] Antigravity.app を再起動しています...",
+            "[Relaunch] Restarting Antigravity.app...",
+        ));
         let _ = Command::new("pkill")
             .args(["-x", "Antigravity"])
             .stdin(Stdio::null())
@@ -750,7 +865,11 @@ pub fn relaunch_antigravity<F: Fn(&str)>(asar_path: &Path, log: F) -> Result<boo
 
     #[cfg(target_os = "linux")]
     {
-        log("[重启] 正在重启 Antigravity...");
+        log(lang.pick(
+            "[重启] 正在重启 Antigravity...",
+            "[再起動] Antigravity を再起動しています...",
+            "[Relaunch] Restarting Antigravity...",
+        ));
         let _ = Command::new("pkill")
             .args(["-x", "antigravity"])
             .stdin(Stdio::null())
@@ -901,5 +1020,35 @@ mod tests {
             .expect("CreateToolhelp32Snapshot should succeed on Windows");
         assert!(self_pids.contains(&std::process::id()));
         assert!(!is_windows_image_running("__nonexistent_shittim_probe_99999__.exe"));
+    }
+
+    #[test]
+    fn parse_ui_lang_maps_zh_ja_and_falls_back_to_en() {
+        assert_eq!(UiLang::Zh.code(), "zh");
+        assert_eq!(UiLang::Ja.code(), "ja");
+        assert_eq!(UiLang::En.code(), "en");
+
+        assert_eq!(parse_ui_lang("zh"), UiLang::Zh);
+        assert_eq!(parse_ui_lang("zh-CN"), UiLang::Zh);
+        assert_eq!(parse_ui_lang("zh_TW"), UiLang::Zh);
+        assert_eq!(parse_ui_lang("zh-Hans"), UiLang::Zh);
+        assert_eq!(parse_ui_lang("ZH-HK"), UiLang::Zh);
+        assert_eq!(parse_ui_lang("  zh-SG  "), UiLang::Zh);
+
+        assert_eq!(parse_ui_lang("ja"), UiLang::Ja);
+        assert_eq!(parse_ui_lang("ja-JP"), UiLang::Ja);
+        assert_eq!(parse_ui_lang("JA_JP.UTF-8"), UiLang::Ja);
+
+        assert_eq!(parse_ui_lang("en"), UiLang::En);
+        assert_eq!(parse_ui_lang("en-US"), UiLang::En);
+        assert_eq!(parse_ui_lang("fr-FR"), UiLang::En);
+        assert_eq!(parse_ui_lang("ko-KR"), UiLang::En);
+        assert_eq!(parse_ui_lang(""), UiLang::En);
+        assert_eq!(parse_ui_lang("   "), UiLang::En);
+    }
+
+    #[test]
+    fn host_ui_lang_follows_system_language_only() {
+        assert_eq!(detect_antigravity_host_ui_lang(), detect_system_ui_lang());
     }
 }

@@ -7,46 +7,46 @@
   <script src="/preload.js"></script>
   <style>
     :root {
-      --panel-bg: rgba(250, 253, 255, 0.96);
-      --panel-border: rgba(18, 138, 250, 0.34);
-      --row-bg: rgba(238, 247, 255, 0.85);
-      --row-border: rgba(18, 138, 250, 0.22);
-      --accent: #128AFA;
-      --accent-strong: #0B6ED6;
-      --accent-sub: #FF88BC;
-      --accent-soft: rgba(18, 138, 250, 0.12);
-      --text-primary: #132844;
-      --text-secondary: #436185;
-      --text-muted: #728CA8;
-      --text-on-accent: #FFFFFF;
-      --top-bar: linear-gradient(90deg, #128AFA 0%, #4DC2FF 72%, #FF88BC 100%);
-      --header-scrim: linear-gradient(90deg, rgba(236, 248, 255, 0.84) 0%, rgba(255, 248, 252, 0.44) 56%, rgba(236, 248, 255, 0.80) 100%);
-      --btn-shadow: 0 2px 0 #0B63C4;
+      --sc-panel-bg: rgba(250, 253, 255, 0.96);
+      --sc-panel-border: rgba(18, 138, 250, 0.34);
+      --sc-row-bg: rgba(238, 247, 255, 0.85);
+      --sc-row-border: rgba(18, 138, 250, 0.22);
+      --sc-accent: #128AFA;
+      --sc-accent-strong: #0B6ED6;
+      --sc-accent-sub: #FF88BC;
+      --sc-accent-soft: rgba(18, 138, 250, 0.12);
+      --sc-text-primary: #132844;
+      --sc-text-secondary: #436185;
+      --sc-text-muted: #728CA8;
+      --sc-text-on-accent: #FFFFFF;
+      --sc-top-bar: linear-gradient(90deg, #128AFA 0%, #4DC2FF 72%, #FF88BC 100%);
+      --sc-header-scrim: linear-gradient(90deg, rgba(236, 248, 255, 0.84) 0%, rgba(255, 248, 252, 0.44) 56%, rgba(236, 248, 255, 0.80) 100%);
+      --sc-btn-shadow: 0 2px 0 #0B63C4;
     }
     :root[data-theme="night"] {
       color-scheme: dark;
-      --panel-bg: rgba(24, 18, 54, 0.98);
-      --panel-border: rgba(194, 168, 255, 0.34);
-      --row-bg: rgba(34, 25, 74, 0.78);
-      --row-border: rgba(194, 168, 255, 0.24);
-      --accent: #C2A8FF;
-      --accent-strong: #E1D4FF;
-      --accent-sub: #6EE7FF;
-      --accent-soft: rgba(194, 168, 255, 0.16);
-      --text-primary: #F3EEFF;
-      --text-secondary: #C4B8E4;
-      --text-muted: #8E82B4;
-      --text-on-accent: #140D2E;
-      --top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
-      --header-scrim: linear-gradient(90deg, rgba(22, 15, 52, 0.78) 0%, rgba(30, 20, 68, 0.42) 60%, rgba(22, 15, 52, 0.74) 100%);
-      --btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
+      --sc-panel-bg: rgba(24, 18, 54, 0.98);
+      --sc-panel-border: rgba(194, 168, 255, 0.34);
+      --sc-row-bg: rgba(34, 25, 74, 0.78);
+      --sc-row-border: rgba(194, 168, 255, 0.24);
+      --sc-accent: #C2A8FF;
+      --sc-accent-strong: #E1D4FF;
+      --sc-accent-sub: #6EE7FF;
+      --sc-accent-soft: rgba(194, 168, 255, 0.16);
+      --sc-text-primary: #F3EEFF;
+      --sc-text-secondary: #C4B8E4;
+      --sc-text-muted: #8E82B4;
+      --sc-text-on-accent: #140D2E;
+      --sc-top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
+      --sc-header-scrim: linear-gradient(90deg, rgba(22, 15, 52, 0.78) 0%, rgba(30, 20, 68, 0.42) 60%, rgba(22, 15, 52, 0.74) 100%);
+      --sc-btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       min-height: 100%;
-      background-color: var(--panel-bg);
-      color: var(--text-primary);
+      background-color: var(--sc-panel-bg);
+      color: var(--sc-text-primary);
       font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       user-select: none;
       overflow-x: hidden;
@@ -57,7 +57,7 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      background-color: var(--panel-bg);
+      background-color: var(--sc-panel-bg);
       background-repeat: no-repeat;
       background-position: right bottom;
       background-size: 152px auto;
@@ -71,7 +71,7 @@
       position: relative;
       flex-shrink: 0;
       overflow: hidden;
-      background: var(--row-bg);
+      background: var(--sc-row-bg);
     }
     .header-banner-img {
       position: absolute;
@@ -86,7 +86,7 @@
     .header-banner-scrim {
       position: absolute;
       inset: 0;
-      background: var(--header-scrim);
+      background: var(--sc-header-scrim);
       pointer-events: none;
     }
     .header-banner-bar {
@@ -95,7 +95,7 @@
       right: 0;
       bottom: 0;
       height: 2.5px;
-      background: var(--top-bar);
+      background: var(--sc-top-bar);
       pointer-events: none;
     }
     .header-inner {
@@ -110,7 +110,7 @@
     .schale-icon {
       width: 17px;
       height: 21px;
-      background-color: var(--accent-strong);
+      background-color: var(--sc-accent-strong);
       -webkit-mask-size: contain;
       mask-size: contain;
       -webkit-mask-repeat: no-repeat;
@@ -124,9 +124,9 @@
       font-size: 14px;
       font-weight: 700;
       letter-spacing: 0.4px;
-      color: var(--text-primary);
+      color: var(--sc-text-primary);
     }
-    .subtitle { font-size: 11px; color: var(--text-secondary); }
+    .subtitle { font-size: 11px; color: var(--sc-text-secondary); }
     .dev-badge {
       display: inline-block;
       margin-left: 5px;
@@ -134,9 +134,9 @@
       border-radius: 4px;
       font-size: 10px;
       font-weight: 700;
-      background: var(--accent-soft);
-      color: var(--accent-strong);
-      border: 1px solid var(--row-border);
+      background: var(--sc-accent-soft);
+      color: var(--sc-accent-strong);
+      border: 1px solid var(--sc-row-border);
       vertical-align: middle;
     }
     .panel-body {
@@ -152,7 +152,7 @@
       font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
       font-size: 10.5px;
       font-weight: 700;
-      color: var(--accent-strong);
+      color: var(--sc-accent-strong);
       letter-spacing: 0.8px;
       margin-bottom: 8px;
       padding: 2px 10px;
@@ -163,8 +163,8 @@
       position: absolute;
       inset: 0;
       z-index: -1;
-      background: var(--accent-soft);
-      border: 1px solid var(--row-border);
+      background: var(--sc-accent-soft);
+      border: 1px solid var(--sc-row-border);
       border-radius: 3px;
       transform: skewX(-12deg);
     }
@@ -176,19 +176,29 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: var(--row-bg);
-      border: 1px solid var(--row-border);
+      background: var(--sc-row-bg);
+      border: 1px solid var(--sc-row-border);
       border-radius: 6px;
       padding: 8px 11px;
       margin-bottom: 7px;
     }
+    :root[data-theme="night"] .row,
+    :root[data-theme="night"] .slider-wrap {
+      box-shadow: inset 0 1px 0 rgba(226, 210, 255, 0.08);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    :root[data-theme="night"] .row:hover,
+    :root[data-theme="night"] .slider-wrap:hover {
+      border-color: rgba(194, 168, 255, 0.42);
+      background: rgba(40, 29, 86, 0.82);
+    }
     .row-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .row-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
-    .row-desc { font-size: 11px; color: var(--text-secondary); line-height: 1.35; }
+    .row-title { font-size: 12.5px; font-weight: 600; color: var(--sc-text-primary); }
+    .row-desc { font-size: 11px; color: var(--sc-text-secondary); line-height: 1.35; }
     .btn {
-      border: 1px solid var(--accent);
-      background: var(--accent);
-      color: var(--text-on-accent);
+      border: 1px solid var(--sc-accent);
+      background: var(--sc-accent);
+      color: var(--sc-text-on-accent);
       padding: 6px 11px;
       border-radius: 5px;
       font-size: 11.5px;
@@ -196,20 +206,27 @@
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      box-shadow: var(--btn-shadow);
+      box-shadow: var(--sc-btn-shadow);
       transition: all 0.14s ease;
+    }
+    :root[data-theme="night"] .btn {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), var(--sc-btn-shadow);
     }
     .btn:hover { filter: brightness(1.06); }
     .btn:active { transform: translateY(1px); }
     .btn:disabled { opacity: 0.65; cursor: not-allowed; }
     .btn.is-off {
-      border-color: var(--row-border);
+      border-color: var(--sc-row-border);
       background: transparent;
-      color: var(--text-secondary);
+      color: var(--sc-text-secondary);
       box-shadow: none;
       font-weight: 600;
     }
-    .btn.is-off:hover { background: var(--accent-soft); color: var(--text-primary); border-color: var(--panel-border); }
+    :root[data-theme="night"] .btn.is-off {
+      background: rgba(20, 14, 46, 0.55);
+      box-shadow: none;
+    }
+    .btn.is-off:hover { background: var(--sc-accent-soft); color: var(--sc-text-primary); border-color: var(--sc-panel-border); }
     .seg-group {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -226,7 +243,7 @@
       isolation: isolate;
       border: none;
       background: transparent;
-      color: var(--text-secondary);
+      color: var(--sc-text-secondary);
       padding: 7px 6px;
       font-size: 11.5px;
       font-weight: 600;
@@ -240,22 +257,25 @@
       position: absolute;
       inset: 0 2px;
       z-index: -1;
-      background: var(--row-bg);
-      border: 1px solid var(--row-border);
+      background: var(--sc-row-bg);
+      border: 1px solid var(--sc-row-border);
       border-radius: 4px;
       transform: skewX(-12deg);
       transition: all 0.15s ease;
     }
-    .seg-btn:hover { color: var(--text-primary); }
-    .seg-btn:hover::before { background: var(--accent-soft); }
+    .seg-btn:hover { color: var(--sc-text-primary); }
+    .seg-btn:hover::before { background: var(--sc-accent-soft); }
     .seg-btn.active {
-      color: var(--text-on-accent);
+      color: var(--sc-text-on-accent);
       font-weight: 700;
     }
     .seg-btn.active::before {
-      border-color: var(--accent);
-      background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
-      box-shadow: var(--btn-shadow);
+      border-color: var(--sc-accent);
+      background: linear-gradient(100deg, var(--sc-accent) 0 85%, var(--sc-accent-sub) 85% 100%);
+      box-shadow: var(--sc-btn-shadow);
+    }
+    :root[data-theme="night"] .seg-btn.active::before {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 12px rgba(194, 168, 255, 0.28), var(--sc-btn-shadow);
     }
     .seg-btn-unleashed {
       grid-column: 1 / -1;
@@ -265,7 +285,7 @@
       gap: 5px;
       padding: 6px 10px;
       letter-spacing: 0.6px;
-      color: var(--text-primary);
+      color: var(--sc-text-primary);
     }
     .seg-btn-unleashed::before {
       border-color: rgba(255, 138, 61, 0.42);
@@ -290,7 +310,7 @@
       color: #ff9a3c !important;
       font-weight: 600;
     }
-    body:not(.dark) .anim-warn-text {
+    :root:not([data-theme="night"]) .anim-warn-text {
       color: #d94e00 !important;
     }
     .anim-warn-icon {
@@ -313,9 +333,9 @@
       font-size: 10px;
       font-weight: 700;
       line-height: 1.5;
-      border: 1px solid var(--row-border);
-      background: var(--accent-soft);
-      color: var(--text-secondary);
+      border: 1px solid var(--sc-row-border);
+      background: var(--sc-accent-soft);
+      color: var(--sc-text-secondary);
       white-space: nowrap;
     }
     .qw-status-badge.is-visible { display: inline-flex; }
@@ -324,14 +344,14 @@
       background: rgba(56, 217, 169, 0.14);
       color: #38d9a9;
     }
-    body:not(.dark) .qw-status-badge.is-running {
+    :root:not([data-theme="night"]) .qw-status-badge.is-running {
       border-color: rgba(12, 156, 108, 0.38);
       background: rgba(12, 156, 108, 0.12);
       color: #0b8a5f;
     }
     .slider-wrap {
-      background: var(--row-bg);
-      border: 1px solid var(--row-border);
+      background: var(--sc-row-bg);
+      border: 1px solid var(--sc-row-border);
       border-radius: 6px;
       padding: 8px 11px 6px;
       margin-bottom: 7px;
@@ -343,11 +363,11 @@
       font-size: 12px;
       font-weight: 600;
       margin-bottom: 5px;
-      color: var(--text-primary);
+      color: var(--sc-text-primary);
     }
     input[type="range"] {
       width: 100%;
-      accent-color: var(--accent);
+      accent-color: var(--sc-accent);
       cursor: pointer;
     }
     :root[data-theme="night"] input[type="range"] {
@@ -376,7 +396,7 @@
       justify-content: space-between;
       font-family: ui-monospace, Consolas, monospace;
       font-size: 9.5px;
-      color: var(--text-muted);
+      color: var(--sc-text-muted);
       margin-top: 2px;
     }
     .update-banner {
@@ -384,8 +404,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent);
+      background: var(--sc-accent-soft);
+      border: 1px solid var(--sc-accent);
       border-radius: 6px;
       padding: 9px 11px;
       margin-bottom: 8px;
@@ -394,11 +414,11 @@
     .update-banner-title {
       font-size: 12.5px;
       font-weight: 700;
-      color: var(--accent-strong);
+      color: var(--sc-accent-strong);
     }
     .update-banner-notes {
       font-size: 11px;
-      color: var(--text-secondary);
+      color: var(--sc-text-secondary);
       margin-top: 2px;
       line-height: 1.35;
       max-height: 44px;
@@ -418,20 +438,20 @@
       height: 29px;
       padding: 0 9px;
       border-radius: 5px;
-      border: 1px solid var(--row-border);
-      background: var(--panel-bg);
-      color: var(--text-primary);
+      border: 1px solid var(--sc-row-border);
+      background: var(--sc-panel-bg);
+      color: var(--sc-text-primary);
       font-size: 11.5px;
       font-family: ui-monospace, Consolas, monospace;
       outline: none;
       user-select: text;
       -webkit-user-select: text;
     }
-    .text-input:focus { border-color: var(--accent); }
+    .text-input:focus { border-color: var(--sc-accent); }
     .footer {
       text-align: right;
       font-size: 11px;
-      color: var(--text-muted);
+      color: var(--sc-text-muted);
       padding-top: 4px;
     }
     .fx-sub-wrap {
@@ -451,8 +471,8 @@
       gap: 10px;
       padding: 6px 10px;
       border-radius: 9px;
-      border: 1px solid var(--row-border);
-      background: var(--row-bg);
+      border: 1px solid var(--sc-row-border);
+      background: var(--sc-row-bg);
     }
     .fx-color-row.visible {
       display: flex;
@@ -461,7 +481,7 @@
       width: 34px;
       height: 24px;
       padding: 0;
-      border: 1px solid var(--row-border);
+      border: 1px solid var(--sc-row-border);
       border-radius: 6px;
       background: transparent;
       cursor: pointer;
@@ -469,7 +489,7 @@
     .fx-color-hex {
       font-family: ui-monospace, Consolas, monospace;
       font-size: 11.5px;
-      color: var(--text-secondary);
+      color: var(--sc-text-secondary);
     }
   </style>
 </head>
@@ -482,35 +502,35 @@
       <div class="header-inner">
         <div class="title-row">
           <div class="schale-icon" id="schaleIcon"></div>
-          <div class="title">SHITTIM CHEST OS // 控制面板</div>
+          <div class="title" data-i18n="headerTitle">SHITTIM CHEST OS // 控制面板</div>
         </div>
-        <div class="subtitle">快捷键：<span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.3</span><span id="devModeBadge" class="dev-badge" style="display:none;">DEV 热加载</span></div>
+        <div class="subtitle"><span data-i18n="shortcutPrefix">快捷键：</span><span id="shortcutLabel">Ctrl+Shift+A</span> · <span id="headerVersionLabel">v1.8.3</span><span id="devModeBadge" class="dev-badge" style="display:none;" data-i18n="devBadge">DEV 热加载</span></div>
       </div>
     </div>
 
     <div class="panel-body">
       <div class="section">
-        <div class="section-label">启动动画</div>
+        <div class="section-label" data-i18n="secBoot">启动动画</div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">自动播放启动动画</div>
-            <div class="row-desc">启动或新建窗口时自动显示启动动画</div>
+            <div class="row-title" data-i18n="bootTitle">自动播放启动动画</div>
+            <div class="row-desc" data-i18n="bootDesc">启动或新建窗口时自动显示启动动画</div>
           </div>
           <button class="btn" id="toggleBootBtn"></button>
         </div>
       </div>
 
       <div class="section">
-        <div class="section-label">主题与背景</div>
+        <div class="section-label" data-i18n="secTheme">主题与背景</div>
         <div class="seg-group" id="modeGroup">
-          <button class="seg-btn" data-mode="auto">跟随主题</button>
-          <button class="seg-btn" data-mode="day">指定白天</button>
-          <button class="seg-btn" data-mode="night">指定黑夜</button>
-          <button class="seg-btn" data-mode="off">关闭背景</button>
+          <button class="seg-btn" data-mode="auto" data-i18n="modeAuto">跟随主题</button>
+          <button class="seg-btn" data-mode="day" data-i18n="modeDay">指定白天</button>
+          <button class="seg-btn" data-mode="night" data-i18n="modeNight">指定黑夜</button>
+          <button class="seg-btn" data-mode="off" data-i18n="modeOff">关闭背景</button>
         </div>
         <div class="slider-wrap">
           <div class="slider-head">
-            <span>阿罗娜背景透明度（实时预览）</span>
+            <span data-i18n="bgOpacityLabel">阿罗娜背景透明度（实时预览）</span>
             <span id="opacityValue">60%</span>
           </div>
           <input type="range" id="opacityRange" min="5" max="100" step="1" />
@@ -518,7 +538,7 @@
         </div>
         <div class="slider-wrap">
           <div class="slider-head">
-            <span>UI 组件背景透明度（侧边栏 / 输入框 / 气泡）</span>
+            <span data-i18n="uiOpacityLabel">UI 组件背景透明度（侧边栏 / 输入框 / 气泡）</span>
             <span id="uiOpacityValue">88%</span>
           </div>
           <input type="range" id="uiOpacityRange" min="0" max="100" step="1" />
@@ -526,100 +546,100 @@
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">磨砂质感</div>
-            <div class="row-desc">标准为分层磨砂玻璃；轻量关闭模糊以获最高帧率</div>
+            <div class="row-title" data-i18n="glassTitle">磨砂质感</div>
+            <div class="row-desc" data-i18n="glassDesc">标准为分层磨砂玻璃；轻量关闭模糊以获最高帧率</div>
           </div>
           <button class="btn" id="toggleGlassBtn"></button>
         </div>
       </div>
 
       <div class="section">
-        <div class="section-label">对话外观与装饰</div>
+        <div class="section-label" data-i18n="secDecor">对话外观与装饰</div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">显示 Gemini 头像</div>
-            <div class="row-desc">在 AI 回复上方显示光环头像与斜切模型标签</div>
+            <div class="row-title" data-i18n="avatarTitle">显示 Arona/Plana 头像</div>
+            <div class="row-desc" data-i18n="avatarDesc">在 AI 回复上方显示光环头像与斜切模型标签</div>
           </div>
           <button class="btn" id="toggleAvatarBtn"></button>
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">自定义头像</div>
+            <div class="row-title" data-i18n="customAvatarTitle">自定义头像</div>
             <div class="row-desc" id="customAvatarDesc">开启本功能会禁用主题自带的头像</div>
           </div>
           <button class="btn is-off" id="toggleCustomAvatarBtn">未安装 · 前往下载</button>
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">界面与输入框手绘涂鸦</div>
-            <div class="row-desc">在底部输入框四周及二级菜单、设置与弹窗界面点缀手绘蜡笔涂鸦</div>
+            <div class="row-title" data-i18n="doodlesTitle">界面与输入框手绘涂鸦</div>
+            <div class="row-desc" data-i18n="doodlesDesc">在底部输入框四周及二级菜单、设置与弹窗界面点缀手绘蜡笔涂鸦</div>
           </div>
           <button class="btn" id="toggleDoodlesBtn"></button>
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">双翼徽章与几何装饰</div>
-            <div class="row-desc">显示顶栏日夜横幅、夏莱/联邦学生会双翼水印与几何角纹</div>
+            <div class="row-title" data-i18n="decorTitle">双翼徽章与几何装饰</div>
+            <div class="row-desc" data-i18n="decorDesc">显示顶栏日夜横幅、夏莱/联邦学生会双翼水印与几何角纹</div>
           </div>
           <button class="btn" id="toggleDecorBtn"></button>
         </div>
         <div class="slider-wrap">
           <div class="slider-head" style="margin-bottom:3px;">
-            <span>界面动效与性能</span>
+            <span data-i18n="animTitle">界面动效与性能</span>
           </div>
           <div class="row-desc" id="sidebarAnimDesc" style="margin-bottom:7px;">前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠</div>
           <div class="seg-group" id="sidebarAnimGroup" style="margin-bottom:2px;">
-            <button class="seg-btn" data-sidebar-anim="off">静态关闭</button>
-            <button class="seg-btn" data-sidebar-anim="lite">仅悬停</button>
-            <button class="seg-btn" data-sidebar-anim="smart">智能休眠</button>
-            <button class="seg-btn" data-sidebar-anim="full">仅后台休眠</button>
+            <button class="seg-btn" data-sidebar-anim="off" data-i18n="animOff">静态关闭</button>
+            <button class="seg-btn" data-sidebar-anim="lite" data-i18n="animLite">仅悬停</button>
+            <button class="seg-btn" data-sidebar-anim="smart" data-i18n="animSmart">智能休眠</button>
+            <button class="seg-btn" data-sidebar-anim="full" data-i18n="animFull">仅后台休眠</button>
             <button class="seg-btn seg-btn-unleashed" data-sidebar-anim="unleashed">
               <svg class="anim-warn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.6L14.8 13.8H1.2L8 1.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M8 5.6V9.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.7" r="0.85" fill="currentColor"/></svg>
-              <span>制约解除</span>
+              <span data-i18n="animUnleashed">制约解除</span>
             </button>
           </div>
         </div>
       </div>
 
       <div class="section">
-        <div class="section-label">鼠标特效与光标拖尾</div>
+        <div class="section-label" data-i18n="secFx">鼠标特效与光标拖尾</div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">启用蔚蓝档案鼠标特效</div>
-            <div class="row-desc">点击溶解圆环、碎片爆发与光标拖尾（WebGL2 优先，静止零占用）</div>
+            <div class="row-title" data-i18n="fxEnableTitle">启用蔚蓝档案鼠标特效</div>
+            <div class="row-desc" data-i18n="fxEnableDesc">点击溶解圆环、碎片爆发与光标拖尾（WebGL2 优先，静止零占用）</div>
           </div>
           <button class="btn" id="toggleCursorFxBtn"></button>
         </div>
         <div class="fx-sub-wrap" id="cursorFxSubWrap">
           <div class="row">
             <div class="row-info">
-              <div class="row-title">点击特效</div>
-              <div class="row-desc">点击界面时触发圆环扩散、中心光盘与几何碎片</div>
+              <div class="row-title" data-i18n="fxClickTitle">点击特效</div>
+              <div class="row-desc" data-i18n="fxClickDesc">点击界面时触发圆环扩散、中心光盘与几何碎片</div>
             </div>
             <button class="btn" id="toggleCursorClickBtn"></button>
           </div>
           <div class="row">
             <div class="row-info">
-              <div class="row-title">光标拖尾</div>
-              <div class="row-desc">沿鼠标滑动轨迹绘制渐隐光带</div>
+              <div class="row-title" data-i18n="fxTrailTitle">光标拖尾</div>
+              <div class="row-desc" data-i18n="fxTrailDesc">沿鼠标滑动轨迹绘制渐隐光带</div>
             </div>
             <button class="btn" id="toggleCursorTrailBtn"></button>
           </div>
           <div class="row">
             <div class="row-info">
-              <div class="row-title">常驻拖尾</div>
-              <div class="row-desc">关闭时按住拖动触发（还原游戏）；开启后移动鼠标即显示</div>
+              <div class="row-title" data-i18n="fxAlwaysTitle">常驻拖尾</div>
+              <div class="row-desc" data-i18n="fxAlwaysDesc">关闭时按住拖动触发（还原游戏）；开启后移动鼠标即显示</div>
             </div>
             <button class="btn" id="toggleCursorTrailAlwaysBtn"></button>
           </div>
           <div class="seg-group" id="cursorColorModeGroup">
-            <button class="seg-btn" data-fx-color="auto">跟随日夜</button>
-            <button class="seg-btn" data-fx-color="arona">经典蓝</button>
-            <button class="seg-btn" data-fx-color="plana">普拉娜紫</button>
-            <button class="seg-btn" data-fx-color="custom">自定义</button>
+            <button class="seg-btn" data-fx-color="auto" data-i18n="fxColorAuto">跟随日夜</button>
+            <button class="seg-btn" data-fx-color="arona" data-i18n="fxColorArona">经典蓝</button>
+            <button class="seg-btn" data-fx-color="plana" data-i18n="fxColorPlana">普拉娜紫</button>
+            <button class="seg-btn" data-fx-color="custom" data-i18n="fxColorCustom">自定义</button>
           </div>
           <div class="fx-color-row" id="cursorCustomColorRow">
-            <span class="row-title" style="font-size:12px;">自定义特效色</span>
+            <span class="row-title" style="font-size:12px;" data-i18n="fxCustomColorLabel">自定义特效色</span>
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="fx-color-hex" id="cursorCustomColorHex">#4ca7ff</span>
               <input type="color" class="fx-color-picker" id="cursorCustomColorInput" value="#4ca7ff" />
@@ -627,14 +647,14 @@
           </div>
           <div class="slider-wrap">
             <div class="slider-head">
-              <span>特效缩放</span>
+              <span data-i18n="fxScaleLabel">特效缩放</span>
               <span id="cursorScaleValue">100%</span>
             </div>
             <input type="range" id="cursorScaleRange" min="50" max="180" step="5" />
           </div>
           <div class="slider-wrap">
             <div class="slider-head">
-              <span>特效透明度</span>
+              <span data-i18n="fxOpacityLabel">特效透明度</span>
               <span id="cursorOpacityValue">90%</span>
             </div>
             <input type="range" id="cursorOpacityRange" min="20" max="100" step="1" />
@@ -643,11 +663,11 @@
       </div>
 
       <div class="section">
-        <div class="section-label">生态应用联动 · 什亭额度挂件</div>
+        <div class="section-label" data-i18n="secQuota">生态应用联动 · 什亭额度挂件</div>
         <div class="row">
           <div class="row-info">
             <div class="row-title qw-title-row">
-              <span>阿罗娜 / 普拉娜 桌面额度挂件</span>
+              <span data-i18n="qwTitle">阿罗娜 / 普拉娜 桌面额度挂件</span>
               <span class="qw-status-badge" id="quotaWidgetBadge"></span>
             </div>
             <div class="row-desc" id="quotaWidgetDesc">独立可选桌面伴生应用（不装不影响本主题）：自动同步日夜主题，实时查看额度与双语互动</div>
@@ -656,66 +676,500 @@
         </div>
         <div class="fx-sub-wrap" id="quotaWidgetSubWrap" style="display:none;">
           <div class="seg-group" id="quotaCharModeGroup" style="grid-template-columns:repeat(3,1fr);">
-            <button class="seg-btn" data-qw-char="auto">跟随日夜</button>
-            <button class="seg-btn" data-qw-char="arona">始终阿罗娜</button>
-            <button class="seg-btn" data-qw-char="plana">始终普拉娜</button>
+            <button class="seg-btn" data-qw-char="auto" data-i18n="qwCharAuto">跟随日夜</button>
+            <button class="seg-btn" data-qw-char="arona" data-i18n="qwCharArona">始终阿罗娜</button>
+            <button class="seg-btn" data-qw-char="plana" data-i18n="qwCharPlana">始终普拉娜</button>
           </div>
           <div class="seg-group" id="quotaDisplayModeGroup" style="grid-template-columns:repeat(2,1fr);margin-bottom:4px;">
-            <button class="seg-btn" data-qw-display="host">窗口内嵌显示</button>
-            <button class="seg-btn" data-qw-display="desktop">桌面常驻置顶</button>
+            <button class="seg-btn" data-qw-display="host" data-i18n="qwDisplayHost">窗口内嵌显示</button>
+            <button class="seg-btn" data-qw-display="desktop" data-i18n="qwDisplayDesktop">桌面常驻置顶</button>
           </div>
-          <div class="row-desc" style="padding:2px 4px 0;">更多详细设置（尺寸、双语语音、表情包、三端自启与额度监控）请在独立桌面挂件右键菜单或设置面板中调整。</div>
+          <div class="row-desc" style="padding:2px 4px 0;" data-i18n="qwMoreHint">更多详细设置（尺寸、双语语音、表情包、三端自启与额度监控）请在独立桌面挂件右键菜单或设置面板中调整。</div>
         </div>
       </div>
 
       <div class="section">
-        <div class="section-label">版本与自动更新</div>
+        <div class="section-label" data-i18n="secUpdate">版本与自动更新</div>
         <div class="update-banner" id="updatePendingBanner">
           <div class="row-info">
             <div class="update-banner-title" id="updatePendingTitle">新版本已就绪</div>
             <div class="update-banner-notes" id="updatePendingNotes"></div>
           </div>
-          <button class="btn" id="relaunchNowBtn">立即重启生效</button>
+          <button class="btn" id="relaunchNowBtn" data-i18n="relaunchNow">立即重启生效</button>
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">当前版本：<span id="currentVersionText">v1.8.3</span></div>
+            <div class="row-title"><span data-i18n="currentVerPrefix">当前版本：</span><span id="currentVersionText">v1.8.3</span></div>
             <div class="row-desc" id="updateStatusDesc">上次检查：尚未检查</div>
           </div>
           <button class="btn" id="checkUpdateBtn">检查更新</button>
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">ASAR 引导层：<span id="asarStatusText">检测中...</span></div>
+            <div class="row-title"><span data-i18n="asarPrefix">ASAR 引导层：</span><span id="asarStatusText">检测中...</span></div>
             <div class="row-desc" id="asarRepairDesc">客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）</div>
           </div>
           <button class="btn" id="repairAsarBtn">修复ASAR引导</button>
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">每 12 小时自动检查更新</div>
-            <div class="row-desc">后台静默拉取轻量主题包并弹窗提醒重启生效</div>
+            <div class="row-title" data-i18n="autoUpdateTitle">每 12 小时自动检查更新</div>
+            <div class="row-desc" data-i18n="autoUpdateDesc">后台静默拉取轻量主题包并弹窗提醒重启生效</div>
           </div>
           <button class="btn" id="toggleAutoUpdateBtn"></button>
         </div>
         <div class="row" style="flex-direction:column;align-items:stretch;gap:4px;">
           <div class="row-info">
-            <div class="row-title">GitHub 镜像前缀</div>
-            <div class="row-desc">留空使用系统代理直连；国内可填入加速前缀（如 https://gh-proxy.com/）</div>
+            <div class="row-title" data-i18n="mirrorTitle">GitHub 镜像前缀</div>
+            <div class="row-desc" data-i18n="mirrorDesc">留空使用系统代理直连；国内可填入加速前缀（如 https://gh-proxy.com/）</div>
           </div>
           <div class="mirror-row">
-            <input type="text" class="text-input" id="mirrorPrefixInput" placeholder="留空直连，如 https://gh-proxy.com/" />
-            <button class="btn" id="saveMirrorBtn">保存</button>
+            <input type="text" class="text-input" id="mirrorPrefixInput" data-i18n-placeholder="mirrorPlaceholder" placeholder="留空直连，如 https://gh-proxy.com/" />
+            <button class="btn" id="saveMirrorBtn" data-i18n="saveBtn">保存</button>
           </div>
         </div>
       </div>
 
-      <div class="footer">修改实时同步生效 · 也可按 Ctrl+Shift+A 呼出悬浮面板</div>
+      <div class="footer" data-i18n="footerHint">修改实时同步生效 · 也可按 Ctrl+Shift+A 呼出悬浮面板</div>
     </div>
   </div>
 
   <script>
     (function () {
+      const normalizeLocale = (raw) => {
+        const s = String(raw || "").trim().toLowerCase();
+        if (s.startsWith("zh")) return "zh";
+        if (s.startsWith("ja")) return "ja";
+        return "en";
+      };
+
+      const I18N = {
+        zh: {
+          pageTitle: "SHITTIM CHEST OS // 侧边栏控制面板",
+          headerTitle: "SHITTIM CHEST OS // 控制面板",
+          shortcutPrefix: "快捷键：",
+          devBadge: "DEV 热加载",
+          secBoot: "启动动画",
+          bootTitle: "自动播放启动动画",
+          bootDesc: "启动或新建窗口时自动显示启动动画",
+          secTheme: "主题与背景",
+          modeAuto: "跟随主题",
+          modeDay: "指定白天",
+          modeNight: "指定黑夜",
+          modeOff: "关闭背景",
+          bgOpacityLabel: "阿罗娜背景透明度（实时预览）",
+          uiOpacityLabel: "UI 组件背景透明度（侧边栏 / 输入框 / 气泡）",
+          glassTitle: "磨砂质感",
+          glassDesc: "标准为分层磨砂玻璃；轻量关闭模糊以获最高帧率",
+          glassStandard: "标准磨砂",
+          glassLite: "轻量无模糊",
+          secDecor: "对话外观与装饰",
+          avatarTitle: "显示 Arona/Plana 头像",
+          avatarDesc: "在 AI 回复上方显示光环头像与斜切模型标签",
+          customAvatarTitle: "自定义头像",
+          customAvatarDesc: "开启本功能会禁用主题自带的头像",
+          customAvatarDisabledDesc: "开启本功能会禁用主题自带的头像（请先在插件页启用对话头像插件）",
+          customAvatarNotInstalled: "未安装 · 前往下载",
+          pluginDisabled: "插件已禁用",
+          doodlesTitle: "界面与输入框手绘涂鸦",
+          doodlesDesc: "在底部输入框四周及二级菜单、设置与弹窗界面点缀手绘蜡笔涂鸦",
+          decorTitle: "双翼徽章与几何装饰",
+          decorDesc: "显示顶栏日夜横幅、夏莱/联邦学生会双翼水印与几何角纹",
+          animTitle: "界面动效与性能",
+          animOff: "静态关闭",
+          animLite: "仅悬停",
+          animSmart: "智能休眠",
+          animFull: "仅后台休眠",
+          animUnleashed: "制约解除",
+          animDescOff: "关闭侧栏漂移与首页徽标呼吸动效，保留静态装饰（常态 0% GPU）",
+          animDescLite: "侧栏仅指针悬停时播放漂移，首页徽标静态显示（非悬停 0% GPU）",
+          animDescSmart: "前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠（推荐）",
+          animDescFull: "前台全时流畅播放，仅窗口失焦或隐藏时暂停休眠",
+          animDescUnleashed: "完全解除所有限制，展示所有效果",
+          secFx: "鼠标特效与光标拖尾",
+          fxEnableTitle: "启用蔚蓝档案鼠标特效",
+          fxEnableDesc: "点击溶解圆环、碎片爆发与光标拖尾（WebGL2 优先，静止零占用）",
+          fxClickTitle: "点击特效",
+          fxClickDesc: "点击界面时触发圆环扩散、中心光盘与几何碎片",
+          fxTrailTitle: "光标拖尾",
+          fxTrailDesc: "沿鼠标滑动轨迹绘制渐隐光带",
+          fxAlwaysTitle: "常驻拖尾",
+          fxAlwaysDesc: "关闭时按住拖动触发（还原游戏）；开启后移动鼠标即显示",
+          fxAlwaysOn: "移动常驻",
+          fxAlwaysOff: "按住拖动",
+          fxColorAuto: "跟随日夜",
+          fxColorArona: "经典蓝",
+          fxColorPlana: "普拉娜紫",
+          fxColorCustom: "自定义",
+          fxCustomColorLabel: "自定义特效色",
+          fxScaleLabel: "特效缩放",
+          fxOpacityLabel: "特效透明度",
+          secQuota: "生态应用联动 · 什亭额度挂件",
+          qwTitle: "阿罗娜 / 普拉娜 桌面额度挂件",
+          qwDownloadBtn: "下载独立应用",
+          qwDescNotInstalled: "独立可选桌面伴生应用（不装不影响本主题）：自动同步日夜主题，实时查看额度与双语互动",
+          qwDescLegacyDisabled: "检测到旧版挂件插件已禁用，建议启用或升级至独立桌面应用",
+          qwBadgeLegacy: "旧版插件",
+          qwBtnEnabled: "挂件已启用",
+          qwBtnHidden: "挂件已隐藏",
+          qwBadgeRunning: "运行中",
+          qwBadgeConfigured: "已配置 · 未运行",
+          qwBadgeLinked: "已联动",
+          qwDescRunning: "独立桌面应用运行中，已与日夜主题自动联动 · 下方快捷调节实时热生效",
+          qwDescStandalone: "已检测到本机独立应用配置，下方快捷调节已持久化，启动桌面挂件后自动生效",
+          qwDescLinked: "已与挂件配置双向同步 · 快捷键 Ctrl+Alt+S 随时唤回",
+          qwCharAuto: "跟随日夜",
+          qwCharArona: "始终阿罗娜",
+          qwCharPlana: "始终普拉娜",
+          qwDisplayHost: "窗口内嵌显示",
+          qwDisplayDesktop: "桌面常驻置顶",
+          qwMoreHint: "更多详细设置（尺寸、双语语音、表情包、三端自启与额度监控）请在独立桌面挂件右键菜单或设置面板中调整。",
+          secUpdate: "版本与自动更新",
+          relaunchNow: "立即重启生效",
+          currentVerPrefix: "当前版本：",
+          asarPrefix: "ASAR 引导层：",
+          autoUpdateTitle: "每 12 小时自动检查更新",
+          autoUpdateDesc: "后台静默拉取轻量主题包并弹窗提醒重启生效",
+          mirrorTitle: "GitHub 镜像前缀",
+          mirrorDesc: "留空使用系统代理直连；国内可填入加速前缀（如 https://gh-proxy.com/）",
+          mirrorPlaceholder: "留空直连，如 https://gh-proxy.com/",
+          saveBtn: "保存",
+          footerHint: "修改实时同步生效 · 也可按 {shortcut} 呼出悬浮面板",
+          enabled: "已启用",
+          disabled: "已禁用",
+          timeNever: "尚未检查",
+          timeJustNow: "刚刚",
+          timeMinsAgo: "{n} 分钟前",
+          timeHoursAgo: "{n} 小时前",
+          timeDaysAgo: "{n} 天前",
+          lastCheckPrefix: "上次检查：",
+          updateReadyTitle: "新版本 v{ver} 已准备就绪",
+          updateReadyNotes: "主题资源已完成校验，重启 Antigravity 后立即生效。",
+          asarReadyTitle: "ASAR 引导修复已就绪",
+          asarStagedNotes: "补丁已暂存至插件目录，点击「立即重启生效」将自动释放文件锁并完成替换。",
+          asarInjectedNotes: "ASAR 引导层已重新注入，重启 Antigravity 后立即生效。",
+          checkUpdateBtn: "检查更新",
+          checkingUpdateBtn: "检查中...",
+          asarStagedStatus: "待重启完成替换",
+          asarPatchedStatus: "已注入",
+          asarUnpatchedStatus: "未注入（需修复）",
+          asarMissingStatus: "未检测到 app.asar",
+          asarDefaultDesc: "客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）",
+          repairAsarBtn: "修复ASAR引导",
+          repairingAsarBtn: "修复中...",
+          hintCheckingUpdate: "正在连接 GitHub Release 检查更新...",
+          hintCheckFailed: "检查失败：{err}",
+          hintCheckNetFallback: "请检查网络或代理/镜像设置",
+          hintUpdated: "新版本 v{ver} 已下载并校验完成，请点击「立即重启生效」",
+          hintLatest: "当前已是最新版本 (v{ver})",
+          hintNetError: "网络异常",
+          hintRepairing: "正在检测并重注入 Antigravity app.asar 引导层...",
+          hintRepairFailed: "修复失败：{err}",
+          hintRepairAdminFallback: "请关闭 Antigravity 或以管理员权限重试",
+          hintRepairStaged: "目标 app.asar 当前被占用，已暂存至插件目录；请点击上方「立即重启生效」完成替换",
+          hintRepairSuccess: "ASAR 引导修复成功（已注入 {n} 个模块），请点击上方「立即重启生效」",
+          hintSidecarErr: "Sidecar 通信异常",
+          hintAutoUpdateOn: "已开启每 12 小时自动检查更新",
+          hintAutoUpdateOff: "已关闭自动检查更新",
+          hintMirrorSaved: "已保存 GitHub 镜像前缀",
+          hintMirrorCleared: "已恢复直连（无镜像前缀）",
+        },
+        ja: {
+          pageTitle: "SHITTIM CHEST OS // サイドバー設定パネル",
+          headerTitle: "SHITTIM CHEST OS // コントロールパネル",
+          shortcutPrefix: "ショートカット：",
+          devBadge: "DEV ホットリロード",
+          secBoot: "起動アニメーション",
+          bootTitle: "起動アニメーションを自動再生",
+          bootDesc: "起動時や新しいウィンドウ作成時に自動で起動演出を再生します",
+          secTheme: "テーマと背景",
+          modeAuto: "テーマ連動",
+          modeDay: "昼（アロナ）",
+          modeNight: "夜（プラナ）",
+          modeOff: "背景オフ",
+          bgOpacityLabel: "アロナ教室の背景不透明度（リアルタイム）",
+          uiOpacityLabel: "UI コンポーネント不透明度（サイドバー / 入力欄 / 吹き出し）",
+          glassTitle: "すりガラス質感",
+          glassDesc: "標準は多層すりガラス；軽量はぼかしを無効化しフレームレートを優先",
+          glassStandard: "標準ガラス",
+          glassLite: "軽量（ぼかし無）",
+          secDecor: "チャット外観と装飾",
+          avatarTitle: "アロナ / プラナのアバターを表示",
+          avatarDesc: "AI の返信上部にヘイロー付きアバターと斜めモデルバッジを表示",
+          customAvatarTitle: "カスタムアバター",
+          customAvatarDesc: "有効にするとテーマ内蔵のアバターは自動的にオフになります",
+          customAvatarDisabledDesc: "有効にするとテーマ内蔵アバターはオフになります（先にプラグイン一覧で有効化してください）",
+          customAvatarNotInstalled: "未導入 · 入手する",
+          pluginDisabled: "プラグイン無効",
+          doodlesTitle: "UI・入力欄の手描きクレヨン落書き",
+          doodlesDesc: "入力欄の周囲やメニュー、設定・ポップアップに手描きクレヨン装飾を追加",
+          decorTitle: "双翼エンブレムと幾何学装飾",
+          decorDesc: "トップバーの昼夜バナー、シャーレ／連邦生徒会の透かしと角飾りを表示",
+          animTitle: "UI アニメーションと省電力",
+          animOff: "静的オフ",
+          animLite: "ホバーのみ",
+          animSmart: "スマート休止",
+          animFull: "背面のみ休止",
+          animUnleashed: "制約解除",
+          animDescOff: "サイドバー浮遊とホームロゴの呼吸アニメを停止（常時 GPU 負荷 0%）",
+          animDescLite: "サイドバーはホバー時のみ再生、ホームロゴは静止表示（非ホバー 0% GPU）",
+          animDescSmart: "アクティブ時にフル再生、非アクティブ時や 5 秒無操作で自動休止（推奨）",
+          animDescFull: "前面表示中は常時滑らかに再生し、非アクティブ・非表示時のみ一時停止",
+          animDescUnleashed: "すべての制限を解除し、全エフェクトを常時フル表示します",
+          secFx: "カーソルエフェクトと軌跡",
+          fxEnableTitle: "ブルアカ風カーソルエフェクトを有効化",
+          fxEnableDesc: "クリック波紋・破片バースト・光の軌跡（WebGL2 優先、静止時負荷ゼロ）",
+          fxClickTitle: "クリック演出",
+          fxClickDesc: "クリック時に波紋リング・中心ディスク・幾何学破片を再生",
+          fxTrailTitle: "カーソル軌跡",
+          fxTrailDesc: "ポインターの移動に沿ってフェードする光の帯を描画",
+          fxAlwaysTitle: "常時軌跡表示",
+          fxAlwaysDesc: "オフ時はドラッグ中のみ表示（ゲーム準拠）；オン時は移動のみで表示",
+          fxAlwaysOn: "常時表示",
+          fxAlwaysOff: "ドラッグ時のみ",
+          fxColorAuto: "昼夜連動",
+          fxColorArona: "アロナブルー",
+          fxColorPlana: "プラナパープル",
+          fxColorCustom: "カスタム",
+          fxCustomColorLabel: "カスタム演出カラー",
+          fxScaleLabel: "エフェクト倍率",
+          fxOpacityLabel: "エフェクト不透明度",
+          secQuota: "連携アプリ · シッテムの箱 クォータウィジェット",
+          qwTitle: "アロナ / プラナ デスクトップウィジェット",
+          qwDownloadBtn: "単体アプリを入手",
+          qwDescNotInstalled: "任意のデスクトップ連携アプリ（未導入でも本テーマに影響なし）：昼夜テーマ連動・残量確認・ボイス反応",
+          qwDescLegacyDisabled: "旧版プラグインが無効です。有効化するか単体デスクトップ版へ更新してください",
+          qwBadgeLegacy: "旧版プラグイン",
+          qwBtnEnabled: "ウィジェット表示中",
+          qwBtnHidden: "ウィジェット非表示",
+          qwBadgeRunning: "起動中",
+          qwBadgeConfigured: "設定済 · 停止中",
+          qwBadgeLinked: "連携中",
+          qwDescRunning: "単体アプリ起動中・昼夜テーマ自動連動中 · 下の設定がリアルタイム反映されます",
+          qwDescStandalone: "単体アプリの設定を検出しました。変更は保存され、アプリ起動後に自動反映されます",
+          qwDescLinked: "ウィジェット設定と双方向同期中 · Ctrl+Alt+S でいつでも呼び出せます",
+          qwCharAuto: "昼夜連動",
+          qwCharArona: "常にアロナ",
+          qwCharPlana: "常にプラナ",
+          qwDisplayHost: "ウィンドウ内埋め込み",
+          qwDisplayDesktop: "デスクトップ最前面",
+          qwMoreHint: "サイズ・ボイス・スタンプ・自動起動などの詳細設定は単体ウィジェットの右クリックメニューまたは設定画面で行えます。",
+          secUpdate: "バージョンと自動更新",
+          relaunchNow: "今すぐ再起動",
+          currentVerPrefix: "現在のバージョン：",
+          asarPrefix: "ASAR ローダー：",
+          autoUpdateTitle: "12 時間ごとに自動更新を確認",
+          autoUpdateDesc: "バックグラウンドで軽量テーマパックを取得し、再起動を案内します",
+          mirrorTitle: "GitHub ミラー接頭辞",
+          mirrorDesc: "空欄でシステムプロキシ／直接接続；プロキシ接頭辞も指定可能（例: https://gh-proxy.com/）",
+          mirrorPlaceholder: "空欄で直接接続（例: https://gh-proxy.com/）",
+          saveBtn: "保存",
+          footerHint: "変更は即時反映されます · {shortcut} でフローティングパネルも開けます",
+          enabled: "有効",
+          disabled: "無効",
+          timeNever: "未確認",
+          timeJustNow: "たった今",
+          timeMinsAgo: "{n} 分前",
+          timeHoursAgo: "{n} 時間前",
+          timeDaysAgo: "{n} 日前",
+          lastCheckPrefix: "前回の確認：",
+          updateReadyTitle: "新バージョン v{ver} の準備ができました",
+          updateReadyNotes: "テーマリソースの検証が完了しました。Antigravity を再起動すると適用されます。",
+          asarReadyTitle: "ASAR ローダー修復の準備完了",
+          asarStagedNotes: "パッチをプラグインフォルダへ退避しました。「今すぐ再起動」でロック解除と置換を完了します。",
+          asarInjectedNotes: "ASAR ローダーを再注入しました。Antigravity を再起動すると適用されます。",
+          checkUpdateBtn: "更新を確認",
+          checkingUpdateBtn: "確認中...",
+          asarStagedStatus: "再起動待ち",
+          asarPatchedStatus: "注入済み",
+          asarUnpatchedStatus: "未注入（要修復）",
+          asarMissingStatus: "app.asar 未検出",
+          asarDefaultDesc: "本体更新で app.asar が上書きされた場合、設定を保持したままワンクリックで再注入できます",
+          repairAsarBtn: "ASAR を修復",
+          repairingAsarBtn: "修復中...",
+          hintCheckingUpdate: "GitHub Release へ接続して更新を確認中...",
+          hintCheckFailed: "確認失敗：{err}",
+          hintCheckNetFallback: "ネットワークまたはプロキシ／ミラー設定をご確認ください",
+          hintUpdated: "新バージョン v{ver} の検証が完了しました。「今すぐ再起動」をクリックしてください",
+          hintLatest: "最新バージョンです (v{ver})",
+          hintNetError: "ネットワークエラー",
+          hintRepairing: "Antigravity の app.asar を検査してローダーを再注入中...",
+          hintRepairFailed: "修復失敗：{err}",
+          hintRepairAdminFallback: "Antigravity を終了するか管理者権限で再試行してください",
+          hintRepairStaged: "app.asar が使用中のため一時退避しました。上の「今すぐ再起動」で置換を完了してください",
+          hintRepairSuccess: "ASAR ローダーを修復しました（{n} モジュール注入済み）。上の「今すぐ再起動」をクリックしてください",
+          hintSidecarErr: "Sidecar 通信エラー",
+          hintAutoUpdateOn: "12 時間ごとの自動更新確認を有効にしました",
+          hintAutoUpdateOff: "自動更新確認を無効にしました",
+          hintMirrorSaved: "GitHub ミラー接頭辞を保存しました",
+          hintMirrorCleared: "直接接続（ミラーなし）に戻しました",
+        },
+        en: {
+          pageTitle: "SHITTIM CHEST OS // Sidebar Control Panel",
+          headerTitle: "SHITTIM CHEST OS // Control Panel",
+          shortcutPrefix: "Shortcut: ",
+          devBadge: "DEV Hot Reload",
+          secBoot: "Boot Animation",
+          bootTitle: "Auto-Play Boot Animation",
+          bootDesc: "Automatically play the startup animation when launching or opening a new window",
+          secTheme: "Theme & Background",
+          modeAuto: "Follow Theme",
+          modeDay: "Day (Arona)",
+          modeNight: "Night (Plana)",
+          modeOff: "Off",
+          bgOpacityLabel: "Classroom Background Opacity (Live)",
+          uiOpacityLabel: "UI Surface Opacity (Sidebar / Composer / Bubbles)",
+          glassTitle: "Frosted Glass",
+          glassDesc: "Standard layered frosted glass; Lite disables blur for maximum FPS",
+          glassStandard: "Standard",
+          glassLite: "Lite (No Blur)",
+          secDecor: "Chat Appearance & Decor",
+          avatarTitle: "Show Arona/Plana Avatar",
+          avatarDesc: "Display halo avatar and skewed model badge above assistant replies",
+          customAvatarTitle: "Custom Avatar",
+          customAvatarDesc: "Enabling this disables the built-in theme avatar",
+          customAvatarDisabledDesc: "Enabling this disables the built-in avatar (enable the Custom Avatar plugin first)",
+          customAvatarNotInstalled: "Not Installed · Get",
+          pluginDisabled: "Plugin Disabled",
+          doodlesTitle: "UI & Composer Crayon Doodles",
+          doodlesDesc: "Add hand-drawn crayon doodles around the composer, menus, settings, and popups",
+          decorTitle: "Wing Emblems & Geometric Decor",
+          decorDesc: "Show topbar day/night banner, Schale/GSC wing watermark, and corner accents",
+          animTitle: "UI Motion & Performance",
+          animOff: "Static Off",
+          animLite: "Hover Only",
+          animSmart: "Smart Sleep",
+          animFull: "Bg Sleep",
+          animUnleashed: "Limit Break",
+          animDescOff: "Disable sidebar drift & home emblem breathing, keeping static decor (0% idle GPU)",
+          animDescLite: "Play sidebar drift only on pointer hover; home emblem stays static (0% non-hover GPU)",
+          animDescSmart: "Full motion while active; sleeps on blur or after 5s idle (Recommended)",
+          animDescFull: "Continuous smooth motion in foreground; pauses when unfocused or hidden",
+          animDescUnleashed: "Remove all throttling limits and display every effect continuously",
+          secFx: "Cursor FX & Trail",
+          fxEnableTitle: "Enable Blue Archive Cursor FX",
+          fxEnableDesc: "Click rings, shard bursts & pointer trail (WebGL2 first, zero idle cost)",
+          fxClickTitle: "Click Effects",
+          fxClickDesc: "Trigger expanding rings, core disc & geometric shards on click",
+          fxTrailTitle: "Cursor Trail",
+          fxTrailDesc: "Draw a fading ribbon trail along cursor movement",
+          fxAlwaysTitle: "Always-On Trail",
+          fxAlwaysDesc: "Off: drag-only (game-accurate); On: show trail on any mouse move",
+          fxAlwaysOn: "Always On",
+          fxAlwaysOff: "Drag Only",
+          fxColorAuto: "Auto",
+          fxColorArona: "Arona Blue",
+          fxColorPlana: "Plana Purple",
+          fxColorCustom: "Custom",
+          fxCustomColorLabel: "Custom FX Color",
+          fxScaleLabel: "FX Scale",
+          fxOpacityLabel: "FX Opacity",
+          secQuota: "Companion App · Shittim Quota Widget",
+          qwTitle: "Arona / Plana Desktop Quota Widget",
+          qwDownloadBtn: "Download App",
+          qwDescNotInstalled: "Optional standalone desktop companion: auto-syncs day/night theme with live quota & bilingual lines",
+          qwDescLegacyDisabled: "Legacy widget plugin is disabled; enable it or upgrade to the standalone desktop app",
+          qwBadgeLegacy: "Legacy Plugin",
+          qwBtnEnabled: "Widget Shown",
+          qwBtnHidden: "Widget Hidden",
+          qwBadgeRunning: "Running",
+          qwBadgeConfigured: "Configured · Idle",
+          qwBadgeLinked: "Linked",
+          qwDescRunning: "Standalone app running and synced with day/night theme · Changes apply live",
+          qwDescStandalone: "Standalone config detected · Changes are saved and apply when the widget launches",
+          qwDescLinked: "Two-way synced with widget config · Press Ctrl+Alt+S anytime to summon",
+          qwCharAuto: "Auto",
+          qwCharArona: "Always Arona",
+          qwCharPlana: "Always Plana",
+          qwDisplayHost: "Embed in Window",
+          qwDisplayDesktop: "Pin on Desktop",
+          qwMoreHint: "For size, voice lines, stickers, auto-start & quota alerts, use the standalone widget's tray/settings menu.",
+          secUpdate: "Version & Auto-Update",
+          relaunchNow: "Relaunch Now",
+          currentVerPrefix: "Current Version: ",
+          asarPrefix: "ASAR Loader: ",
+          autoUpdateTitle: "Auto-Check Updates Every 12h",
+          autoUpdateDesc: "Silently fetch lightweight runtime updates in the background and prompt to relaunch",
+          mirrorTitle: "GitHub Mirror Prefix",
+          mirrorDesc: "Leave empty for direct/system proxy, or set a mirror prefix (e.g. https://gh-proxy.com/)",
+          mirrorPlaceholder: "Direct by default, e.g. https://gh-proxy.com/",
+          saveBtn: "Save",
+          footerHint: "Changes sync live · Or press {shortcut} for floating panel",
+          enabled: "Enabled",
+          disabled: "Disabled",
+          timeNever: "Never",
+          timeJustNow: "Just now",
+          timeMinsAgo: "{n}m ago",
+          timeHoursAgo: "{n}h ago",
+          timeDaysAgo: "{n}d ago",
+          lastCheckPrefix: "Last checked: ",
+          updateReadyTitle: "Version v{ver} is Ready",
+          updateReadyNotes: "Theme assets verified. Relaunch Antigravity to apply immediately.",
+          asarReadyTitle: "ASAR Loader Repair Ready",
+          asarStagedNotes: "Patch staged in plugin folder. Click 'Relaunch Now' to swap safely.",
+          asarInjectedNotes: "ASAR loader re-injected. Relaunch Antigravity to apply immediately.",
+          checkUpdateBtn: "Check Updates",
+          checkingUpdateBtn: "Checking...",
+          asarStagedStatus: "Pending Relaunch",
+          asarPatchedStatus: "Injected",
+          asarUnpatchedStatus: "Not Injected (Needs Repair)",
+          asarMissingStatus: "app.asar Not Found",
+          asarDefaultDesc: "After an Antigravity update overwrites app.asar, re-inject the loader in one click (keeps settings)",
+          repairAsarBtn: "Repair ASAR",
+          repairingAsarBtn: "Repairing...",
+          hintCheckingUpdate: "Connecting to GitHub Releases to check for updates...",
+          hintCheckFailed: "Check failed: {err}",
+          hintCheckNetFallback: "Please check network, proxy, or mirror settings",
+          hintUpdated: "Version v{ver} downloaded and verified. Click 'Relaunch Now' to apply",
+          hintLatest: "You are on the latest version (v{ver})",
+          hintNetError: "Network error",
+          hintRepairing: "Inspecting and re-injecting Antigravity app.asar loader...",
+          hintRepairFailed: "Repair failed: {err}",
+          hintRepairAdminFallback: "Close Antigravity or retry with elevated permissions",
+          hintRepairStaged: "app.asar is currently locked; patch staged. Click 'Relaunch Now' above to finish",
+          hintRepairSuccess: "ASAR loader repaired ({n} module(s) patched). Click 'Relaunch Now' above to apply",
+          hintSidecarErr: "Sidecar communication error",
+          hintAutoUpdateOn: "Enabled auto-update checks every 12 hours",
+          hintAutoUpdateOff: "Disabled automatic update checks",
+          hintMirrorSaved: "Saved GitHub mirror prefix",
+          hintMirrorCleared: "Restored direct connection (no mirror prefix)",
+        },
+      };
+
+      let uiLocale = normalizeLocale(typeof navigator !== "undefined" ? navigator.language : "en");
+      let lastAppliedLocale = "";
+      const t = (key, vars) => {
+        const dict = I18N[uiLocale] || I18N.en;
+        let text = (dict && dict[key]) || I18N.en[key] || key;
+        if (vars && typeof vars === "object") {
+          for (const [k, v] of Object.entries(vars)) {
+            text = text.replaceAll("{" + k + "}", String(v));
+          }
+        }
+        return text;
+      };
+      const applyStaticI18n = () => {
+        const htmlLang = uiLocale === "zh" ? "zh-CN" : (uiLocale === "ja" ? "ja" : "en");
+        if (document.documentElement.lang !== htmlLang) {
+          document.documentElement.lang = htmlLang;
+        }
+        document.title = t("pageTitle");
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (!key) return;
+          if (key === "footerHint") {
+            el.textContent = t(key, { shortcut: state.shortcut || "Ctrl+Shift+A" });
+          } else {
+            el.textContent = t(key);
+          }
+        });
+        document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+          const key = el.getAttribute("data-i18n-placeholder");
+          if (key) el.setAttribute("placeholder", t(key));
+        });
+        lastAppliedLocale = uiLocale;
+      };
+
       const token = new URLSearchParams(window.location.search).get("token") || "";
       async function apiFetch(url, options) {
         if (window.sidecar && typeof window.sidecar.fetch === "function") {
@@ -962,13 +1416,13 @@
 
       const formatCheckTime = (ts) => {
         const n = Number(ts || 0);
-        if (!n) return "尚未检查";
+        if (!n) return t("timeNever");
         const diffMin = Math.max(0, Math.floor((Date.now() - n) / 60000));
-        if (diffMin < 1) return "刚刚";
-        if (diffMin < 60) return diffMin + " 分钟前";
+        if (diffMin < 1) return t("timeJustNow");
+        if (diffMin < 60) return t("timeMinsAgo", { n: diffMin });
         const diffHour = Math.floor(diffMin / 60);
-        if (diffHour < 24) return diffHour + " 小时前";
-        return Math.floor(diffHour / 24) + " 天前";
+        if (diffHour < 24) return t("timeHoursAgo", { n: diffHour });
+        return t("timeDaysAgo", { n: Math.floor(diffHour / 24) });
       };
 
       const renderUpdateSection = () => {
@@ -982,48 +1436,48 @@
         const pendingAsarRestart = asarRepairNeedsRelaunch || Boolean(asarStatus && asarStatus.pendingStagedRepair);
         bannerEl.classList.toggle("visible", Boolean(pendingVer || pendingAsarRestart));
         if (pendingVer) {
-          document.getElementById("updatePendingTitle").textContent = "新版本 v" + pendingVer + " 已准备就绪";
-          document.getElementById("updatePendingNotes").textContent = updateState.pendingUpdateNotes || "主题资源已完成校验，重启 Antigravity 后立即生效。";
+          document.getElementById("updatePendingTitle").textContent = t("updateReadyTitle", { ver: pendingVer });
+          document.getElementById("updatePendingNotes").textContent = updateState.pendingUpdateNotes || t("updateReadyNotes");
         } else if (pendingAsarRestart) {
-          document.getElementById("updatePendingTitle").textContent = "ASAR 引导修复已就绪";
+          document.getElementById("updatePendingTitle").textContent = t("asarReadyTitle");
           document.getElementById("updatePendingNotes").textContent = (asarStatus && asarStatus.pendingStagedRepair)
-            ? "补丁已暂存至插件目录，点击「立即重启生效」将自动释放文件锁并完成替换。"
-            : "ASAR 引导层已重新注入，重启 Antigravity 后立即生效。";
+            ? t("asarStagedNotes")
+            : t("asarInjectedNotes");
         }
 
         document.getElementById("updateStatusDesc").textContent =
-          updateStatusHint || ("上次检查：" + formatCheckTime(updateState && updateState.lastCheckAt));
+          updateStatusHint || (t("lastCheckPrefix") + formatCheckTime(updateState && updateState.lastCheckAt));
 
         const checkBtn = document.getElementById("checkUpdateBtn");
         checkBtn.disabled = isCheckingUpdate;
-        checkBtn.textContent = isCheckingUpdate ? "检查中..." : "检查更新";
+        checkBtn.textContent = isCheckingUpdate ? t("checkingUpdateBtn") : t("checkUpdateBtn");
 
         const asarStatusEl = document.getElementById("asarStatusText");
         if (asarStatusEl) {
           const appVerSuffix = asarStatus && asarStatus.appVersion ? " (" + asarStatus.appVersion + ")" : "";
           if (asarStatus && asarStatus.pendingStagedRepair) {
-            asarStatusEl.textContent = "待重启完成替换" + appVerSuffix;
+            asarStatusEl.textContent = t("asarStagedStatus") + appVerSuffix;
           } else if (asarStatus && asarStatus.patched) {
-            asarStatusEl.textContent = "已注入" + appVerSuffix;
+            asarStatusEl.textContent = t("asarPatchedStatus") + appVerSuffix;
           } else if (asarStatus && asarStatus.exists) {
-            asarStatusEl.textContent = "未注入（需修复）" + appVerSuffix;
+            asarStatusEl.textContent = t("asarUnpatchedStatus") + appVerSuffix;
           } else {
-            asarStatusEl.textContent = "未检测到 app.asar";
+            asarStatusEl.textContent = t("asarMissingStatus");
           }
         }
         const asarDescEl = document.getElementById("asarRepairDesc");
         if (asarDescEl) {
-          asarDescEl.textContent = asarRepairHint || "客户端更新覆盖 app.asar 后，可一键重新注入引导层（保留现有配置）";
+          asarDescEl.textContent = asarRepairHint || t("asarDefaultDesc");
         }
         const repairBtn = document.getElementById("repairAsarBtn");
         if (repairBtn) {
           repairBtn.disabled = isRepairingAsar;
-          repairBtn.textContent = isRepairingAsar ? "修复中..." : "修复ASAR引导";
+          repairBtn.textContent = isRepairingAsar ? t("repairingAsarBtn") : t("repairAsarBtn");
         }
 
         const autoOn = !updateState || updateState.autoUpdate !== false;
         const autoBtn = document.getElementById("toggleAutoUpdateBtn");
-        autoBtn.textContent = autoOn ? "已启用" : "已禁用";
+        autoBtn.textContent = autoOn ? t("enabled") : t("disabled");
         autoBtn.classList.toggle("is-off", !autoOn);
 
         const mirrorInput = document.getElementById("mirrorPrefixInput");
@@ -1033,61 +1487,67 @@
       };
 
       const renderState = () => {
+        if (lastAppliedLocale !== uiLocale) {
+          applyStaticI18n();
+        }
         syncThemeAttr();
         syncPanelVisualAssets();
-        document.getElementById("shortcutLabel").textContent = state.shortcut || "Ctrl+Shift+A";
+        const shortcutText = state.shortcut || "Ctrl+Shift+A";
+        document.getElementById("shortcutLabel").textContent = shortcutText;
+        const footerEl = document.querySelector(".footer");
+        if (footerEl) footerEl.textContent = t("footerHint", { shortcut: shortcutText });
 
         const toggleBtn = document.getElementById("toggleBootBtn");
-        toggleBtn.textContent = state.bootEnabled ? "已启用" : "已禁用";
+        toggleBtn.textContent = state.bootEnabled ? t("enabled") : t("disabled");
         toggleBtn.classList.toggle("is-off", !state.bootEnabled);
 
         const isLite = state.glassLevel === "lite";
         const toggleGlassBtn = document.getElementById("toggleGlassBtn");
-        toggleGlassBtn.textContent = isLite ? "轻量无模糊" : "标准磨砂";
+        toggleGlassBtn.textContent = isLite ? t("glassLite") : t("glassStandard");
         toggleGlassBtn.classList.toggle("is-off", isLite);
 
         const avatarOn = state.showGeminiAvatar !== false;
         const toggleAvatarBtn = document.getElementById("toggleAvatarBtn");
-        toggleAvatarBtn.textContent = avatarOn ? "已启用" : "已禁用";
+        toggleAvatarBtn.textContent = avatarOn ? t("enabled") : t("disabled");
         toggleAvatarBtn.classList.toggle("is-off", !avatarOn);
 
         const customAvatarBtn = document.getElementById("toggleCustomAvatarBtn");
         const customAvatarDesc = document.getElementById("customAvatarDesc");
         if (customAvatarBtn && customAvatarDesc) {
           if (!customAvatar.installed) {
-            customAvatarBtn.textContent = "未安装 · 前往下载";
+            customAvatarBtn.textContent = t("customAvatarNotInstalled");
             customAvatarBtn.classList.add("is-off");
             customAvatarBtn.disabled = false;
-            customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像";
+            customAvatarDesc.textContent = t("customAvatarDesc");
           } else if (!customAvatar.pluginEnabled) {
-            customAvatarBtn.textContent = "插件已禁用";
+            customAvatarBtn.textContent = t("pluginDisabled");
             customAvatarBtn.classList.add("is-off");
             customAvatarBtn.disabled = true;
-            customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像（请先在插件页启用对话头像插件）";
+            customAvatarDesc.textContent = t("customAvatarDisabledDesc");
           } else {
             const cOn = Boolean(customAvatar.enabled);
-            customAvatarBtn.textContent = cOn ? "已启用" : "已禁用";
+            customAvatarBtn.textContent = cOn ? t("enabled") : t("disabled");
             customAvatarBtn.classList.toggle("is-off", !cOn);
             customAvatarBtn.disabled = false;
-            customAvatarDesc.textContent = "开启本功能会禁用主题自带的头像";
+            customAvatarDesc.textContent = t("customAvatarDesc");
           }
         }
 
         const doodlesOn = state.showComposerDoodles !== false;
         const toggleDoodlesBtn = document.getElementById("toggleDoodlesBtn");
-        toggleDoodlesBtn.textContent = doodlesOn ? "已启用" : "已禁用";
+        toggleDoodlesBtn.textContent = doodlesOn ? t("enabled") : t("disabled");
         toggleDoodlesBtn.classList.toggle("is-off", !doodlesOn);
 
         const decorOn = state.showThemeDecorations !== false;
         const toggleDecorBtn = document.getElementById("toggleDecorBtn");
-        toggleDecorBtn.textContent = decorOn ? "已启用" : "已禁用";
+        toggleDecorBtn.textContent = decorOn ? t("enabled") : t("disabled");
         toggleDecorBtn.classList.toggle("is-off", !decorOn);
 
         const sidebarAnimDescMap = {
-          off: "关闭侧栏漂移与首页徽标呼吸动效，保留静态装饰（常态 0% GPU）",
-          lite: "侧栏仅指针悬停时播放漂移，首页徽标静态显示（非悬停 0% GPU）",
-          smart: "前台活跃时完整播放，失焦立即休眠且无操作 5 秒后自动休眠（推荐）",
-          full: "前台全时流畅播放，仅窗口失焦或隐藏时暂停休眠"
+          off: t("animDescOff"),
+          lite: t("animDescLite"),
+          smart: t("animDescSmart"),
+          full: t("animDescFull")
         };
         const sidebarAnimMode = ["off", "lite", "smart", "full", "unleashed"].includes(state.sidebarAnimation)
           ? state.sidebarAnimation
@@ -1099,7 +1559,8 @@
         if (sidebarAnimDescEl) {
           if (sidebarAnimMode === "unleashed") {
             sidebarAnimDescEl.classList.add("anim-warn-text");
-            sidebarAnimDescEl.innerHTML = '<svg class="anim-warn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.6L14.8 13.8H1.2L8 1.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M8 5.6V9.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.7" r="0.85" fill="currentColor"/></svg><span>完全解除所有限制，展示所有效果</span>';
+            sidebarAnimDescEl.innerHTML = '<svg class="anim-warn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.6L14.8 13.8H1.2L8 1.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M8 5.6V9.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.7" r="0.85" fill="currentColor"/></svg><span></span>';
+            sidebarAnimDescEl.querySelector("span").textContent = t("animDescUnleashed");
           } else {
             sidebarAnimDescEl.classList.remove("anim-warn-text");
             sidebarAnimDescEl.textContent = sidebarAnimDescMap[sidebarAnimMode] || sidebarAnimDescMap.smart;
@@ -1120,23 +1581,23 @@
 
         const fxEnabled = state.cursorFxEnabled !== false;
         const fxBtn = document.getElementById("toggleCursorFxBtn");
-        fxBtn.textContent = fxEnabled ? "已启用" : "已禁用";
+        fxBtn.textContent = fxEnabled ? t("enabled") : t("disabled");
         fxBtn.classList.toggle("is-off", !fxEnabled);
         document.getElementById("cursorFxSubWrap").classList.toggle("is-disabled", !fxEnabled);
 
         const fxClickOn = state.cursorFxClickEnabled !== false;
         const fxClickBtn = document.getElementById("toggleCursorClickBtn");
-        fxClickBtn.textContent = fxClickOn ? "已启用" : "已禁用";
+        fxClickBtn.textContent = fxClickOn ? t("enabled") : t("disabled");
         fxClickBtn.classList.toggle("is-off", !fxClickOn);
 
         const fxTrailOn = state.cursorFxTrailEnabled !== false;
         const fxTrailBtn = document.getElementById("toggleCursorTrailBtn");
-        fxTrailBtn.textContent = fxTrailOn ? "已启用" : "已禁用";
+        fxTrailBtn.textContent = fxTrailOn ? t("enabled") : t("disabled");
         fxTrailBtn.classList.toggle("is-off", !fxTrailOn);
 
         const fxTrailAlways = Boolean(state.cursorFxTrailAlways);
         const fxTrailAlwaysBtn = document.getElementById("toggleCursorTrailAlwaysBtn");
-        fxTrailAlwaysBtn.textContent = fxTrailAlways ? "移动常驻" : "按住拖动";
+        fxTrailAlwaysBtn.textContent = fxTrailAlways ? t("fxAlwaysOn") : t("fxAlwaysOff");
         fxTrailAlwaysBtn.classList.toggle("is-off", !fxTrailAlways);
 
         const fxColorMode = state.cursorFxColorMode || "auto";
@@ -1167,49 +1628,47 @@
         if (qwBtn && qwDesc && qwSub) {
           const verTag = quotaWidget.appVersion ? (" · v" + quotaWidget.appVersion) : "";
           if (!quotaWidget.installed) {
-            qwBtn.textContent = "下载独立应用";
+            qwBtn.textContent = t("qwDownloadBtn");
             qwBtn.classList.add("is-off");
             qwBtn.disabled = false;
-            qwDesc.textContent = "独立可选桌面伴生应用（不装不影响本主题）：自动同步日夜主题，实时查看额度与双语互动";
+            qwDesc.textContent = t("qwDescNotInstalled");
             qwSub.style.display = "none";
             if (qwBadge) {
               qwBadge.className = "qw-status-badge";
               qwBadge.textContent = "";
             }
           } else if (!quotaWidget.standalone && !quotaWidget.pluginEnabled) {
-            qwBtn.textContent = "插件已禁用";
+            qwBtn.textContent = t("pluginDisabled");
             qwBtn.classList.add("is-off");
             qwBtn.disabled = true;
-            qwDesc.textContent = "检测到旧版挂件插件已禁用，建议启用或升级至独立桌面应用";
+            qwDesc.textContent = t("qwDescLegacyDisabled");
             qwSub.style.display = "none";
             if (qwBadge) {
               qwBadge.className = "qw-status-badge is-visible";
-              qwBadge.textContent = "旧版插件";
+              qwBadge.textContent = t("qwBadgeLegacy");
             }
           } else {
             const qOn = Boolean(quotaWidget.enabled);
             const isRunning = Boolean(quotaWidget.running);
             const isStandalone = Boolean(quotaWidget.standalone);
-            qwBtn.textContent = qOn ? "挂件已启用" : "挂件已隐藏";
+            qwBtn.textContent = qOn ? t("qwBtnEnabled") : t("qwBtnHidden");
             qwBtn.classList.toggle("is-off", !qOn);
             qwBtn.disabled = false;
             if (qwBadge) {
               if (isRunning) {
                 qwBadge.className = "qw-status-badge is-visible is-running";
-                qwBadge.textContent = "运行中" + verTag;
+                qwBadge.textContent = t("qwBadgeRunning") + verTag;
               } else if (isStandalone) {
                 qwBadge.className = "qw-status-badge is-visible";
-                qwBadge.textContent = "已配置 · 未运行" + verTag;
+                qwBadge.textContent = t("qwBadgeConfigured") + verTag;
               } else {
                 qwBadge.className = "qw-status-badge is-visible";
-                qwBadge.textContent = "已联动";
+                qwBadge.textContent = t("qwBadgeLinked");
               }
             }
             qwDesc.textContent = isRunning
-              ? "独立桌面应用运行中，已与日夜主题自动联动 · 下方快捷调节实时热生效"
-              : (isStandalone
-                ? "已检测到本机独立应用配置，下方快捷调节已持久化，启动桌面挂件后自动生效"
-                : "已与挂件配置双向同步 · 快捷键 Ctrl+Alt+S 随时唤回");
+              ? t("qwDescRunning")
+              : (isStandalone ? t("qwDescStandalone") : t("qwDescLinked"));
             qwSub.style.display = "block";
             qwSub.classList.toggle("is-disabled", !qOn);
             document.querySelectorAll("#quotaCharModeGroup .seg-btn").forEach((b) => {
@@ -1404,6 +1863,9 @@
           if (data && data.updateState) updateState = Object.assign({}, updateState, data.updateState);
           if (data && data.asarStatus) asarStatus = Object.assign({}, asarStatus, data.asarStatus);
           if (typeof data.hostIsDark === "boolean") hostIsDark = data.hostIsDark;
+          if (typeof data.hostLocale === "string" && data.hostLocale.trim()) {
+            uiLocale = normalizeLocale(data.hostLocale);
+          }
           renderState();
         } catch (_) {
         } finally {
@@ -1624,21 +2086,21 @@
       document.getElementById("checkUpdateBtn").addEventListener("click", async () => {
         if (isCheckingUpdate) return;
         isCheckingUpdate = true;
-        updateStatusHint = "正在连接 GitHub Release 检查更新...";
+        updateStatusHint = t("hintCheckingUpdate");
         renderUpdateSection();
         try {
           const res = await apiFetch("/api/update/check", { method: "POST", body: "{}" });
           const data = await res.json();
           if (data && data.updateState) updateState = data.updateState;
           if (!data || !data.ok) {
-            updateStatusHint = "检查失败：" + ((data && data.error) || "请检查网络或代理/镜像设置");
+            updateStatusHint = t("hintCheckFailed", { err: (data && data.error) || t("hintCheckNetFallback") });
           } else if (data.result && (data.result.status === "updated" || data.result.status === "updated_staged")) {
-            updateStatusHint = "新版本 v" + data.result.version + " 已下载并校验完成，请点击「立即重启生效」";
+            updateStatusHint = t("hintUpdated", { ver: data.result.version });
           } else {
-            updateStatusHint = "当前已是最新版本 (v" + (updateState.version || "1.8.3") + ")";
+            updateStatusHint = t("hintLatest", { ver: updateState.version || "1.8.3" });
           }
         } catch (err) {
-          updateStatusHint = "检查失败：" + (err && err.message ? err.message : "网络异常");
+          updateStatusHint = t("hintCheckFailed", { err: err && err.message ? err.message : t("hintNetError") });
         } finally {
           isCheckingUpdate = false;
           renderUpdateSection();
@@ -1648,24 +2110,24 @@
       document.getElementById("repairAsarBtn").addEventListener("click", async () => {
         if (isRepairingAsar) return;
         isRepairingAsar = true;
-        asarRepairHint = "正在检测并重注入 Antigravity app.asar 引导层...";
+        asarRepairHint = t("hintRepairing");
         renderUpdateSection();
         try {
           const res = await apiFetch("/api/repair-asar", { method: "POST", body: "{}" });
           const data = await res.json();
           if (data && data.asarStatus) asarStatus = Object.assign({}, asarStatus, data.asarStatus);
           if (!data || !data.ok) {
-            asarRepairHint = "修复失败：" + ((data && data.error) || "请关闭 Antigravity 或以管理员权限重试");
+            asarRepairHint = t("hintRepairFailed", { err: (data && data.error) || t("hintRepairAdminFallback") });
           } else if (data.mode === "staged") {
             asarRepairNeedsRelaunch = true;
-            asarRepairHint = "目标 app.asar 当前被占用，已暂存至插件目录；请点击上方「立即重启生效」完成替换";
+            asarRepairHint = t("hintRepairStaged");
           } else {
             asarRepairNeedsRelaunch = true;
             const patchedCount = data.report && Array.isArray(data.report.patchedFiles) ? data.report.patchedFiles.length : 1;
-            asarRepairHint = "ASAR 引导修复成功（已注入 " + patchedCount + " 个模块），请点击上方「立即重启生效」";
+            asarRepairHint = t("hintRepairSuccess", { n: patchedCount });
           }
         } catch (err) {
-          asarRepairHint = "修复失败：" + (err && err.message ? err.message : "Sidecar 通信异常");
+          asarRepairHint = t("hintRepairFailed", { err: err && err.message ? err.message : t("hintSidecarErr") });
         } finally {
           isRepairingAsar = false;
           lastPulledStateJson = "";
@@ -1676,7 +2138,7 @@
       document.getElementById("toggleAutoUpdateBtn").addEventListener("click", async () => {
         const nextAuto = !(!updateState || updateState.autoUpdate !== false);
         updateState = Object.assign({}, updateState, { autoUpdate: nextAuto });
-        updateStatusHint = nextAuto ? "已开启每 12 小时自动检查更新" : "已关闭自动检查更新";
+        updateStatusHint = nextAuto ? t("hintAutoUpdateOn") : t("hintAutoUpdateOff");
         renderUpdateSection();
         try {
           const res = await apiFetch("/api/update/config", {
@@ -1692,7 +2154,7 @@
         const mirrorInput = document.getElementById("mirrorPrefixInput");
         const val = mirrorInput ? mirrorInput.value.trim() : "";
         updateState = Object.assign({}, updateState, { mirrorPrefix: val });
-        updateStatusHint = val ? "已保存 GitHub 镜像前缀" : "已恢复直连（无镜像前缀）";
+        updateStatusHint = val ? t("hintMirrorSaved") : t("hintMirrorCleared");
         renderUpdateSection();
         try {
           const res = await apiFetch("/api/update/config", {
@@ -1737,6 +2199,8 @@
       document.addEventListener("pointerdown", noteActiveInteraction, { capture: true, passive: true });
       document.addEventListener("keydown", noteActiveInteraction, { capture: true, passive: true });
 
+      applyStaticI18n();
+      renderState();
       initDecorAssets();
       void pullState();
     })();

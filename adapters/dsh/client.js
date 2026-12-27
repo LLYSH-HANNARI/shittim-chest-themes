@@ -222,6 +222,72 @@ window.__ModuleLoader__.load({
         'reset.done': '已恢复默认。',
         'footnote': '默认值来自插件配置；本页改动只保存在当前浏览器。',
       },
+      ja: {
+        'brand.name': 'シッテムの箱',
+        'section.label': 'シッテムの箱',
+        'section.hint': 'このブラウザ向けに背景・装飾・カーソルエフェクトを提供します。',
+        'appearance.title': '背景とパネル',
+        'appearance.hint': '配色は現在の DSH テーマに連動します（昼／夜もテーマを切り替えます）。ここでは背景イラストと表面の質感を調整できます。',
+        'boot.title': '起動アニメーション',
+        'boot.hint': 'ページ読み込み後に一度再生します。Esc キーでスキップできます。',
+        'boot.enabled': '起動アニメーションを再生',
+        'background.mode': '背景イラスト',
+        'background.modeHint': '「自動」は現在の DSH 外観に合わせたイラストを使用します。「昼のイラスト / 夜のイラスト」は教室イラストのみを切り替え、DSH テーマ自体は変更しません。',
+        'background.auto': '自動',
+        'background.day': '昼のイラスト',
+        'background.night': '夜のイラスト',
+        'background.off': 'オフ',
+        'background.opacity': '背景の不透明度',
+        'ui.opacity': 'パネルの不透明度',
+        'glass.level': 'すりガラス',
+        'glass.standard': '標準',
+        'glass.lite': '軽量',
+        'decor.title': '装飾',
+        'decor.hint': 'DSH スロット経由で表示される手描き風のワンポイント装飾です。',
+        'decor.theme': 'テーマ装飾',
+        'decor.composer': '入力欄の装飾',
+        'decor.avatars': 'メッセージアイコン',
+        'decor.avatarsHint': '各回答の横にアロナ（昼）／プラナ（夜）を表示します。',
+        'decor.menus': 'メニューステッカー',
+        'decor.menusHint': 'メニューやダイアログにクレヨン風のステッカーを添えます。',
+        'sidebar.anim': 'UI アニメーションとパフォーマンス',
+        'sidebar.animHint.off': 'サイドバーの漂流演出とホームロゴの呼吸アニメを停止し、静止画のみ表示します（待機時 GPU 0%）。',
+        'sidebar.animHint.lite': 'サイドバーにカーソルを合わせた時のみ漂流演出を再生し、ホームロゴは静止表示します（非ホバー時 GPU 0%）。',
+        'sidebar.animHint.smart': '操作中は滑らかに再生し、非フォーカス時や 5 秒間無操作で自動休止します（推奨）。',
+        'sidebar.animHint.full': 'フォアグラウンド中は常時再生し、非フォーカス・非表示時のみ休止します。',
+        'sidebar.animHint.unleashed': 'すべての制限を解除し、全エフェクトを表示します。',
+        'sidebar.off': '静止オフ',
+        'sidebar.lite': 'ホバー時のみ',
+        'sidebar.smart': 'スマート休止',
+        'sidebar.full': 'バック時休止',
+        'sidebar.unleashed': '制約解除',
+        'cursor.title': 'カーソルエフェクト',
+        'cursor.hint': 'クリック波紋とカーソル軌跡を表示します。ページ安定後にランタイムを読み込みます。',
+        'cursor.enabled': 'カーソルエフェクトを有効化',
+        'cursor.click': 'クリック波紋',
+        'cursor.trail': 'カーソル軌跡',
+        'cursor.trailAlways': '軌跡を常時表示',
+        'cursor.colorMode': 'カラー',
+        'cursor.auto': '自動',
+        'cursor.arona': 'アロナ',
+        'cursor.plana': 'プラナ',
+        'cursor.custom': 'カスタム',
+        'cursor.color': 'カスタムカラー',
+        'cursor.scale': 'エフェクトサイズ',
+        'cursor.opacity': 'エフェクト不透明度',
+        'status.fx.loading': 'エフェクトランタイムを読み込み中…',
+        'status.fx.ready': 'エフェクトランタイム準備完了。',
+        'status.fx.disabled': 'エフェクトランタイムは無効です。',
+        'status.fx.error': 'エフェクトランタイムの読み込みに失敗しました。',
+        'status.style.loading': 'スタイルを読み込み中…',
+        'status.style.ready': 'スタイル読み込み済み',
+        'status.style.error': 'スタイルの読み込みに失敗',
+        'warning.styleFailed': 'スキン用スタイルシートの読み込みに失敗しました。カーソルエフェクトや設定の保存は利用できますが、背景・すりガラス・装飾にはスタイルシートが必要です。',
+        'warning.storage': 'このブラウザではローカルストレージが拒否されたため、設定変更はページを再読み込みするまでのみ有効です。',
+        'reset': 'デフォルトに戻す',
+        'reset.done': 'デフォルトに戻しました。',
+        'footnote': '初期値はプラグイン設定に由来します。このページでの変更はこのブラウザ内にのみ保存されます。',
+      },
     }
 
     let activeSettings = null
@@ -387,21 +453,20 @@ window.__ModuleLoader__.load({
       return null
     }
 
+    function normalizeLocaleId(raw) {
+      const tag = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+      if (tag.startsWith('zh')) return 'zh'
+      if (tag.startsWith('ja')) return 'ja'
+      return 'en'
+    }
+
     function currentLocaleId() {
-      if (localeService !== null && typeof localeService.getLocale === 'function') {
-        try {
-          const active = localeService.getLocale()
-          if (isObject(active) && typeof active.active === 'string' && active.active !== '') {
-            return active.active.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-          }
-        } catch {
-          // Fall through to the browser preference.
-        }
-      }
-      const language = typeof navigator !== 'undefined' && typeof navigator.language === 'string'
-        ? navigator.language
+      // 严格跟随操作系统/浏览器语言，不跟随 DSH 内部语言设置
+      const language = typeof navigator !== 'undefined'
+        ? ((Array.isArray(navigator.languages) && typeof navigator.languages[0] === 'string' && navigator.languages[0])
+          || (typeof navigator.language === 'string' ? navigator.language : 'en'))
         : 'en'
-      return language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+      return normalizeLocaleId(language)
     }
 
     function t(key) {

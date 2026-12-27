@@ -97,6 +97,64 @@
       aronaName: "ARONA",
       planaName: "PLANA"
     },
+    ja: {
+      title: "シッテムの箱",
+      subtitle: "Shittim Chest · ゼロパッチ",
+      settingsBtn: "シッテムの箱",
+      fabTitle: "シッテムの箱の設定 (Ctrl+Shift+A)",
+      close: "閉じる",
+      replayBoot: "起動演出を再生",
+      reset: "リセット",
+      secBoot: "起動演出と入口",
+      bootEnabled: "起動アニメーション",
+      bootHint: "初回読み込み時に一度再生（Esc でスキップ）",
+      floatingBtn: "右下のミニボタンを表示",
+      floatingBtnHint: "非表示時は Ctrl+Shift+A または設定から開けます",
+      secBackdrop: "昼夜の教室とすりガラス",
+      bgMode: "背景イラスト",
+      bgAuto: "自動",
+      bgDay: "昼",
+      bgNight: "夜",
+      bgOff: "オフ",
+      bgOpacity: "背景の不透明度",
+      panelOpacity: "サイドバーの不透明度",
+      washOpacity: "メイン領域のベール",
+      glassLevel: "すりガラス効果",
+      glassStd: "標準",
+      glassLite: "軽量",
+      sidebarAnim: "UI アニメーションとパフォーマンス",
+      animOff: "静止オフ",
+      animLite: "ホバー時",
+      animSmart: "スマート",
+      animFull: "バック時休止",
+      animUnleashed: "制約解除",
+      animHintOff: "背景とヘイローの循環アニメをすべて停止し、GPU 負荷を最小に抑えます。",
+      animHintLite: "通常時は静止し、フォーカス中にサイドバーへカーソルを合わせた時のみ再生します。",
+      animHintSmart: "操作中は滑らかに再生し、5秒間無操作または非フォーカス時に自動休止します（推奨）。",
+      animHintFull: "フォアグラウンド中は常時再生し、非フォーカス・非表示時のみ休止します。",
+      animHintUnleashed: "すべての制限を解除し、全エフェクトを表示します",
+      secDecor: "ビジュアル装飾",
+      themeDecor: "タイトル・新規チャット・Hero",
+      composerDoodles: "入力欄の落書き (15種)",
+      messageAvatars: "アシスタントアイコンとヘイロー",
+      menuDecor: "メニューとダイアログのステッカー",
+      secFx: "カーソルエフェクト",
+      fxEnabled: "カーソルエフェクトを有効化",
+      fxClick: "クリック波紋",
+      fxTrail: "カーソル軌跡",
+      fxAlways: "軌跡を常時表示",
+      fxColorMode: "エフェクト配色",
+      fxAuto: "自動",
+      fxArona: "アロナ",
+      fxPlana: "プラナ",
+      fxCustom: "カスタム",
+      fxCustomColor: "カスタムカラー",
+      fxScale: "エフェクトサイズ",
+      fxOpacity: "エフェクト不透明度",
+      footerPrefix: "Ctrl+Shift+A · 匿名パイプ",
+      aronaName: "ARONA",
+      planaName: "PLANA"
+    },
     en: {
       title: "Shittim Chest",
       subtitle: "Zero-patch · Codex Desktop",
@@ -371,12 +429,18 @@
   }
 
   function resolveLang() {
-    const rawLocale = (document.documentElement.lang || navigator.language || "zh").toLowerCase();
-    return rawLocale.startsWith("zh") ? "zh" : "en";
+    // 严格跟随操作系统语言（优先由宿主启动器透传的系统语言，其次浏览器系统首选语言），不跟随 ChatGPT 页面内语言设置
+    const navLang = (typeof navigator !== "undefined" && Array.isArray(navigator.languages) && navigator.languages[0])
+      || (typeof navigator !== "undefined" && navigator.language)
+      || "";
+    const rawLocale = String((payload && payload.systemLocale) || navLang || "").trim();
+    if (/^zh/i.test(rawLocale)) return "zh";
+    if (/^ja/i.test(rawLocale)) return "ja";
+    return "en";
   }
 
   function t(key) {
-    const dict = I18N[resolveLang()] || I18N.zh;
+    const dict = I18N[resolveLang()] || I18N.en;
     return dict[key] || I18N.en[key] || key;
   }
 
@@ -677,6 +741,10 @@
       img.dataset.scPersona = persona;
       img.src = persona === "plana" ? (ASSETS.avatarPlana || "") : (ASSETS.avatarArona || "");
     }
+    if (img) {
+      const alt = t("title");
+      if (img.alt !== alt) img.alt = alt;
+    }
     const title = t("fabTitle");
     if (fab.title !== title) {
       fab.title = title;
@@ -692,7 +760,7 @@
     }
     const aria = (el.getAttribute("aria-label") || "").trim().toLowerCase();
     const rawText = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-    const check = (s) => /^(new\s*(chat|thread|conversation)|新建(聊天|会话|对话|线程)|新(聊天|会话|对话))(?:\s|$|ctrl|alt|⌘|⇧|\+)/i.test(s);
+    const check = (s) => /^(new\s*(chat|thread|conversation)|新建(聊天|会话|对话|线程)|新(聊天|会话|对话)|(?:新しい|新規)(?:チャット|スレッド|会話))(?:\s|$|ctrl|alt|⌘|⇧|\+)/i.test(s);
     return check(aria) || check(rawText);
   }
 
@@ -1229,8 +1297,8 @@
     return text;
   }
 
-  const THINKING_LABEL_RE = /(?:^|\s)(?:用时|已思考|思考了|思考过程|已工作|工作了|已运行|步骤|Thought\s+for|Worked\s+for|Thinking|Reasoning|Worked)/i;
-  const DURATION_TOKEN_RE = /\d+\s*(?:秒|分钟|分|小时|ms|s|m)\b/i;
+  const THINKING_LABEL_RE = /(?:^|\s)(?:用时|已思考|思考了|思考过程|已工作|工作了|已运行|步骤|思考時間|思考中|推論|作業時間|Thought\s+for|Worked\s+for|Thinking|Reasoning|Worked)/i;
+  const DURATION_TOKEN_RE = /\d+\s*(?:秒|分钟|分|小时|時間|(?:ms|s|m)\b)/i;
 
   function isThinkingOrActivitySibling(el) {
     if (!(el instanceof HTMLElement)) return false;
@@ -2127,8 +2195,12 @@
     setSliderDragging(false);
     const pop = ensurePopoverDom();
     const persona = resolvePersona();
+    pop.setAttribute("aria-label", t("fabTitle"));
     const avatar = pop.querySelector(".sc-panel-avatar");
-    if (avatar) avatar.src = persona === "plana" ? (ASSETS.avatarPlana || "") : (ASSETS.avatarArona || "");
+    if (avatar) {
+      avatar.src = persona === "plana" ? (ASSETS.avatarPlana || "") : (ASSETS.avatarArona || "");
+      avatar.alt = t("title");
+    }
     pop.querySelector(".sc-panel-title").textContent = t("title");
     pop.querySelector(".sc-panel-subtitle").textContent = t("subtitle");
     pop.querySelector('[data-sc-act="close"]').textContent = t("close");

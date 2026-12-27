@@ -3,10 +3,10 @@ use crate::patcher::{
     AsarInspection,
 };
 use crate::paths::{
-    custom_avatar_config_path, custom_avatar_plugin_root, detect_asar_path, gemini_config_dir,
-    is_process_pid_alive_fast, plugin_root, quota_widget_config_path, quota_widget_plugin_root,
-    quota_widget_standalone_root, relaunch_antigravity, shittim_config_path,
-    CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
+    custom_avatar_config_path, custom_avatar_plugin_root, detect_antigravity_host_ui_lang,
+    detect_asar_path, gemini_config_dir, is_process_pid_alive_fast, plugin_root,
+    quota_widget_config_path, quota_widget_plugin_root, quota_widget_standalone_root,
+    relaunch_antigravity, shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
 };
 use crate::plugin::{read_state, write_state};
 use crate::updater::{check_and_apply_update, now_millis};
@@ -320,6 +320,7 @@ fn write_custom_avatar_enabled(enabled: bool) -> Result<()> {
 }
 
 fn open_external_url(url: &str) -> Result<()> {
+    let lang = detect_antigravity_host_ui_lang();
     if !url.starts_with("https://github.com/LLYSH-HANNARI/")
         || url.chars().any(|c| {
             c.is_control()
@@ -327,7 +328,14 @@ fn open_external_url(url: &str) -> Result<()> {
                 || matches!(c, '&' | '|' | ';' | '<' | '>' | '"' | '\'' | '`' | '$' | '^' | '%')
         })
     {
-        anyhow::bail!("不支持的外部链接");
+        anyhow::bail!(
+            "{}",
+            lang.pick(
+                "不支持的外部链接",
+                "サポートされていない外部リンクです",
+                "Unsupported external link",
+            )
+        );
     }
     #[cfg(target_os = "windows")]
     {
@@ -548,10 +556,23 @@ fn resolve_sidecar_html(root: &Path) -> Result<Vec<u8>> {
 
     for p in candidates {
         if p.exists() {
-            return fs::read(&p).with_context(|| format!("读取 {} 失败", p.display()));
+            let lang = detect_antigravity_host_ui_lang();
+            return fs::read(&p).with_context(|| {
+                format!(
+                    "{} {}",
+                    lang.pick("读取失败:", "読み込みに失敗しました:", "Failed to read:"),
+                    p.display()
+                )
+            });
         }
     }
-    Ok(b"<!DOCTYPE html><html><body style=\"font-family:sans-serif;padding:16px;\">Shittim Chest Sidecar HTML not found.</body></html>".to_vec())
+    let lang = detect_antigravity_host_ui_lang();
+    let html = lang.pick(
+        "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;padding:16px;\">未找到什亭之匣控制面板页面（sidecar-panel.html），请重新安装或修复插件。</body></html>",
+        "<!DOCTYPE html><html lang=\"ja\"><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;padding:16px;\">シッテムの箱コントロールパネル（sidecar-panel.html）が見つかりませんでした。プラグインを再インストールまたは修復してください。</body></html>",
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;padding:16px;\">Shittim Chest sidecar panel (sidecar-panel.html) was not found. Please reinstall or repair the plugin.</body></html>",
+    );
+    Ok(html.as_bytes().to_vec())
 }
 
 fn read_cached_asset(path: &Path, content_type: &'static str) -> Result<CachedAsset> {
@@ -793,7 +814,18 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             Ok(n) => {
                 raw.extend_from_slice(&buf[..n]);
                 if raw.len() > MAX_BODY_BYTES + 16 * 1024 {
-                    send_json(&mut stream, "413 Payload Too Large", &json!({"error":"too large"}));
+                    let lang = detect_antigravity_host_ui_lang();
+                    send_json(
+                        &mut stream,
+                        "413 Payload Too Large",
+                        &json!({
+                            "error": lang.pick(
+                                "请求体过大",
+                                "リクエストサイズが大きすぎます",
+                                "Request payload too large",
+                            )
+                        }),
+                    );
                     return;
                 }
                 if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
@@ -839,6 +871,8 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
     let (path_only, query_str) = target.split_once('?').unwrap_or((&target, ""));
     let query_params = parse_query_params(query_str);
 
+    let lang = detect_antigravity_host_ui_lang();
+
     // 校验 X-Sidecar-Token（所有非 GET 请求和 /api/* 请求均强制鉴权）
     if let Some(expected) = cfg.token.as_deref() {
         if !expected.is_empty() && (method != "GET" || path_only.starts_with("/api/")) {
@@ -848,14 +882,30 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                 .or_else(|| query_params.get("token").map(|s| s.as_str()))
                 .unwrap_or("");
             if provided != expected {
-                send_json(&mut stream, "401 Unauthorized", &json!({"error":"unauthorized"}));
+                send_json(
+                    &mut stream,
+                    "401 Unauthorized",
+                    &json!({
+                        "error": lang.pick("未授权的请求", "認証されていないリクエストです", "Unauthorized")
+                    }),
+                );
                 return;
             }
         }
     }
 
     let Ok(root) = plugin_root() else {
-        send_json(&mut stream, "500 Internal Server Error", &json!({"error":"plugin root unavailable"}));
+        send_json(
+            &mut stream,
+            "500 Internal Server Error",
+            &json!({
+                "error": lang.pick(
+                    "无法定位插件根目录",
+                    "プラグインのルートディレクトリを取得できませんでした",
+                    "Plugin root unavailable",
+                )
+            }),
+        );
         return;
     };
 
@@ -906,6 +956,7 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                     "updateState": update_val,
                     "asarStatus": asar_status,
                     "hostIsDark": detect_host_is_dark(),
+                    "hostLocale": lang.code(),
                 }),
             );
         }
@@ -933,7 +984,21 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                         }),
                     );
                 }
-                Err(e) => send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() })),
+                Err(e) => send_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({
+                        "ok": false,
+                        "error": format!(
+                            "{} {e}",
+                            lang.pick(
+                                "保存什亭之匣配置失败:",
+                                "シッテムの箱の設定保存に失敗しました:",
+                                "Failed to save Shittim Chest settings:",
+                            )
+                        )
+                    }),
+                ),
             }
         }
         ("POST", "/api/custom-avatar") => {
@@ -946,19 +1011,46 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             let installed = status.get("installed").and_then(|v| v.as_bool()) == Some(true);
             let plugin_enabled = status.get("pluginEnabled").and_then(|v| v.as_bool()) == Some(true);
             if !installed || !plugin_enabled {
+                let err_msg = if !installed {
+                    lang.pick(
+                        "未检测到 antigravity-geminichat-avatar 插件",
+                        "antigravity-geminichat-avatar プラグインが検出されませんでした",
+                        "Plugin antigravity-geminichat-avatar was not detected",
+                    )
+                } else {
+                    lang.pick(
+                        "antigravity-geminichat-avatar 插件已在插件页被禁用",
+                        "antigravity-geminichat-avatar プラグインはプラグインページで無効化されています",
+                        "Plugin antigravity-geminichat-avatar is disabled on the Plugins page",
+                    )
+                };
                 send_json(
                     &mut stream,
                     "400 Bad Request",
                     &json!({
                         "ok": false,
-                        "error": if !installed { "未检测到 antigravity-geminichat-avatar 插件" } else { "antigravity-geminichat-avatar 插件已在插件页被禁用" },
+                        "error": err_msg,
                         "customAvatar": status
                     }),
                 );
                 return;
             }
             if let Err(e) = write_custom_avatar_enabled(target_enabled) {
-                send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() }));
+                send_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({
+                        "ok": false,
+                        "error": format!(
+                            "{} {e}",
+                            lang.pick(
+                                "更新自定义头像配置失败:",
+                                "カスタムアバター設定の更新に失敗しました:",
+                                "Failed to update custom avatar settings:",
+                            )
+                        )
+                    }),
+                );
                 return;
             }
             let mut partial = Map::new();
@@ -973,7 +1065,21 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                         "customAvatar": read_custom_avatar_status()
                     }),
                 ),
-                Err(e) => send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() })),
+                Err(e) => send_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({
+                        "ok": false,
+                        "error": format!(
+                            "{} {e}",
+                            lang.pick(
+                                "同步什亭之匣头像配置失败:",
+                                "シッテムの箱のアバター設定同期に失敗しました:",
+                                "Failed to sync Shittim Chest avatar settings:",
+                            )
+                        )
+                    }),
+                ),
             }
         }
         ("POST", "/api/quota-widget") => {
@@ -983,19 +1089,46 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             let installed = status.get("installed").and_then(|v| v.as_bool()) == Some(true);
             let plugin_enabled = status.get("pluginEnabled").and_then(|v| v.as_bool()) == Some(true);
             if !installed || !plugin_enabled {
+                let err_msg = if !installed {
+                    lang.pick(
+                        "未检测到 antigravity-shittim-quota-widget 插件",
+                        "antigravity-shittim-quota-widget プラグインが検出されませんでした",
+                        "Plugin antigravity-shittim-quota-widget was not detected",
+                    )
+                } else {
+                    lang.pick(
+                        "antigravity-shittim-quota-widget 插件已在插件页被禁用",
+                        "antigravity-shittim-quota-widget プラグインはプラグインページで無効化されています",
+                        "Plugin antigravity-shittim-quota-widget is disabled on the Plugins page",
+                    )
+                };
                 send_json(
                     &mut stream,
                     "400 Bad Request",
                     &json!({
                         "ok": false,
-                        "error": if !installed { "未检测到 antigravity-shittim-quota-widget 插件" } else { "antigravity-shittim-quota-widget 插件已在插件页被禁用" },
+                        "error": err_msg,
                         "quotaWidget": status
                     }),
                 );
                 return;
             }
             if let Err(e) = write_quota_widget_partial(&partial) {
-                send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() }));
+                send_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({
+                        "ok": false,
+                        "error": format!(
+                            "{} {e}",
+                            lang.pick(
+                                "保存额度挂件配置失败:",
+                                "クォータウィジェット設定の保存に失敗しました:",
+                                "Failed to save quota widget settings:",
+                            )
+                        )
+                    }),
+                );
                 return;
             }
             send_json(
@@ -1025,7 +1158,21 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                 st.mirror_prefix = m.trim().to_string();
             }
             if let Err(e) = write_state(&root, &st) {
-                send_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e.to_string() }));
+                send_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({
+                        "ok": false,
+                        "error": format!(
+                            "{} {e}",
+                            lang.pick(
+                                "保存自动更新配置失败:",
+                                "自動更新設定の保存に失敗しました:",
+                                "Failed to save auto-update settings:",
+                            )
+                        )
+                    }),
+                );
                 return;
             }
             send_json(&mut stream, "200 OK", &json!({ "ok": true, "updateState": st }));
@@ -1037,7 +1184,22 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             }
             Err(e) => {
                 let st = read_state(&root);
-                send_json(&mut stream, "200 OK", &json!({ "ok": false, "error": format!("{e:#}"), "updateState": st }));
+                send_json(
+                    &mut stream,
+                    "200 OK",
+                    &json!({
+                        "ok": false,
+                        "error": format!(
+                            "{} {e:#}",
+                            lang.pick(
+                                "检查更新失败:",
+                                "アップデートの確認に失敗しました:",
+                                "Update check failed:",
+                            )
+                        ),
+                        "updateState": st
+                    }),
+                );
             }
         },
         ("POST", "/api/repair-asar") => match detect_asar_path(None) {
@@ -1057,12 +1219,26 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                         } else {
                             "in-place"
                         };
+                        let msg = if mode == "staged" {
+                            lang.pick(
+                                "已生成暂存 ASAR 补丁，重启 Antigravity 后自动生效",
+                                "ステージング済みの ASAR パッチを作成しました。Antigravity を再起動すると自動で反映されます",
+                                "Staged ASAR patch prepared. Restart Antigravity to apply it automatically",
+                            )
+                        } else {
+                            lang.pick(
+                                "ASAR 引导层修复成功，重启 Antigravity 后生效",
+                                "ASAR ブート層の修復が完了しました。Antigravity を再起動すると反映されます",
+                                "ASAR loader repaired successfully. Restart Antigravity to apply",
+                            )
+                        };
                         send_json(
                             &mut stream,
                             "200 OK",
                             &json!({
                                 "ok": true,
                                 "mode": mode,
+                                "message": msg,
                                 "report": report,
                                 "asarStatus": build_asar_status_json(&root),
                             }),
@@ -1074,7 +1250,14 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                             "200 OK",
                             &json!({
                                 "ok": false,
-                                "error": format!("{e:#}"),
+                                "error": format!(
+                                    "{} {e:#}",
+                                    lang.pick(
+                                        "修复 app.asar 失败:",
+                                        "app.asar の修復に失敗しました:",
+                                        "Failed to repair app.asar:",
+                                    )
+                                ),
                                 "asarStatus": build_asar_status_json(&root),
                             }),
                         );
@@ -1088,7 +1271,14 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
                     "200 OK",
                     &json!({
                         "ok": false,
-                        "error": format!("{e:#}"),
+                        "error": format!(
+                            "{} {e:#}",
+                            lang.pick(
+                                "未能定位 app.asar:",
+                                "app.asar のパスを特定できませんでした:",
+                                "Could not locate app.asar:",
+                            )
+                        ),
                         "asarStatus": build_asar_status_json(&root),
                     }),
                 );
@@ -1097,7 +1287,18 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
         ("POST", "/api/relaunch") => {
             let req_path = root.join(".relaunch-request");
             let _ = fs::write(&req_path, now_millis().to_string());
-            send_json(&mut stream, "200 OK", &json!({ "ok": true }));
+            send_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "ok": true,
+                    "message": lang.pick(
+                        "正在重启 Antigravity...",
+                        "Antigravity を再起動しています...",
+                        "Restarting Antigravity...",
+                    )
+                }),
+            );
             thread::spawn(move || {
                 thread::sleep(Duration::from_millis(1600));
                 if req_path.exists() {
@@ -1219,6 +1420,7 @@ mod tests {
 
         fs::write(root.join("runtime").join("sidecar-panel.html"), b"<html>ok</html>").unwrap();
         fs::write(root.join("runtime").join("assets").join("schale-mark.png"), b"PNGDATA").unwrap();
+        fs::write(user_data.join("app_storage.json"), br#"{"agy.locale":"ja-JP"}"#).unwrap();
 
         env::set_var("AG_SHITTIM_PLUGIN_ROOT", &root);
         env::set_var("AG_SHITTIM_USER_DATA_DIR", &user_data);
@@ -1271,13 +1473,18 @@ mod tests {
         assert!(r4.starts_with("HTTP/1.1 200"));
         assert!(r4.contains("0.42"));
 
-        // 5. 再次 GET /api/state 读回新值
+        // 5. 再次 GET /api/state 读回新值与系统语言 hostLocale（忽略 app_storage.json 中的 agy.locale）
         let r5 = send_raw_http(
             port,
             "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: secret-tok\r\n\r\n",
         );
         assert!(r5.starts_with("HTTP/1.1 200"));
         assert!(r5.contains("0.42"));
+        let expected_locale = format!(
+            r#""hostLocale":"{}""#,
+            crate::paths::detect_system_ui_lang().code()
+        );
+        assert!(r5.contains(&expected_locale));
 
         env::remove_var("AG_SHITTIM_PLUGIN_ROOT");
         env::remove_var("AG_SHITTIM_USER_DATA_DIR");

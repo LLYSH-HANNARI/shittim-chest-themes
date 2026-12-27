@@ -56,6 +56,7 @@ struct BundlePayload<'a> {
     config: &'a CodexConfig,
     revision: u64,
     play_boot: bool,
+    system_locale: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +99,11 @@ impl ShittimEngine {
         config_store: &ConfigStore,
         play_boot: bool,
     ) -> Result<String, TransportError> {
+        let system_locale = match crate::platform::detect_ui_lang() {
+            crate::platform::UiLang::Zh => "zh",
+            crate::platform::UiLang::Ja => "ja",
+            crate::platform::UiLang::En => "en",
+        };
         let payload = BundlePayload {
             version: ADAPTER_VERSION,
             css: THEME_CSS,
@@ -105,6 +111,7 @@ impl ShittimEngine {
             config: &config_store.values,
             revision: config_store.revision,
             play_boot,
+            system_locale,
         };
         let mut buf = Vec::with_capacity(ESTIMATED_BUNDLE_BYTES);
         buf.extend_from_slice(b"(function(){\nconst __bootFactory = (");
