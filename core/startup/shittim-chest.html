@@ -75,7 +75,6 @@
 
     .bg-oversize {
       position: absolute;
-      will-change: transform, opacity;
     }
 
     /* 散落三角形无限循环平移关键帧（由 JS 根据 GROUPS 参数注入精确距离） */
@@ -93,12 +92,15 @@
     }
 
     .tri-group-0 {
+      will-change: transform;
       animation: triScroll0 26000ms linear infinite;
     }
     .tri-group-1 {
+      will-change: transform;
       animation: triScroll1 18000ms linear infinite;
     }
     .tri-group-2 {
+      will-change: transform;
       animation: triScroll2 12500ms linear infinite;
     }
 
@@ -110,6 +112,7 @@
     }
 
     .star-layer {
+      will-change: opacity;
       animation: starTwinkle 5200ms ease-in-out infinite;
     }
 
@@ -369,21 +372,26 @@
 
       /**
        * 1:1 复刻 GradientTriangleBackground.tsx 的同余随机数与散落三角形平铺生成算法
+       * 按各层平移向量精确裁剪最小覆盖盒（含 4px 高 DPI 亚像素余量），并通过 <pattern x/y> 同余对齐原 OFFSET 相位
        */
       const screenW = (window.screen && window.screen.width) || 2560;
       const screenH = (window.screen && window.screen.height) || 1440;
       const initialW = Math.max(window.innerWidth || 1400, screenW, 2560);
       const initialH = Math.max(window.innerHeight || 900, screenH, 1440);
       const LONGEST_EDGE = Math.max(initialW, initialH);
-      const OVERSIZE = LONGEST_EDGE * 2;
       const OFFSET = -LONGEST_EDGE / 2;
+      const SUBPIXEL_PAD = 4;
+      let boxViewportW = Math.max(window.innerWidth || 1400, screenW);
+      let boxViewportH = Math.max(window.innerHeight || 900, screenH);
       const STAR_COUNT = 36;
+      const triBoxes = [];
 
-      function applyOversizeBox(el) {
-        el.style.top = OFFSET + "px";
-        el.style.left = OFFSET + "px";
-        el.style.width = OVERSIZE + "px";
-        el.style.height = OVERSIZE + "px";
+      function computeDirectionalBox(g) {
+        const left = (g.dx > 0 ? -g.dx : 0) - SUBPIXEL_PAD;
+        const top = (g.dy > 0 ? -g.dy : 0) - SUBPIXEL_PAD;
+        const extraW = Math.abs(g.dx) + SUBPIXEL_PAD * 2;
+        const extraH = Math.abs(g.dy) + SUBPIXEL_PAD * 2;
+        return { left, top, extraW, extraH };
       }
 
       function makeRand(seed) {
@@ -402,7 +410,7 @@
         return `M${cx + h / 2},${cy - size / 2} L${cx - h / 2},${cy} L${cx + h / 2},${cy + size / 2} Z`;
       }
 
-      function makePatternTile(g, idx) {
+      function makePatternTile(g, idx, boxLeft, boxTop) {
         const rand = makeRand(g.seed);
         const cellShapes = Array.from({ length: g.perCell }, () => ({
           cx: rand() * g.cellSize,
@@ -430,13 +438,15 @@
         const pathsHtml = tierPaths
           .map((d, tIdx) => d ? `<path d="${d}" fill="#ffffff" fill-opacity="${g.tiers[tIdx]}" />` : "")
           .join("");
-        return `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="triPat${idx}" width="${g.cellSize}" height="${g.cellSize}" patternUnits="userSpaceOnUse">${pathsHtml}</pattern></defs><rect x="0" y="0" width="100%" height="100%" fill="url(#triPat${idx})" /></svg>`;
+        const patX = (((OFFSET - boxLeft) % g.cellSize) + g.cellSize) % g.cellSize;
+        const patY = (((OFFSET - boxTop) % g.cellSize) + g.cellSize) % g.cellSize;
+        return `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="triPat${idx}" x="${patX}" y="${patY}" width="${g.cellSize}" height="${g.cellSize}" patternUnits="userSpaceOnUse">${pathsHtml}</pattern></defs><rect x="0" y="0" width="100%" height="100%" fill="url(#triPat${idx})" /></svg>`;
       }
 
       const GROUPS = [
-        { seed: 7,  cellSize: 480, perCell: 8, sizeRange: [60, 100], tiers: [0.04, 0.07, 0.11] },
-        { seed: 23, cellSize: 400, perCell: 7, sizeRange: [40, 68],  tiers: [0.05, 0.08, 0.12] },
-        { seed: 61, cellSize: 320, perCell: 6, sizeRange: [26, 46],  tiers: [0.06, 0.1, 0.15] },
+        { seed: 7,  cellSize: 480, perCell: 8, sizeRange: [60, 100], tiers: [0.04, 0.07, 0.11], dx: 480,  dy: 288 },
+        { seed: 23, cellSize: 400, perCell: 7, sizeRange: [40, 68],  tiers: [0.05, 0.08, 0.12], dx: -280, dy: 400 },
+        { seed: 61, cellSize: 320, perCell: 6, sizeRange: [26, 46],  tiers: [0.06, 0.1, 0.15],  dx: 160,  dy: -320 },
       ];
 
       function initBackgroundDom() {
@@ -447,8 +457,27 @@
 
         GROUPS.forEach((g, i) => {
           const wrap = document.getElementById("triWrap" + i);
-          applyOversizeBox(wrap);
-          wrap.innerHTML = makePatternTile(g, i);
+          const box = computeDirectionalBox(g);
+          wrap.style.left = box.left + "px";
+          wrap.style.top = box.top + "px";
+          wrap.style.width = (boxViewportW + box.extraW) + "px";
+          wrap.style.height = (boxViewportH + box.extraH) + "px";
+          wrap.innerHTML = makePatternTile(g, i, box.left, box.top);
+          triBoxes.push({ wrap, extraW: box.extraW, extraH: box.extraH });
+        });
+
+        // 窗口跨屏/放大超界时仅单调增大覆盖盒宽高，不触碰 left/top 或 innerHTML
+        window.addEventListener("resize", () => {
+          const nextW = Math.max(boxViewportW, window.innerWidth || 0);
+          const nextH = Math.max(boxViewportH, window.innerHeight || 0);
+          if (nextW === boxViewportW && nextH === boxViewportH) return;
+          boxViewportW = nextW;
+          boxViewportH = nextH;
+          for (let i = 0; i < triBoxes.length; i++) {
+            const box = triBoxes[i];
+            box.wrap.style.width = (boxViewportW + box.extraW) + "px";
+            box.wrap.style.height = (boxViewportH + box.extraH) + "px";
+          }
         });
 
         const starWrap = document.getElementById("starWrap");
@@ -490,14 +519,25 @@
       /**
        * 1:1 复刻 Easing.out(Easing.cubic) 数值插值函数 animate() 与 wait()
        */
+      let isExiting = false;
+      let cancelled = false;
+
       function easeOutCubic(t) {
         return 1 - Math.pow(1 - t, 3);
       }
 
       function animateValue(fromVal, toVal, durationMs, onUpdate) {
         return new Promise((resolve) => {
+          if (cancelled || isExiting) {
+            resolve();
+            return;
+          }
           const start = performance.now();
           function step(now) {
+            if (cancelled || isExiting) {
+              resolve();
+              return;
+            }
             const elapsed = now - start;
             const rawT = durationMs <= 0 ? 1 : Math.min(1, elapsed / durationMs);
             const easedT = easeOutCubic(rawT);
@@ -579,11 +619,14 @@
       };
 
       // 供 Electron 主进程调用的最终卸载过渡函数（紧急跳过或淡出）
-      let isExiting = false;
       window.__shittimStartFadeOut = function () {
         if (isExiting) return;
         isExiting = true;
-        if (glitchTimer) clearInterval(glitchTimer);
+        cancelled = true;
+        if (glitchTimer) {
+          clearInterval(glitchTimer);
+          glitchTimer = null;
+        }
         bootContainer.classList.add("is-removing");
         setTimeout(() => {
           document.title = "SHITTIM_FADEOUT_COMPLETE";
@@ -593,14 +636,14 @@
       /**
        * 1:1 执行 BootScreen.tsx 的 run() 异步时间轴
        */
-      let cancelled = false;
       async function runBootSequence() {
         // 1. 初始图标入场
         await animateValue(0, 1, 280, (v) => {
           iconGroup.style.opacity = String(v);
         });
+        if (cancelled || isExiting) return;
         await wait(80);
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 2. 背景渐显 + 进度条推进至 20%
         document.title = "SHITTIM_BG_LIGHT";
@@ -610,17 +653,17 @@
         await animateValue(0, 20, 260, (v) => {
           setProgressValue(v);
         });
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 3. 短暂停顿后快速满进度
         await wait(220);
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 4. 进度推进至 100%
         await animateValue(currentProgress, 100, 220, (v) => {
           setProgressValue(v);
         });
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 5. 切换心形图标并显示完成文案
         aronaImg.src = HEART_DATA_URI;
@@ -629,15 +672,16 @@
         await animateValue(0, 1, 200, (v) => {
           completeText.style.opacity = String(v);
         });
+        if (cancelled || isExiting) return;
         await wait(240);
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 6. 进度组退场
         animateValue(1, 0, 260, (v) => {
           loaderGroup.style.opacity = String(v);
         });
         await wait(80);
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 7. 夏莱徽标 + 副标题入场（此时累计约 1.8~2.0 秒，达到最短展示门槛）
         setGlitchActive(true);
@@ -652,7 +696,7 @@
             subtitleGroup.style.opacity = String(v);
           }),
         ]);
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 8. 通知宿主已达到最短展示（夏莱徽标已出现）；若主界面已就绪则立即淡出，否则继续旋转等待
         document.title = "SHITTIM_STAGE2_READY";
@@ -661,14 +705,14 @@
         } else {
           await wait(700);
         }
-        if (cancelled) return;
+        if (cancelled || isExiting) return;
 
         // 9. 平滑黑场过渡并淡出进入主界面
         document.title = "SHITTIM_BG_BLACK";
         await animateValue(0, 1, 280, (v) => {
           blackoutLayer.style.opacity = String(v);
         });
-        if (!cancelled) {
+        if (!cancelled && !isExiting) {
           window.__shittimStartFadeOut();
         }
       }

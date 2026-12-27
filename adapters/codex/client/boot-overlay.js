@@ -8,10 +8,11 @@
   const SUBTITLE_LINE_2 = "WE ARE THE KOAN OF JERICHO";
   const GLITCH_CHARS = "/^¬↓♥⊳×∴⧗⌐░▒▓";
 
+  const SUBPIXEL_PAD = 4;
   const GROUPS = [
-    { seed: 7, cellSize: 480, perCell: 8, sizeRange: [60, 100], tiers: [0.04, 0.07, 0.11] },
-    { seed: 23, cellSize: 400, perCell: 7, sizeRange: [40, 68], tiers: [0.05, 0.08, 0.12] },
-    { seed: 61, cellSize: 320, perCell: 6, sizeRange: [26, 46], tiers: [0.06, 0.1, 0.15] }
+    { seed: 7, cellSize: 480, perCell: 8, sizeRange: [60, 100], tiers: [0.04, 0.07, 0.11], dx: 480, dy: 288 },
+    { seed: 23, cellSize: 400, perCell: 7, sizeRange: [40, 68], tiers: [0.05, 0.08, 0.12], dx: -280, dy: 400 },
+    { seed: 61, cellSize: 320, perCell: 6, sizeRange: [26, 46], tiers: [0.06, 0.1, 0.15], dx: 160, dy: -320 }
   ];
 
   let activeCleanup = null;
@@ -77,7 +78,6 @@
       }
       #${OVERLAY_ID} .sc-bg-oversize {
         position: absolute;
-        will-change: transform, opacity;
       }
       @keyframes scBootTriScroll0 {
         from { transform: translate3d(0px, 0px, 0px); }
@@ -91,9 +91,9 @@
         from { transform: translate3d(0px, 0px, 0px); }
         to   { transform: translate3d(160px, -320px, 0px); }
       }
-      #${OVERLAY_ID} .sc-tri-group-0 { animation: scBootTriScroll0 26000ms linear infinite; }
-      #${OVERLAY_ID} .sc-tri-group-1 { animation: scBootTriScroll1 18000ms linear infinite; }
-      #${OVERLAY_ID} .sc-tri-group-2 { animation: scBootTriScroll2 12500ms linear infinite; }
+      #${OVERLAY_ID} .sc-tri-group-0 { animation: scBootTriScroll0 26000ms linear infinite; will-change: transform; }
+      #${OVERLAY_ID} .sc-tri-group-1 { animation: scBootTriScroll1 18000ms linear infinite; will-change: transform; }
+      #${OVERLAY_ID} .sc-tri-group-2 { animation: scBootTriScroll2 12500ms linear infinite; will-change: transform; }
       @keyframes scBootStarTwinkle {
         0%   { opacity: 0.7; }
         50%  { opacity: 1; }
@@ -101,6 +101,7 @@
       }
       #${OVERLAY_ID} .sc-star-layer {
         animation: scBootStarTwinkle 5200ms ease-in-out infinite;
+        will-change: opacity;
       }
       #${OVERLAY_ID} .sc-loader-group { opacity: 1; }
       #${OVERLAY_ID} .sc-icon-group {
@@ -228,6 +229,7 @@
         #${OVERLAY_ID} .sc-spin-ring-outer,
         #${OVERLAY_ID} .sc-spin-ring-inner {
           animation: none !important;
+          will-change: auto !important;
         }
       }
     `;
@@ -250,7 +252,7 @@
     return `M${cx + h / 2},${cy - size / 2} L${cx - h / 2},${cy} L${cx + h / 2},${cy + size / 2} Z`;
   }
 
-  function makePatternTile(g, idx) {
+  function makePatternTile(g, idx, patX = 0, patY = 0) {
     const rand = makeRand(g.seed);
     const cellShapes = Array.from({ length: g.perCell }, () => ({
       cx: rand() * g.cellSize,
@@ -278,7 +280,7 @@
     const pathsHtml = tierPaths
       .map((d, tIdx) => (d ? `<path d="${d}" fill="#ffffff" fill-opacity="${g.tiers[tIdx]}" />` : ""))
       .join("");
-    return `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="scBootTriPat${idx}" width="${g.cellSize}" height="${g.cellSize}" patternUnits="userSpaceOnUse">${pathsHtml}</pattern></defs><rect x="0" y="0" width="100%" height="100%" fill="url(#scBootTriPat${idx})" /></svg>`;
+    return `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="scBootTriPat${idx}" x="${patX}" y="${patY}" width="${g.cellSize}" height="${g.cellSize}" patternUnits="userSpaceOnUse">${pathsHtml}</pattern></defs><rect x="0" y="0" width="100%" height="100%" fill="url(#scBootTriPat${idx})" /></svg>`;
   }
 
   function easeOutCubic(t) {
@@ -292,6 +294,7 @@
       fn();
     }
     document.getElementById(OVERLAY_ID)?.remove();
+    document.getElementById(STYLE_ID)?.remove();
   }
 
   function isHostHydrated() {
@@ -382,22 +385,44 @@
       preloadHeart.src = assets.bootHeart;
     }
 
-    // Build exact 3-layer scattered triangle patterns, 36 twinkling stars, and warm lower-left glow.
-    const initialW = Math.max(window.innerWidth || 1400, (window.screen && window.screen.width) || 2560, 2560);
-    const initialH = Math.max(window.innerHeight || 900, (window.screen && window.screen.height) || 1440, 1440);
-    const longest = Math.max(initialW, initialH);
-    const oversize = longest * 2;
-    const offset = -longest / 2;
+    // Crop each animated triangle layer strictly to viewport + unidirectional delta + 4px pad,
+    // aligning <pattern x/y> modulo cellSize to preserve exact pixel coordinates with the original oversize grid.
+    const origW = Math.max(window.innerWidth || 1400, (window.screen && window.screen.width) || 2560, 2560);
+    const origH = Math.max(window.innerHeight || 900, (window.screen && window.screen.height) || 1440, 1440);
+    const origOffset = -Math.max(origW, origH) / 2;
+    let maxViewW = Math.max(window.innerWidth > 0 ? window.innerWidth : 1400, 1400);
+    let maxViewH = Math.max(window.innerHeight > 0 ? window.innerHeight : 900, 900);
+    const triWraps = [];
 
     GROUPS.forEach((g, idx) => {
       const wrap = root.querySelector(`.sc-tri-group-${idx}`);
       if (!wrap) return;
-      wrap.style.top = `${offset}px`;
-      wrap.style.left = `${offset}px`;
-      wrap.style.width = `${oversize}px`;
-      wrap.style.height = `${oversize}px`;
-      wrap.innerHTML = makePatternTile(g, idx);
+      const left = (g.dx > 0 ? -g.dx : 0) - SUBPIXEL_PAD;
+      const top = (g.dy > 0 ? -g.dy : 0) - SUBPIXEL_PAD;
+      const extraW = Math.abs(g.dx) + SUBPIXEL_PAD * 2;
+      const extraH = Math.abs(g.dy) + SUBPIXEL_PAD * 2;
+      const patX = (((origOffset - left) % g.cellSize) + g.cellSize) % g.cellSize;
+      const patY = (((origOffset - top) % g.cellSize) + g.cellSize) % g.cellSize;
+      wrap.style.top = `${top}px`;
+      wrap.style.left = `${left}px`;
+      wrap.style.width = `${maxViewW + extraW}px`;
+      wrap.style.height = `${maxViewH + extraH}px`;
+      wrap.innerHTML = makePatternTile(g, idx, patX, patY);
+      triWraps.push({ wrap, extraW, extraH });
     });
+
+    const onResize = () => {
+      const nextW = window.innerWidth > 0 ? window.innerWidth : 0;
+      const nextH = window.innerHeight > 0 ? window.innerHeight : 0;
+      if (nextW <= maxViewW && nextH <= maxViewH) return;
+      if (nextW > maxViewW) maxViewW = nextW;
+      if (nextH > maxViewH) maxViewH = nextH;
+      for (const item of triWraps) {
+        item.wrap.style.width = `${maxViewW + item.extraW}px`;
+        item.wrap.style.height = `${maxViewH + item.extraH}px`;
+      }
+    };
+    window.addEventListener("resize", onResize, { passive: true });
 
     const starWrap = root.querySelector(".sc-star-layer");
     if (starWrap) {
@@ -454,7 +479,9 @@
     const animateValue = (fromVal, toVal, durationMs, onUpdate) =>
       new Promise((resolve) => {
         const start = performance.now();
+        let rafId = 0;
         function step(now) {
+          activeRafs.delete(rafId);
           if (cancelled) {
             resolve();
             return;
@@ -462,14 +489,14 @@
           const rawT = durationMs <= 0 ? 1 : Math.min(1, (now - start) / durationMs);
           onUpdate(fromVal + (toVal - fromVal) * easeOutCubic(rawT));
           if (rawT < 1) {
-            const raf = requestAnimationFrame(step);
-            activeRafs.add(raf);
+            rafId = requestAnimationFrame(step);
+            activeRafs.add(rafId);
           } else {
             resolve();
           }
         }
-        const raf = requestAnimationFrame(step);
-        activeRafs.add(raf);
+        rafId = requestAnimationFrame(step);
+        activeRafs.add(rafId);
       });
 
     let currentProgress = 0;
@@ -512,15 +539,32 @@
       }, 130);
     };
 
+    const clearInFlightHandles = () => {
+      activeTimers.forEach((id) => clearTimeout(id));
+      activeTimers.clear();
+      activeRafs.forEach((id) => cancelAnimationFrame(id));
+      activeRafs.clear();
+    };
+
     const startFadeOut = () => {
       if (isExiting) return;
       isExiting = true;
+      cancelled = true;
       setGlitchActive(false);
+      clearInFlightHandles();
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", onResize);
       root.classList.add("is-removing");
       const id = setTimeout(() => {
         activeTimers.delete(id);
         root.remove();
+        // Guard against replay race where a newer overlay already mounted.
+        if (!document.getElementById(OVERLAY_ID)) {
+          document.getElementById(STYLE_ID)?.remove();
+        }
+        if (activeCleanup === cleanup) {
+          activeCleanup = null;
+        }
       }, 340);
       activeTimers.add(id);
     };
@@ -535,15 +579,14 @@
     };
     window.addEventListener("keydown", onKeyDown, true);
 
-    activeCleanup = () => {
+    const cleanup = () => {
       cancelled = true;
       setGlitchActive(false);
-      activeTimers.forEach((id) => clearTimeout(id));
-      activeTimers.clear();
-      activeRafs.forEach((id) => cancelAnimationFrame(id));
-      activeRafs.clear();
+      clearInFlightHandles();
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", onResize);
     };
+    activeCleanup = cleanup;
 
     (async () => {
       // 1. Arona halo fade in on black

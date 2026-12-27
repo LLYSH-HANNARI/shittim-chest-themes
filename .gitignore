@@ -1,5 +1,6 @@
 docs/
 installer/target/
+adapters/codex/launcher/target/
 installer/embedded/
 dist-release/
 AGENTS.md

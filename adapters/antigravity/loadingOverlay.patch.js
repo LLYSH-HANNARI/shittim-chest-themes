@@ -13,6 +13,7 @@ const electron_1 = require("electron");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const crypto = require("crypto");
 
 let shittimCore = null;
 try {
@@ -111,8 +112,9 @@ const activePanelSyncers = new Set();
 /** 最近一次已广播的配置序列化指纹，防止外部 fs.watch 产生重复广播 */
 let lastBroadcastConfigJson = "";
 
-/** 外部配置文件监听器幂等标志 */
+/** 外部配置文件监听器幂等标志与实际健康状态 */
 let configWatcherStarted = false;
+let configWatcherHealthy = false;
 
 /** 缓存已解析的背景图 Data URL，避免重复读取大文件 */
 let cachedBgDataUrls = null;
@@ -341,12 +343,53 @@ function buildMultiResIcoBuffer(frameItems) {
 }
 
 /**
+ * 校验磁盘多帧 ICO 文件前 6 字节头（00 00 01 00 06 00）与精确字节长度
+ * @param {string} icoPath
+ * @param {number} expectedByteLen
+ * @returns {boolean}
+ */
+function isCachedSixFrameIcoValid(icoPath, expectedByteLen) {
+    if (!Number.isInteger(expectedByteLen) || expectedByteLen < 1024) {
+        return false;
+    }
+    let fd = -1;
+    try {
+        const st = fs.statSync(icoPath);
+        if (st.size !== expectedByteLen) {
+            return false;
+        }
+        const head = Buffer.allocUnsafe(6);
+        fd = fs.openSync(icoPath, "r");
+        const bytesRead = fs.readSync(fd, head, 0, 6, 0);
+        return bytesRead === 6
+            && head[0] === 0x00 && head[1] === 0x00
+            && head[2] === 0x01 && head[3] === 0x00
+            && head[4] === 0x06 && head[5] === 0x00;
+    }
+    catch (_) {
+        return false;
+    }
+    finally {
+        if (fd !== -1) {
+            try {
+                fs.closeSync(fd);
+            }
+            catch (_) {
+                // Ignore close error
+            }
+        }
+    }
+}
+
+/**
  * 为指定 PNG Buffer 生成 Win10 混合多帧 .ico（16~128px DIB + 256px PNG）并落盘
+ * 热启动时通过内容 SHA-256 + 目标长度签名与 6 字节 ICO 头校验直接复用磁盘缓存
  * @param {string} fileName
  * @param {Buffer} sourcePngBuf
+ * @param {{ baseImg?: import('electron').NativeImage | null, onResized32?: (img: import('electron').NativeImage) => void }} [options]
  * @returns {string}
  */
-function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
+function ensureIcoFileOnDisk(fileName, sourcePngBuf, options) {
     try {
         let baseDir = os.tmpdir();
         try {
@@ -359,10 +402,28 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
         }
         const iconDir = path.join(baseDir, "shittim-icons");
         const icoPath = path.join(iconDir, fileName);
+        const sigPath = `${icoPath}.sig`;
+        const srcHash = crypto.createHash("sha256").update(sourcePngBuf).digest("hex");
+        const sigPrefix = `${srcHash}:v5-dib6:`;
 
-        const baseImg = electron_1.nativeImage && typeof electron_1.nativeImage.createFromBuffer === "function"
-            ? electron_1.nativeImage.createFromBuffer(sourcePngBuf)
-            : null;
+        try {
+            const existingSig = fs.readFileSync(sigPath, "utf8").trim();
+            if (existingSig.startsWith(sigPrefix)) {
+                const expectedLen = Number(existingSig.slice(sigPrefix.length));
+                if (isCachedSixFrameIcoValid(icoPath, expectedLen)) {
+                    return icoPath;
+                }
+            }
+        }
+        catch (_) {
+            // Signature missing or unreadable; rebuild below
+        }
+
+        const reusedBaseImg = options && options.baseImg ? options.baseImg : null;
+        const baseImg = reusedBaseImg
+            || (electron_1.nativeImage && typeof electron_1.nativeImage.createFromBuffer === "function"
+                ? electron_1.nativeImage.createFromBuffer(sourcePngBuf)
+                : null);
         const targetSizes = [16, 32, 48, 64, 128, 256];
         const icoFrames = [];
 
@@ -372,6 +433,9 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
                 try {
                     const resized = baseImg.resize({ width: sz, height: sz, quality: "best" });
                     if (resized && !resized.isEmpty()) {
+                        if (sz === 32 && options && typeof options.onResized32 === "function") {
+                            options.onResized32(resized);
+                        }
                         // 256px 用 PNG 压缩，16~128px 优先用标准 32bpp DIB 以兼容 Win10 任务栏与壳层提取
                         if (sz < 256) {
                             const dib = buildDibFrameFromNativeImage(resized, sz, sz);
@@ -414,7 +478,28 @@ function ensureIcoFileOnDisk(fileName, sourcePngBuf) {
             }
         }
         if (needWrite) {
-            fs.writeFileSync(icoPath, icoBuf);
+            const tmpPath = `${icoPath}.tmp.${process.pid}`;
+            try {
+                fs.writeFileSync(tmpPath, icoBuf);
+                fs.renameSync(tmpPath, icoPath);
+            }
+            catch (writeErr) {
+                try {
+                    if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+                }
+                catch (_) {
+                    // Ignore cleanup failure
+                }
+                throw writeErr;
+            }
+        }
+        if (icoFrames.length === targetSizes.length && icoBuf.length >= 1024) {
+            try {
+                fs.writeFileSync(sigPath, `${sigPrefix}${icoBuf.length}`, "utf8");
+            }
+            catch (_) {
+                // Signature write failure must not block startup
+            }
         }
         return icoPath;
     }
@@ -568,7 +653,13 @@ function resolveSessionTaskbarIconInfo() {
             if (!baseImg || typeof baseImg.isEmpty !== "function" || baseImg.isEmpty()) {
                 continue;
             }
-            const icoPath = ensureIcoFileOnDisk(item.icoName, buf);
+            let reusedTrayImg = null;
+            const icoPath = ensureIcoFileOnDisk(item.icoName, buf, {
+                baseImg,
+                onResized32(img32) {
+                    reusedTrayImg = img32;
+                },
+            });
 
             let iconImg = null;
             if (icoPath && typeof electron_1.nativeImage.createFromPath === "function") {
@@ -586,8 +677,8 @@ function resolveSessionTaskbarIconInfo() {
                 iconImg = baseImg;
             }
 
-            let trayImg = baseImg;
-            if (typeof baseImg.resize === "function") {
+            let trayImg = reusedTrayImg || baseImg;
+            if (!reusedTrayImg && typeof baseImg.resize === "function") {
                 try {
                     const resizedTray = baseImg.resize({ width: 32, height: 32, quality: "best" });
                     if (resizedTray && !resizedTray.isEmpty()) {
@@ -959,19 +1050,17 @@ function loadConfig() {
             return { ...cachedConfig };
         }
         const filePath = getConfigFilePath();
-        if (fs.existsSync(filePath)) {
-            const st = fs.statSync(filePath);
-            if (cachedConfig && st.mtimeMs === cachedConfigMtimeMs) {
-                return { ...cachedConfig };
-            }
-            const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-            cachedConfig = normalizeConfig(parsed);
-            cachedConfigMtimeMs = st.mtimeMs;
+        const st = fs.statSync(filePath);
+        if (cachedConfig && st.mtimeMs === cachedConfigMtimeMs) {
             return { ...cachedConfig };
         }
+        const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+        cachedConfig = normalizeConfig(parsed);
+        cachedConfigMtimeMs = st.mtimeMs;
+        return { ...cachedConfig };
     }
     catch (_) {
-        // Ignore corrupt config and use defaults
+        // Ignore missing/corrupt config and use defaults
     }
     cachedConfig = { ...DEFAULT_CONFIG };
     cachedConfigMtimeMs = -1;
@@ -1278,6 +1367,7 @@ function ensureExternalConfigWatcher() {
         return;
     }
     configWatcherStarted = true;
+    configWatcherHealthy = false;
     try {
         const filePath = getConfigFilePath();
         const dir = path.dirname(filePath);
@@ -1293,23 +1383,36 @@ function ensureExternalConfigWatcher() {
             if (debounceTimer) clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => {
                 try {
-                    if (!fs.existsSync(filePath)) return;
+                    // 150ms 防抖写盘期间跳过外部回读，避免旧磁盘态覆盖更新中的内存配置
+                    if (pendingConfigWriteData !== null) return;
+                    const st = fs.statSync(filePath);
                     const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
                     const normalized = normalizeConfig(parsed);
+                    cachedConfig = normalized;
+                    cachedConfigMtimeMs = st.mtimeMs;
                     const serialized = JSON.stringify(normalized);
                     if (serialized !== lastBroadcastConfigJson) {
                         broadcastConfigToAll(normalized);
                     }
                 }
                 catch (_) {
-                    // Ignore partial write mid-flush
+                    // Ignore missing file or partial write mid-flush
                 }
             }, 16);
         });
+        configWatcherHealthy = true;
+        if (typeof watcher.on === "function") {
+            watcher.on("error", () => {
+                configWatcherHealthy = false;
+            });
+            watcher.on("close", () => {
+                configWatcherHealthy = false;
+            });
+        }
         if (typeof watcher.unref === "function") {
             watcher.unref();
         }
-        // 只读监听联动插件 geminichat-avatar/config.json，同步刷新已打开的悬浮面板状态（绝不反写）
+        // 只读监听联动插件 geminichat-avatar/config.json，同步刷新主窗与悬浮面板状态（绝不反写）
         const customDir = path.dirname(getCustomAvatarConfigPath());
         if (fs.existsSync(customDir)) {
             let customTimer = null;
@@ -1324,7 +1427,7 @@ function ensureExternalConfigWatcher() {
                 cw.unref();
             }
         }
-        // 只读监听联动插件 shittim-quota-widget/config.json，同步刷新已打开的悬浮面板状态（绝不反写）
+        // 只读监听联动插件 shittim-quota-widget/config.json，仅刷新已打开的悬浮面板（绝不反写）
         const qwDir = path.dirname(getQuotaWidgetConfigPath());
         if (fs.existsSync(qwDir)) {
             let qwTimer = null;
@@ -1332,7 +1435,16 @@ function ensureExternalConfigWatcher() {
                 if (filename && String(filename) !== "config.json") return;
                 if (qwTimer) clearTimeout(qwTimer);
                 qwTimer = setTimeout(() => {
-                    broadcastConfigToAll(loadConfig());
+                    if (activePanelSyncers.size === 0) return;
+                    const curCfg = loadConfig();
+                    for (const syncFn of activePanelSyncers) {
+                        try {
+                            syncFn(curCfg);
+                        }
+                        catch (_) {
+                            // Ignore closed panel
+                        }
+                    }
                 }, 60);
             });
             if (typeof qww.unref === "function") {
@@ -1341,7 +1453,7 @@ function ensureExternalConfigWatcher() {
         }
     }
     catch (_) {
-        // Ignore fs.watch unsupported environment
+        configWatcherHealthy = false;
     }
 }
 
@@ -1677,8 +1789,26 @@ async function detectWindowHostIsDark(win) {
     return fallback;
 }
 
+const SHITTIM_CONV_DB_CACHE_MAX = 500;
+const SHITTIM_SNIPPET_FILE_CACHE_MAX = 200;
+const SHITTIM_SNIPPET_MISS_CACHE_MAX = 200;
+const SHITTIM_SNIPPET_MISS_TTL_MS = 5000;
+const DB_MODEL_START_MARKER = Buffer.from([0xe2, 0x01]);
+const DB_MODEL_ID_RE = /^(gemini|claude|gpt|o\d)[a-z0-9._-]+$/i;
+
 const shittimConvDbModelCache = new Map();
 const shittimSnippetToFileCache = new Map();
+const shittimSnippetMissCache = new Map();
+
+function setBoundedMapEntry(map, key, value, maxSize) {
+    if (!map.has(key) && map.size >= maxSize) {
+        const oldestKey = map.keys().next().value;
+        if (oldestKey !== undefined) {
+            map.delete(oldestKey);
+        }
+    }
+    map.set(key, value);
+}
 
 function formatModelDisplayName(rawId) {
     if (!rawId) return "";
@@ -1707,23 +1837,31 @@ function formatModelDisplayName(rawId) {
 }
 
 function extractModelFromDbBuffer(buf) {
-    if (!buf || buf.length < 10) return "";
-    let lastModelId = "";
-    for (let i = 0; i < buf.length - 6; i += 1) {
-        if (buf[i] === 0xe2 && buf[i + 1] === 0x01) {
-            const len = buf[i + 2];
-            if (len >= 6 && len <= 64 && i + 3 + len + 1 < buf.length) {
-                if (buf[i + 3 + len] === 0xf2 && buf[i + 4 + len] === 0x01) {
-                    const candidate = buf.subarray(i + 3, i + 3 + len).toString("ascii");
-                    if (/^(gemini|claude|gpt|o\d)[a-z0-9._-]+$/i.test(candidate)) {
-                        lastModelId = candidate;
-                        i += 3 + len;
-                    }
-                }
+    if (shittimCore && typeof shittimCore.extractModelFromDbBuffer === "function") {
+        return shittimCore.extractModelFromDbBuffer(buf);
+    }
+    if (!buf || typeof buf.length !== "number" || buf.length < 11) return "";
+    const view = Buffer.isBuffer(buf)
+        ? buf
+        : (ArrayBuffer.isView(buf)
+            ? Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength)
+            : Buffer.from(buf));
+    let pos = view.length - 11;
+    while (pos >= 0) {
+        const idx = view.lastIndexOf(DB_MODEL_START_MARKER, pos);
+        if (idx < 0) break;
+        const len = view[idx + 2];
+        if (len >= 6 && len <= 64 && idx + 4 + len < view.length
+            && view[idx + 3 + len] === 0xf2 && view[idx + 4 + len] === 0x01) {
+            const candidate = view.toString("ascii", idx + 3, idx + 3 + len);
+            if (DB_MODEL_ID_RE.test(candidate)) {
+                return formatModelDisplayName(candidate);
             }
         }
+        if (idx <= 0) break;
+        pos = idx - 1;
     }
-    return lastModelId ? formatModelDisplayName(lastModelId) : "";
+    return "";
 }
 
 async function readModelFromDbFile(dbPath) {
@@ -1738,7 +1876,7 @@ async function readModelFromDbFile(dbPath) {
         }
         const buf = await fs.promises.readFile(dbPath);
         const modelName = extractModelFromDbBuffer(buf);
-        shittimConvDbModelCache.set(dbPath, { mtimeMs: stat.mtimeMs, modelName });
+        setBoundedMapEntry(shittimConvDbModelCache, dbPath, { mtimeMs: stat.mtimeMs, modelName }, SHITTIM_CONV_DB_CACHE_MAX);
         return modelName;
     } catch (_) {
         return "";
@@ -1747,8 +1885,9 @@ async function readModelFromDbFile(dbPath) {
 
 async function resolveConversationModel(query) {
     const dir = path.join(os.homedir(), ".gemini", "antigravity", "conversations");
+    let dirStat = null;
     try {
-        await fs.promises.access(dir);
+        dirStat = await fs.promises.stat(dir);
     } catch (_) {
         return { foundDb: false, modelName: "" };
     }
@@ -1774,6 +1913,14 @@ async function resolveConversationModel(query) {
                 return { foundDb: true, modelName: await readModelFromDbFile(cachedFile) };
             } catch (_) {}
         }
+        const now = Date.now();
+        const missEntry = shittimSnippetMissCache.get(snippet);
+        if (missEntry) {
+            if (now < missEntry.expiresAt && missEntry.dirMtimeMs === dirStat.mtimeMs) {
+                return { foundDb: false, modelName: "" };
+            }
+            shittimSnippetMissCache.delete(snippet);
+        }
         try {
             const needle = Buffer.from(snippet, "utf-8");
             const names = (await fs.promises.readdir(dir)).filter((f) => f.endsWith(".db"));
@@ -1793,13 +1940,19 @@ async function resolveConversationModel(query) {
             for (const item of files) {
                 const buf = await fs.promises.readFile(item.full);
                 if (buf.includes(needle)) {
-                    shittimSnippetToFileCache.set(snippet, item.full);
-                    if (shittimSnippetToFileCache.size > 200) shittimSnippetToFileCache.clear();
+                    shittimSnippetMissCache.delete(snippet);
+                    setBoundedMapEntry(shittimSnippetToFileCache, snippet, item.full, SHITTIM_SNIPPET_FILE_CACHE_MAX);
                     const modelName = extractModelFromDbBuffer(buf);
-                    shittimConvDbModelCache.set(item.full, { mtimeMs: item.mtimeMs, modelName });
+                    setBoundedMapEntry(shittimConvDbModelCache, item.full, { mtimeMs: item.mtimeMs, modelName }, SHITTIM_CONV_DB_CACHE_MAX);
                     return { foundDb: true, modelName };
                 }
             }
+            setBoundedMapEntry(
+                shittimSnippetMissCache,
+                snippet,
+                { expiresAt: Date.now() + SHITTIM_SNIPPET_MISS_TTL_MS, dirMtimeMs: dirStat.mtimeMs },
+                SHITTIM_SNIPPET_MISS_CACHE_MAX
+            );
         } catch (_) {
             // Ignore scan errors
         }
@@ -2080,10 +2233,16 @@ function waitForMainAppRootRendered(win, options = {}) {
 
     const probeScript = `
       new Promise((resolve) => {
+        if (typeof window.__shittimCancelBootProbe === "function") {
+          try {
+            window.__shittimCancelBootProbe();
+          } catch (_) {}
+        }
         let settled = false;
         let obs = null;
         let pollId = null;
         let checkTimer = null;
+        let safetyTimeoutId = null;
         const probeCreatedAt = Date.now();
         let firstNonBlockingAt = 0;
         let stableSince = 0;
@@ -2105,6 +2264,13 @@ function waitForMainAppRootRendered(win, options = {}) {
             clearTimeout(checkTimer);
             checkTimer = null;
           }
+          if (safetyTimeoutId) {
+            clearTimeout(safetyTimeoutId);
+            safetyTimeoutId = null;
+          }
+          if (window.__shittimCancelBootProbe === cancelFn) {
+            delete window.__shittimCancelBootProbe;
+          }
           if (!ok) {
             resolve(false);
             return;
@@ -2112,29 +2278,34 @@ function waitForMainAppRootRendered(win, options = {}) {
           requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
         };
 
-        const isElementVisible = (el) => {
-          if (!el || !el.isConnected) return false;
+        const cancelFn = () => done(false);
+        window.__shittimCancelBootProbe = cancelFn;
+
+        const getVisibleMetrics = (el) => {
+          if (!el || !el.isConnected) return null;
           const rect = el.getBoundingClientRect();
-          if (!rect || rect.width <= 0.5 || rect.height <= 0.5) return false;
+          if (!rect || rect.width <= 0.5 || rect.height <= 0.5) return null;
           const vw = window.innerWidth || document.documentElement.clientWidth || 0;
           const vh = window.innerHeight || document.documentElement.clientHeight || 0;
           if (vw > 0 && vh > 0) {
             if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= vw || rect.top >= vh) {
-              return false;
+              return null;
             }
           }
           const style = window.getComputedStyle(el);
-          if (!style || style.display === "none" || style.visibility === "hidden") return false;
+          if (!style || style.display === "none" || style.visibility === "hidden") return null;
           const op = parseFloat(style.opacity);
-          if (Number.isFinite(op) && op <= 0.05) return false;
-          return true;
+          if (Number.isFinite(op) && op <= 0.05) return null;
+          return { rect, style };
         };
+
+        const isElementVisible = (el) => Boolean(getVisibleMetrics(el));
 
         const hasMainShellAnchor = () => {
           const strongSelectors = [
             '[data-testid="conversation-list-sidebar"]',
             '[data-testid="settings-sidebar"]',
-            'div[role="navigation"][aria-label="Sidebar"]',
+            'div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)',
             '[data-testid="agent-input-box"]',
             '.agy-home',
             '[data-testid="conversation-view"]',
@@ -2196,12 +2367,12 @@ function waitForMainAppRootRendered(win, options = {}) {
             if (!el) continue;
             if (el.id && el.id.startsWith("shittim-")) continue;
             if (el.closest('[id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header, .shittim-avatar-badge')) continue;
-            if (!isElementVisible(el)) continue;
-
-            // 排除侧边栏与对话流内后台运行中的局部小转圈
-            if (el.closest('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) continue;
+            // 排除侧边栏与对话流内后台运行中的局部小转圈（先做零布局排除，避免无效重排）
+            if (el.closest('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)')) continue;
             if (el.closest('[data-testid="running-items-panel"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [role="article"], [data-markdown-root], [data-testid="agent-input-box"]')) continue;
             if (hasShell && el.closest('button, a, [role="button"], [role="menuitem"], [role="tab"]')) continue;
+            const metrics = getVisibleMetrics(el);
+            if (!metrics) continue;
 
             const cls = typeof el.className === "string" ? el.className : (el.getAttribute("class") || "");
             const testId = el.getAttribute("data-testid") || "";
@@ -2216,12 +2387,12 @@ function waitForMainAppRootRendered(win, options = {}) {
               /spinner/i.test(cls) ||
               /loading|spinner/i.test(testId);
 
-            const style = window.getComputedStyle(el);
+            const style = metrics.style;
             const animName = (style && style.animationName) || "none";
             const animState = (style && style.animationPlayState) || "running";
             const animIter = (style && style.animationIterationCount) || "";
             const isInfiniteAnim = animName !== "none" && animState !== "paused" && animIter === "infinite";
-            const rect = el.getBoundingClientRect();
+            const rect = metrics.rect;
             const maxDim = Math.max(rect.width, rect.height);
             const isSquareIcon = maxDim >= 14 && maxDim <= 140 && Math.abs(rect.width - rect.height) <= 16;
             const animSpinner = isInfiniteAnim && (/spin|rotat|load|dash|circle/i.test(animName) || isSquareIcon);
@@ -2373,6 +2544,7 @@ function waitForMainAppRootRendered(win, options = {}) {
         });
 
         pollId = setInterval(evaluate, 60);
+        safetyTimeoutId = setTimeout(() => done(false), 65000);
         evaluate();
       });
     `;
@@ -2497,6 +2669,16 @@ function waitForMainAppRootRendered(win, options = {}) {
             settled = true;
             probeSeq += 1;
             cleanupListeners();
+            try {
+                if (!win.isDestroyed() && targetWc && !targetWc.isDestroyed()) {
+                    void targetWc
+                        .executeJavaScript("window.__shittimCancelBootProbe && window.__shittimCancelBootProbe();")
+                        .catch(() => {});
+                }
+            }
+            catch (_) {
+                // Ignore destroyed webContents during teardown
+            }
         },
     };
 }
@@ -4400,6 +4582,31 @@ function buildSettingsPanelHtml(cfg, initialIsNight, hostIsDark, updateState, cu
 </html>`;
 }
 
+let cachedShortcutRaw = "";
+let cachedShortcutSpec = null;
+
+function getParsedShortcutSpec(shortcutStr) {
+    const raw = String(shortcutStr || "Ctrl+Shift+A");
+    if (cachedShortcutSpec && cachedShortcutRaw === raw) {
+        return cachedShortcutSpec;
+    }
+    const parts = raw
+        .split("+")
+        .map((p) => p.trim().toLowerCase())
+        .filter(Boolean);
+    const spec = parts.length === 0
+        ? null
+        : {
+            keyPart: parts[parts.length - 1],
+            needCtrl: parts.includes("ctrl") || parts.includes("control") || parts.includes("cmdorctrl"),
+            needAlt: parts.includes("alt") || parts.includes("option"),
+            needShift: parts.includes("shift"),
+        };
+    cachedShortcutRaw = raw;
+    cachedShortcutSpec = spec;
+    return spec;
+}
+
 /**
  * 判断 Electron before-input-event 的按键是否匹配配置快捷键（如 "Ctrl+Shift+A"）
  * @param {Electron.Input} input
@@ -4409,23 +4616,15 @@ function matchesShortcut(input, shortcutStr) {
     if (!input || input.type !== "keyDown") {
         return false;
     }
-    const parts = String(shortcutStr || "Ctrl+Shift+A")
-        .split("+")
-        .map((p) => p.trim().toLowerCase())
-        .filter(Boolean);
-    if (parts.length === 0) {
+    const spec = getParsedShortcutSpec(shortcutStr);
+    if (!spec) {
         return false;
     }
-    const keyPart = parts[parts.length - 1];
-    const needCtrl = parts.includes("ctrl") || parts.includes("control") || parts.includes("cmdorctrl");
-    const needAlt = parts.includes("alt") || parts.includes("option");
-    const needShift = parts.includes("shift");
-
     const hasCtrl = process.platform === "darwin" ? Boolean(input.meta || input.control) : Boolean(input.control);
-    if (hasCtrl !== needCtrl || Boolean(input.alt) !== needAlt || Boolean(input.shift) !== needShift) {
+    if (hasCtrl !== spec.needCtrl || Boolean(input.alt) !== spec.needAlt || Boolean(input.shift) !== spec.needShift) {
         return false;
     }
-    return String(input.key || "").toLowerCase() === keyPart;
+    return String(input.key || "").toLowerCase() === spec.keyPart;
 }
 
 /**
@@ -4780,12 +4979,26 @@ function setupSettingsPanelController(win) {
         }
     };
 
+    let lastShortcutConfigStatAt = 0;
     const onBeforeInput = (event, input) => {
         if (!input || input.type !== "keyDown") {
             return;
         }
-        const cfg = loadConfig();
-        if (matchesShortcut(input, cfg.shortcut)) {
+        let shortcutStr = DEFAULT_CONFIG.shortcut;
+        if (configWatcherHealthy && cachedConfig) {
+            shortcutStr = cachedConfig.shortcut;
+        }
+        else {
+            const now = Date.now();
+            if (!cachedConfig || now - lastShortcutConfigStatAt >= 1000) {
+                lastShortcutConfigStatAt = now;
+                shortcutStr = loadConfig().shortcut;
+            }
+            else {
+                shortcutStr = cachedConfig.shortcut;
+            }
+        }
+        if (matchesShortcut(input, shortcutStr)) {
             event.preventDefault();
             togglePanel();
         }

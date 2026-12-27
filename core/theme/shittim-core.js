@@ -312,29 +312,37 @@ function formatModelDisplayName(rawId) {
     return out.join(" ");
 }
 
+const DB_MODEL_START_MARKER = Buffer.from([0xe2, 0x01]);
+const DB_MODEL_ID_RE = /^(gemini|claude|gpt|o\d)[a-z0-9._-]+$/i;
+
 /**
- * 从对话 .db 二进制缓冲中提取最后一个模型名称
+ * 从对话 .db 二进制缓冲中提取最后一个模型名称（原生倒序 lastIndexOf 扫描，与正向末匹配严格等价）
  * @param {Buffer | Uint8Array} buf
  * @returns {string}
  */
 function extractModelFromDbBuffer(buf) {
-    if (!buf || buf.length < 10) return "";
-    let lastModelId = "";
-    for (let i = 0; i < buf.length - 6; i += 1) {
-        if (buf[i] === 0xe2 && buf[i + 1] === 0x01) {
-            const len = buf[i + 2];
-            if (len >= 6 && len <= 64 && i + 3 + len + 1 < buf.length) {
-                if (buf[i + 3 + len] === 0xf2 && buf[i + 4 + len] === 0x01) {
-                    const candidate = Buffer.from(buf.subarray(i + 3, i + 3 + len)).toString("ascii");
-                    if (/^(gemini|claude|gpt|o\d)[a-z0-9._-]+$/i.test(candidate)) {
-                        lastModelId = candidate;
-                        i += 3 + len;
-                    }
-                }
+    if (!buf || typeof buf.length !== "number" || buf.length < 11) return "";
+    const view = Buffer.isBuffer(buf)
+        ? buf
+        : (ArrayBuffer.isView(buf)
+            ? Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength)
+            : Buffer.from(buf));
+    let pos = view.length - 11;
+    while (pos >= 0) {
+        const idx = view.lastIndexOf(DB_MODEL_START_MARKER, pos);
+        if (idx < 0) break;
+        const len = view[idx + 2];
+        if (len >= 6 && len <= 64 && idx + 4 + len < view.length
+            && view[idx + 3 + len] === 0xf2 && view[idx + 4 + len] === 0x01) {
+            const candidate = view.toString("ascii", idx + 3, idx + 3 + len);
+            if (DB_MODEL_ID_RE.test(candidate)) {
+                return formatModelDisplayName(candidate);
             }
         }
+        if (idx <= 0) break;
+        pos = idx - 1;
     }
-    return lastModelId ? formatModelDisplayName(lastModelId) : "";
+    return "";
 }
 
 module.exports = {

@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       throw new Error('dsh-skin-shittim-chest requires the shared React module')
     }
     const h = React.createElement
-    const VERSION = '0.8.0'
+    const VERSION = '0.8.1'
     const NS = 'shittim-chest'
     const STORAGE_KEY = 'dsh.shittim-chest.settings.v1'
     const ROOT_ATTR = 'data-dsh-shittim-chest'
@@ -532,16 +532,35 @@ window.__ModuleLoader__.load({
     ]
 
     function installComposerDoodles() {
+      const settingsStore = activeSettings
       const cards = new Map()
       let observer = null
+      let timer = null
+      let enabled = false
 
       const widthTier = (width) => width < 360 ? 'xs' : width < 480 ? 'sm' : width < 620 ? 'md' : width < 760 ? 'lg' : 'xl'
 
-      const syncTier = (card) => {
-        if (typeof card.getBoundingClientRect !== 'function') return
-        const rect = card.getBoundingClientRect()
-        const width = widthTier(rect.width)
-        const height = rect.height < 96 ? 'short' : 'tall'
+      const syncTier = (card, entry) => {
+        let boxWidth = NaN
+        let boxHeight = NaN
+        // ResizeObserver 优先消费 borderBoxSize（兼容数组与单对象两种规范形态），避免触发同步重排
+        if (entry !== undefined && entry.borderBoxSize !== undefined && entry.borderBoxSize !== null) {
+          const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize
+          if (box !== undefined && box !== null
+            && typeof box.inlineSize === 'number' && typeof box.blockSize === 'number'
+            && Number.isFinite(box.inlineSize) && Number.isFinite(box.blockSize)) {
+            boxWidth = box.inlineSize
+            boxHeight = box.blockSize
+          }
+        }
+        if (!Number.isFinite(boxWidth) || !Number.isFinite(boxHeight)) {
+          if (typeof card.getBoundingClientRect !== 'function') return
+          const rect = card.getBoundingClientRect()
+          boxWidth = rect.width
+          boxHeight = rect.height
+        }
+        const width = widthTier(boxWidth)
+        const height = boxHeight < 96 ? 'short' : 'tall'
         if (card.getAttribute('data-dsh-doodle-w') !== width) card.setAttribute('data-dsh-doodle-w', width)
         if (card.getAttribute('data-dsh-doodle-h') !== height) card.setAttribute('data-dsh-doodle-h', height)
       }
@@ -574,37 +593,121 @@ window.__ModuleLoader__.load({
         }
         card.appendChild(layer)
         const resizeObserver = typeof ResizeObserver === 'function'
-          ? new ResizeObserver(() => syncTier(card))
+          ? new ResizeObserver((entries) => {
+              const entry = entries !== undefined && entries.length > 0 ? entries[entries.length - 1] : undefined
+              syncTier(card, entry)
+            })
           : null
         if (resizeObserver !== null) resizeObserver.observe(card)
         syncTier(card)
-        cards.set(card, () => {
-          if (resizeObserver !== null) resizeObserver.disconnect()
-          layer.remove()
-          card.removeAttribute('data-dsh-doodle-w')
-          card.removeAttribute('data-dsh-doodle-h')
-          if (card.style.position !== previousPosition) card.style.position = previousPosition
+        cards.set(card, {
+          layer,
+          cleanup: () => {
+            if (resizeObserver !== null) resizeObserver.disconnect()
+            layer.remove()
+            card.removeAttribute('data-dsh-doodle-w')
+            card.removeAttribute('data-dsh-doodle-h')
+            if (card.style.position !== previousPosition) card.style.position = previousPosition
+          },
         })
       }
 
+      const clearAll = () => {
+        for (const rec of cards.values()) rec.cleanup()
+        cards.clear()
+      }
+
       const scan = () => {
-        for (const [card, cleanup] of Array.from(cards)) {
-          if (!card.isConnected || card.querySelector(':scope > .dsh-sc-doodles') === null) {
-            cleanup()
+        timer = null
+        if (!enabled) return
+        for (const [card, rec] of Array.from(cards)) {
+          if (!card.isConnected || rec.layer.parentNode !== card) {
+            rec.cleanup()
             cards.delete(card)
           }
         }
         document.querySelectorAll('[data-composer-card]').forEach(attach)
       }
 
-      scan()
-      observer = new MutationObserver(scan)
-      observer.observe(document.body, { childList: true, subtree: true })
+      const schedule = () => {
+        if (timer !== null || !enabled) return
+        timer = window.setTimeout(scan, 80)
+      }
+
+      const onMutations = (mutations) => {
+        if (!enabled || timer !== null) return
+        // 跳过涂鸦自身及流式代码块内部变更，仅在输入框卡片增删或脱离时节流重扫
+        let needScan = false
+        let checkedCards = false
+        for (let i = 0; i < mutations.length; i += 1) {
+          const m = mutations[i]
+          const targetEl = m.target && m.target.nodeType === 1 ? m.target : null
+          if (targetEl !== null && targetEl.closest('.dsh-sc-doodles, pre, code') !== null) continue
+          const added = m.addedNodes
+          if (added && added.length > 0) {
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j]
+              if (!n || n.nodeType !== 1) continue
+              if (n.classList && n.classList.contains('dsh-sc-doodles')) continue
+              if (n.hasAttribute('data-composer-card')
+                || (n.firstElementChild !== null && n.querySelector('[data-composer-card]') !== null)) {
+                needScan = true
+                break
+              }
+            }
+          }
+          if (!needScan && cards.size > 0 && m.removedNodes && m.removedNodes.length > 0 && !checkedCards) {
+            checkedCards = true
+            for (const [card, rec] of cards) {
+              if (!card.isConnected || rec.layer.parentNode !== card) {
+                needScan = true
+                break
+              }
+            }
+          }
+          if (needScan) break
+        }
+        if (needScan) schedule()
+      }
+
+      const connect = () => {
+        if (observer !== null) return
+        observer = new MutationObserver(onMutations)
+        observer.observe(document.body, { childList: true, subtree: true })
+      }
+
+      const disconnect = () => {
+        if (observer !== null) {
+          observer.disconnect()
+          observer = null
+        }
+        if (timer !== null) {
+          window.clearTimeout(timer)
+          timer = null
+        }
+      }
+
+      const applyEnabled = (next) => {
+        if (next === enabled) return
+        enabled = next
+        if (enabled) {
+          connect()
+          scan()
+        } else {
+          disconnect()
+          clearAll()
+        }
+      }
+
+      const unsubscribe = settingsStore.subscribe(() => {
+        applyEnabled(settingsStore.getSnapshot().showComposerDoodles)
+      })
+      applyEnabled(settingsStore.getSnapshot().showComposerDoodles)
 
       return () => {
-        if (observer !== null) observer.disconnect()
-        for (const cleanup of cards.values()) cleanup()
-        cards.clear()
+        unsubscribe()
+        disconnect()
+        clearAll()
       }
     }
 
@@ -668,8 +771,8 @@ window.__ModuleLoader__.load({
         bgLayer.appendChild(clip)
         triWraps.push(wrap)
       }
-      const starWrap = make('div', 'dsh-sc-boot-oversize dsh-sc-boot-stars')
-      const glowWrap = make('div', 'dsh-sc-boot-oversize')
+      const starWrap = make('div', 'dsh-sc-boot-stars')
+      const glowWrap = make('div', 'dsh-sc-boot-glow')
       starWrap.style.inset = '0'
       starWrap.style.width = '100%'
       starWrap.style.height = '100%'
@@ -727,21 +830,8 @@ window.__ModuleLoader__.load({
         { seed: 61, cellSize: 320, perCell: 6, sizeRange: [26, 46], tiers: [0.06, 0.1, 0.15] },
       ]
 
-      const screenWidth = (typeof window.screen === 'object' && window.screen !== null && window.screen.width) || 2560
-      const screenHeight = (typeof window.screen === 'object' && window.screen !== null && window.screen.height) || 1440
-      const initialWidth = Math.max(window.innerWidth || 1400, screenWidth, 2560)
-      const initialHeight = Math.max(window.innerHeight || 900, screenHeight, 1440)
-      const longestEdge = Math.max(initialWidth, initialHeight)
-      const oversize = longestEdge * 2
-      const offset = -longestEdge / 2
-      const applyOversize = element => {
-        element.style.top = `${offset}px`
-        element.style.left = `${offset}px`
-        element.style.width = `${oversize}px`
-        element.style.height = `${oversize}px`
-      }
+      // 三角层尺寸改由 CSS 按各自位移动画方向精准单向 inset 裁剪，避免固定 5120x5120 合成纹理
       triangleGroups.forEach((group, index) => {
-        applyOversize(triWraps[index])
         triWraps[index].innerHTML = makePatternTile(group, index)
       })
       const viewWidth = Math.max(window.innerWidth || 1400, 1400)
@@ -939,11 +1029,12 @@ window.__ModuleLoader__.load({
         if (cancelled) return
 
         startGlitch()
-        await Promise.all([
-          animateValue(0, 1, 360, value => { logo.style.opacity = String(value) }),
-          animateValue(0.85, 1, 360, value => { logo.style.transform = `scale(${value})` }),
-          animateValue(0, 1, 360, value => { subtitles.style.opacity = String(value) }),
-        ])
+        // 保留 setInterval(16ms) 确保后台/无 rAF 环境按时收尾，同阶段三路过渡合并为单定时器驱动
+        await animateValue(0, 1, 360, value => {
+          logo.style.opacity = String(value)
+          logo.style.transform = `scale(${0.85 + 0.15 * value})`
+          subtitles.style.opacity = String(value)
+        })
         if (cancelled) return
 
         await wait(reducedMotion ? 250 : 700)
@@ -981,7 +1072,7 @@ window.__ModuleLoader__.load({
      */
     function installMessageAvatars() {
       const settingsStore = activeSettings
-      const decorated = new Set()
+      const decorated = new Map()
       let observer = null
       let themeObserver = null
       let timer = null
@@ -997,69 +1088,86 @@ window.__ModuleLoader__.load({
         return model
       }
 
-      const ensureHeader = (row, currentModel) => {
-        let header = null
-        for (const child of row.children) {
-          if (child.classList !== undefined && child.classList.contains('dsh-sc-turn-head')) {
-            header = child
-            break
+      const ensureHeader = (row, currentModel, persona) => {
+        let rec = decorated.get(row)
+        if (rec === undefined || rec.header.parentNode !== row) {
+          let header = null
+          for (const child of row.children) {
+            if (child.classList !== undefined && child.classList.contains('dsh-sc-turn-head')) {
+              header = child
+              break
+            }
           }
+          let nameEl = null
+          let modelEl = null
+          if (header === null) {
+            header = document.createElement('div')
+            header.className = 'dsh-sc-turn-head'
+            header.setAttribute('aria-hidden', 'true')
+            const avatar = document.createElement('span')
+            avatar.className = 'dsh-sc-turn-avatar'
+            const meta = document.createElement('span')
+            meta.className = 'dsh-sc-turn-meta'
+            nameEl = document.createElement('span')
+            nameEl.className = 'dsh-sc-turn-name'
+            modelEl = document.createElement('span')
+            modelEl.className = 'dsh-sc-turn-model'
+            meta.append(nameEl, modelEl)
+            header.append(avatar, meta)
+            row.prepend(header)
+          } else {
+            nameEl = header.querySelector('.dsh-sc-turn-name')
+            modelEl = header.querySelector('.dsh-sc-turn-model')
+          }
+          rec = { header, nameEl, modelEl }
+          decorated.set(row, rec)
         }
-        if (header === null) {
-          header = document.createElement('div')
-          header.className = 'dsh-sc-turn-head'
-          header.setAttribute('aria-hidden', 'true')
-          const avatar = document.createElement('span')
-          avatar.className = 'dsh-sc-turn-avatar'
-          const meta = document.createElement('span')
-          meta.className = 'dsh-sc-turn-meta'
-          const name = document.createElement('span')
-          name.className = 'dsh-sc-turn-name'
-          const model = document.createElement('span')
-          model.className = 'dsh-sc-turn-model'
-          meta.append(name, model)
-          header.append(avatar, meta)
-          row.prepend(header)
-        }
-        const name = header.querySelector('.dsh-sc-turn-name')
-        const model = header.querySelector('.dsh-sc-turn-model')
-        if (name !== null) name.textContent = personaFor()
-        if (model !== null) model.textContent = modelFor(row, currentModel)
-        return header
+        const modelText = modelFor(row, currentModel)
+        if (rec.nameEl !== null && rec.nameEl.textContent !== persona) rec.nameEl.textContent = persona
+        if (rec.modelEl !== null && rec.modelEl.textContent !== modelText) rec.modelEl.textContent = modelText
+        return rec.header
       }
 
-      const decorate = (row, currentModel) => {
+      const decorate = (row, currentModel, persona) => {
         if (!row.isConnected) return
-        row.setAttribute('data-dsh-sc-head', '1')
-        ensureHeader(row, currentModel)
-        decorated.add(row)
+        if (row.getAttribute('data-dsh-sc-head') !== '1') row.setAttribute('data-dsh-sc-head', '1')
+        ensureHeader(row, currentModel, persona)
       }
 
       const clearRow = (row) => {
         row.removeAttribute('data-dsh-sc-head')
         row.removeAttribute('data-dsh-sc-model')
+        const rec = decorated.get(row)
+        if (rec !== undefined) {
+          decorated.delete(row)
+          if (rec.header.parentNode === row) {
+            rec.header.remove()
+            return
+          }
+          rec.header.remove()
+        }
         for (const child of row.children) {
           if (child.classList !== undefined && child.classList.contains('dsh-sc-turn-head')) {
             child.remove()
             break
           }
         }
-        decorated.delete(row)
       }
 
       const clearAll = () => {
-        for (const row of decorated) clearRow(row)
+        for (const row of [...decorated.keys()]) clearRow(row)
         decorated.clear()
       }
 
       const syncLabels = () => {
         const currentModel = currentModelLabel()
-        for (const row of [...decorated]) {
+        const persona = personaFor()
+        for (const row of [...decorated.keys()]) {
           if (!row.isConnected) {
             clearRow(row)
             continue
           }
-          ensureHeader(row, currentModel)
+          ensureHeader(row, currentModel, persona)
         }
       }
 
@@ -1067,6 +1175,7 @@ window.__ModuleLoader__.load({
         timer = null
         if (!enabled) return
         const currentModel = currentModelLabel()
+        const persona = personaFor()
         const seen = new Map()
         for (const row of document.querySelectorAll('[data-chat-group-part="response"]')) {
           if (!row.isConnected) continue
@@ -1084,9 +1193,9 @@ window.__ModuleLoader__.load({
             continue
           }
           turns.add(turn)
-          decorate(row, currentModel)
+          decorate(row, currentModel, persona)
         }
-        for (const row of [...decorated]) {
+        for (const row of [...decorated.keys()]) {
           if (!row.isConnected || row.getAttribute('data-chat-group-part') !== 'response') clearRow(row)
         }
       }
@@ -1098,7 +1207,7 @@ window.__ModuleLoader__.load({
 
       const onMutations = (mutations) => {
         if (!enabled || timer !== null) return
-        // O(1) 流式输出过滤：跳过纯文本打字与自注入头像头栏变更，仅在回答行增删时调度重扫
+        // O(1) 流式输出过滤：跳过纯文本与代码块变更，非叶子增删均保留回答行查询以防会话切换泄漏
         let needScan = false
         for (let i = 0; i < mutations.length; i += 1) {
           const m = mutations[i]
@@ -1110,7 +1219,8 @@ window.__ModuleLoader__.load({
               const n = added[j]
               if (!n || n.nodeType !== 1) continue
               if (n.classList && n.classList.contains('dsh-sc-turn-head')) continue
-              if (n.matches && (n.matches('[data-chat-group-part="response"]') || n.querySelector('[data-chat-group-part="response"]') !== null)) {
+              if (n.getAttribute('data-chat-group-part') === 'response'
+                || (n.firstElementChild !== null && n.querySelector('[data-chat-group-part="response"]') !== null)) {
                 needScan = true
                 break
               }
@@ -1121,7 +1231,8 @@ window.__ModuleLoader__.load({
               const n = m.removedNodes[j]
               if (!n || n.nodeType !== 1) continue
               if ((n.classList && n.classList.contains('dsh-sc-turn-head'))
-                || (n.matches && (n.matches('[data-chat-group-part="response"]') || n.querySelector('[data-chat-group-part="response"]') !== null))) {
+                || n.getAttribute('data-chat-group-part') === 'response'
+                || (n.firstElementChild !== null && n.querySelector('[data-chat-group-part="response"]') !== null)) {
                 needScan = true
                 break
               }
@@ -1213,10 +1324,16 @@ window.__ModuleLoader__.load({
 
     function installMenuDecorations() {
       const settingsStore = activeSettings
+      const MENU_ROLE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-menu-material]'
       const decorated = new Map()
       let observer = null
       let timer = null
       let enabled = false
+
+      const hasMenuRole = (node) =>
+        typeof node.matches === 'function'
+        && (node.matches(MENU_ROLE_SELECTOR)
+          || (node.firstElementChild !== null && node.querySelector(MENU_ROLE_SELECTOR) !== null))
 
       const clearHost = (host) => {
         const record = decorated.get(host)
@@ -1256,7 +1373,8 @@ window.__ModuleLoader__.load({
           clearHost(host)
           return
         }
-        if (host.querySelector(':scope > .dsh-sc-menu-crayon') !== null) return
+        const existing = decorated.get(host)
+        if (existing !== undefined && existing.layer.parentNode === host) return
         if (host.hasAttribute('data-dsh-sc-crayon-host')) clearHost(host)
         const style = window.getComputedStyle(host)
         if (style.position === 'static') host.style.position = 'relative'
@@ -1300,7 +1418,7 @@ window.__ModuleLoader__.load({
         timer = null
         if (!enabled) return
         const current = new Set()
-        for (const node of document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-menu-material]')) {
+        for (const node of document.querySelectorAll(MENU_ROLE_SELECTOR)) {
           if (!isCandidate(node)) continue
           const large = node.matches('[role="dialog"], [role="alertdialog"]')
           const before = decorated.size
@@ -1317,9 +1435,58 @@ window.__ModuleLoader__.load({
         timer = window.setTimeout(scan, 80)
       }
 
+      const onMutations = (mutations) => {
+        if (!enabled || timer !== null) return
+        // 跳过流式代码块与自注入贴纸节点，覆盖菜单显隐、内部子项增删撑大/清空与宿主卸载全路径
+        let needScan = false
+        let checkedDecorated = false
+        for (let i = 0; i < mutations.length; i += 1) {
+          const m = mutations[i]
+          const targetEl = m.target && m.target.nodeType === 1 ? m.target : null
+          if (targetEl !== null && targetEl.closest('.dsh-sc-menu-crayon, pre, code') !== null) continue
+          if (m.type === 'attributes') {
+            if (decorated.size > 0
+              || (targetEl !== null && (targetEl.closest(MENU_ROLE_SELECTOR) !== null
+                || (targetEl.firstElementChild !== null && targetEl.querySelector(MENU_ROLE_SELECTOR) !== null)))) {
+              needScan = true
+              break
+            }
+            continue
+          }
+          const added = m.addedNodes
+          if (added && added.length > 0) {
+            const insideMenu = targetEl !== null && targetEl.closest(MENU_ROLE_SELECTOR) !== null
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j]
+              if (!n || n.nodeType !== 1) continue
+              if (n.classList && n.classList.contains('dsh-sc-menu-crayon')) continue
+              if (insideMenu || hasMenuRole(n)) {
+                needScan = true
+                break
+              }
+            }
+          }
+          if (!needScan && decorated.size > 0 && m.removedNodes && m.removedNodes.length > 0) {
+            if (targetEl !== null && targetEl.closest('[data-dsh-sc-crayon-host]') !== null) {
+              needScan = true
+            } else if (!checkedDecorated) {
+              checkedDecorated = true
+              for (const [host, rec] of decorated) {
+                if (!host.isConnected || rec.layer.parentNode !== host) {
+                  needScan = true
+                  break
+                }
+              }
+            }
+          }
+          if (needScan) break
+        }
+        if (needScan) schedule()
+      }
+
       const connect = () => {
         if (observer !== null) return
-        observer = new MutationObserver(schedule)
+        observer = new MutationObserver(onMutations)
         observer.observe(document.body, {
           childList: true,
           subtree: true,

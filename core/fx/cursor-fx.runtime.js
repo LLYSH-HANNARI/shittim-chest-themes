@@ -5843,22 +5843,52 @@
           && channel <= 1 + GAMUT_EPSILON);
       }
 
-      /**
-       * 保持感知明度与色相，只降低色度进入 sRGB；直接裁剪 RGB 会改变色相。
-       */
-      function gamutMapOklch(lightness, chroma, hue) {
-        let mappedChroma = Math.max(0, chroma);
-        let linear = oklchToLinearSrgb(lightness, mappedChroma, hue);
+      const _gamutLinearScratch = [0, 0, 0];
 
-        if (!isInSrgbGamut(linear)) {
+      function isLinearSrgbInGamut(r, g, b) {
+        return Number.isFinite(r) && r >= -GAMUT_EPSILON && r <= 1 + GAMUT_EPSILON &&
+          Number.isFinite(g) && g >= -GAMUT_EPSILON && g <= 1 + GAMUT_EPSILON &&
+          Number.isFinite(b) && b >= -GAMUT_EPSILON && b <= 1 + GAMUT_EPSILON;
+      }
+
+      /**
+       * 标量零分配 OKLCH 色域映射：外提 cos/sin，输出未钳制 linear sRGB 至 out。
+       */
+      function gamutMapOklchToLinear(lightness, chroma, hue, out) {
+        let mappedChroma = Math.max(0, chroma);
+        const cosH = Math.cos(hue);
+        const sinH = Math.sin(hue);
+        const kLa = 0.3963377774 * cosH + 0.2158037573 * sinH;
+        const kMa = -0.1055613458 * cosH - 0.0638541728 * sinH;
+        const kSa = -0.0894841775 * cosH - 1.291485548 * sinH;
+
+        let ll = lightness + mappedChroma * kLa;
+        let mm = lightness + mappedChroma * kMa;
+        let ss = lightness + mappedChroma * kSa;
+        ll = ll * ll * ll;
+        mm = mm * mm * mm;
+        ss = ss * ss * ss;
+        let r = 4.0767416621 * ll - 3.3077115913 * mm + 0.2309699292 * ss;
+        let g = -1.2684380046 * ll + 2.6097574011 * mm - 0.3413193965 * ss;
+        let b = -0.0041960863 * ll - 0.7034186147 * mm + 1.707614701 * ss;
+
+        if (!isLinearSrgbInGamut(r, g, b)) {
           let lower = 0;
           let upper = mappedChroma;
 
           for (let index = 0; index < GAMUT_SEARCH_STEPS; index++) {
             const candidate = (lower + upper) / 2;
-            const candidateLinear = oklchToLinearSrgb(lightness, candidate, hue);
+            ll = lightness + candidate * kLa;
+            mm = lightness + candidate * kMa;
+            ss = lightness + candidate * kSa;
+            ll = ll * ll * ll;
+            mm = mm * mm * mm;
+            ss = ss * ss * ss;
+            const cr = 4.0767416621 * ll - 3.3077115913 * mm + 0.2309699292 * ss;
+            const cg = -1.2684380046 * ll + 2.6097574011 * mm - 0.3413193965 * ss;
+            const cb = -0.0041960863 * ll - 0.7034186147 * mm + 1.707614701 * ss;
 
-            if (isInSrgbGamut(candidateLinear)) {
+            if (isLinearSrgbInGamut(cr, cg, cb)) {
               lower = candidate;
             }
             else {
@@ -5867,13 +5897,35 @@
           }
 
           mappedChroma = lower;
-          linear = oklchToLinearSrgb(lightness, mappedChroma, hue);
+          ll = lightness + mappedChroma * kLa;
+          mm = lightness + mappedChroma * kMa;
+          ss = lightness + mappedChroma * kSa;
+          ll = ll * ll * ll;
+          mm = mm * mm * mm;
+          ss = ss * ss * ss;
+          r = 4.0767416621 * ll - 3.3077115913 * mm + 0.2309699292 * ss;
+          g = -1.2684380046 * ll + 2.6097574011 * mm - 0.3413193965 * ss;
+          b = -0.0041960863 * ll - 0.7034186147 * mm + 1.707614701 * ss;
         }
 
+        out[0] = r;
+        out[1] = g;
+        out[2] = b;
+        return out;
+      }
+
+      /**
+       * 保持感知明度与色相，只降低色度进入 sRGB；直接裁剪 RGB 会改变色相。
+       */
+      function gamutMapOklch(lightness, chroma, hue) {
+        gamutMapOklchToLinear(lightness, chroma, hue, _gamutLinearScratch);
         // 保留子 8-bit 的低能量；Canvas/CSS 等最终输出边界会自行量化，
         // 这里提前 round 会让 #000001 一类主题在进入 HDR/Bloom 前直接断成零。
-        return linear.map((channel) =>
-          clamp01(encodeSrgbChannel(clamp01(channel))) * 255);
+        return [
+          clamp01(encodeSrgbChannel(clamp01(_gamutLinearScratch[0]))) * 255,
+          clamp01(encodeSrgbChannel(clamp01(_gamutLinearScratch[1]))) * 255,
+          clamp01(encodeSrgbChannel(clamp01(_gamutLinearScratch[2]))) * 255,
+        ];
       }
 
       const BASE_OKLCH = srgb255ToOklch(parseThemeColor(DEFAULT_THEME_COLOR));
@@ -5962,9 +6014,61 @@
         return gamutMapOklch(lightness, chroma, hue);
       }
 
+      /**
+       * 直接在线性 sRGB 空间完成相对 OKLCH 映射并按 scale 写入 output，
+       * 消除拖尾热路径的两次冗余 linear↔sRGB 幂运算往返与临时数组分配。
+       * 先将入参读入局部标量并 clamp01，保证调用方原地复用 output 时无别名冲突。
+       */
+      function applyRelativeOklchLinearToOutput(r, g, b, theme, scale = 1, output = [0, 0, 0]) {
+        const r0 = clamp01(r);
+        const g0 = clamp01(g);
+        const b0 = clamp01(b);
+
+        if (!theme || theme.identity) {
+          output[0] = r0 * scale;
+          output[1] = g0 * scale;
+          output[2] = b0 * scale;
+          return output;
+        }
+
+        if (theme.invisible) {
+          output[0] = 0;
+          output[1] = 0;
+          output[2] = 0;
+          return output;
+        }
+
+        const l0 = Math.cbrt(0.4122214708 * r0 + 0.5363325363 * g0 + 0.0514459929 * b0);
+        const m0 = Math.cbrt(0.2119034982 * r0 + 0.6806995451 * g0 + 0.1073969566 * b0);
+        const s0 = Math.cbrt(0.0883024619 * r0 + 0.2817188376 * g0 + 0.6299787005 * b0);
+        const sourceLightness = 0.2104542553 * l0 + 0.793617785 * m0 - 0.0040720468 * s0;
+
+        if (sourceLightness <= BLACK_EPSILON) {
+          output[0] = 0;
+          output[1] = 0;
+          output[2] = 0;
+          return output;
+        }
+
+        const a0 = 1.9779984951 * l0 - 2.428592205 * m0 + 0.4505937099 * s0;
+        const b0_ = 0.0259040371 * l0 + 0.7827717662 * m0 - 0.808675766 * s0;
+        const sourceChroma = Math.hypot(a0, b0_);
+        const sourceHue = sourceChroma <= ACHROMATIC_EPSILON ? 0 : Math.atan2(b0_, a0);
+        const lightness = mapRelativeLightness(sourceLightness, theme.targetLightness);
+        const chroma = sourceChroma <= ACHROMATIC_EPSILON ? 0 : sourceChroma * theme.chromaScale;
+        const hue = normalizeHue(sourceHue + theme.hueShift);
+
+        gamutMapOklchToLinear(lightness, chroma, hue, output);
+        output[0] = clamp01(output[0]) * scale;
+        output[1] = clamp01(output[1]) * scale;
+        output[2] = clamp01(output[2]) * scale;
+        return output;
+      }
+
       exports.DEFAULT_THEME_COLOR = DEFAULT_THEME_COLOR;
       exports.createRelativeOklchTheme = createRelativeOklchTheme;
       exports.applyRelativeOklchTheme = applyRelativeOklchTheme;
+      exports.applyRelativeOklchLinearToOutput = applyRelativeOklchLinearToOutput;
 
     },
     "./fx-param-patch.js": function (exports, __r) {
@@ -7023,7 +7127,7 @@
     "./engine-materials.js": function (exports, __r) {
       const { rgbToHsl, hslToRgb, smoothstep, evaluateColor } = __r('./engine-math.js');
       const { clamp, clamp01 } = __r('./engine-shared.js');
-      const { applyRelativeOklchTheme } = __r('./theme-color.js');
+      const { applyRelativeOklchTheme, applyRelativeOklchLinearToOutput } = __r('./theme-color.js');
       const { gammaToLinear, linearToSrgb, resolveUnityBloomClamp, resolveUnityBloomIntensity } = __r('./bloom-color-space.js');
       const { calculateBloomContribution } = __r('./bloom-math.js');
       const { compensateBrightCorePremultipliedRgb } = __r('./overlay-compositing.js');
@@ -7100,21 +7204,48 @@
         return ((normalized + 0.055) / 1.055) ** 2.4;
       }
 
+      const _linearStartColorCache = new WeakMap();
+
+      function resolveLinearStartColor(startColor) {
+        const r = startColor[0];
+        const g = startColor[1];
+        const b = startColor[2];
+        let cached = _linearStartColorCache.get(startColor);
+        // 比对源三通道防宿主原地修改 startColor 数组导致读取陈旧线性值。
+        if (cached && cached[0] === r && cached[1] === g && cached[2] === b) {
+          return cached;
+        }
+        if (!cached) {
+          cached = [r, g, b, 0, 0, 0];
+          _linearStartColorCache.set(startColor, cached);
+        }
+        else {
+          cached[0] = r;
+          cached[1] = g;
+          cached[2] = b;
+        }
+        cached[3] = srgbToLinearChannel(r * 255);
+        cached[4] = srgbToLinearChannel(g * 255);
+        cached[5] = srgbToLinearChannel(b * 255);
+        return cached;
+      }
+
       function colorToLinearEnergy(color, intensity = 1, decodeSrgb = false, output = [0, 0, 0]) {
         const safeIntensity = Math.max(0, intensity);
 
         if (__rs.relativeOklchTheme && !__rs.relativeOklchTheme.identity) {
-          // TrailRenderer Gradient 已处于项目的线性活动色彩空间。OKLCH 只接受
-          // 普通 sRGB，因此先编码主题输入，映射后再统一解码回线性能量。
-          const themeInput = decodeSrgb
-            ? color
-            : color.map((channel) =>
-              linearToSrgb(clamp01(channel / 255)) * 255);
-          const themed = applyRelativeOklchTheme(themeInput, __rs.relativeOklchTheme);
-
-          for (let index = 0; index < 3; index++)
-            output[index] = srgbToLinearChannel(themed[index]) * safeIntensity;
-          return output;
+          // 先读入局部标量再进入映射，支持 color === output 的原地调用并免除冗余 sRGB 往返。
+          const r = decodeSrgb ? srgbToLinearChannel(color[0]) : clamp01(color[0] / 255);
+          const g = decodeSrgb ? srgbToLinearChannel(color[1]) : clamp01(color[1] / 255);
+          const b = decodeSrgb ? srgbToLinearChannel(color[2]) : clamp01(color[2] / 255);
+          return applyRelativeOklchLinearToOutput(
+            r,
+            g,
+            b,
+            __rs.relativeOklchTheme,
+            safeIntensity,
+            output,
+          );
         }
 
         const themed = __rs.relativeOklchTheme?.identity
@@ -7137,6 +7268,7 @@
         progress,
         intensity,
         startColor = null,
+        output = [0, 0, 0],
       ) {
         let linearKeys = __rs.gradientEnergyCache?.get(keys);
         if (!linearKeys) {
@@ -7148,13 +7280,20 @@
           __rs.gradientEnergyCache?.set(keys, linearKeys);
         }
         const safeIntensity = Math.max(0, intensity);
-        const linearStartColor = startColor
-          ? startColor.map((channel) => srgbToLinearChannel(channel * 255))
-          : [1, 1, 1];
-
         // ParticleSystem 在 Linear 项目中先转换各 Gradient key，再在 active space 插值。
-        return evaluateColor(linearKeys, progress).map((channel, index) =>
-          channel * linearStartColor[index] * safeIntensity);
+        evaluateColor(linearKeys, progress, output);
+        if (startColor) {
+          const linearStartColor = resolveLinearStartColor(startColor);
+          output[0] *= linearStartColor[3] * safeIntensity;
+          output[1] *= linearStartColor[4] * safeIntensity;
+          output[2] *= linearStartColor[5] * safeIntensity;
+        }
+        else {
+          output[0] *= safeIntensity;
+          output[1] *= safeIntensity;
+          output[2] *= safeIntensity;
+        }
+        return output;
       }
 
       /**
@@ -7518,10 +7657,13 @@
         canvasTextureReleasePending = false;
       }
 
+      const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
       function releaseCanvasTextureResource(resources) {
         if (!resources) return;
         // 默认 Canvas 的位图历史会影响少量栅格字节；保留位图及命中键，只归还 CPU 工作面。
         resources.linearTextureRgb = resources.linearTextureEnergyRgb = null;
+        resources.linearTexturePalette = null;
         if (resources.linearTextureCoverageFromSrgbRed) resources.linearTextureCoverage = null;
         for (const frames of [resources.linearTintFrames, resources.roundedSceneFrames]) {
           for (const frame of frames ?? []) frame.image = null;
@@ -7684,6 +7826,63 @@
         resources.linearTextureCoverage = coverage;
         resources.linearTextureRgb = textureRgb;
         resources.linearTextureEnergyRgb = energyRgb;
+
+        // 静态源纹理唯一 (R,G,B,coverage) 仅数百项；构建紧凑调色板索引供 Canvas2D 逐帧查表，
+        // 超过 Uint16 上限（65535）时置 null 自动回退原逐像素路径。
+        let palette = null;
+        if (IS_LITTLE_ENDIAN) {
+          const indices = new Uint16Array(pixelCount);
+          const keyToIndex = new Map();
+          const pR = [0];
+          const pG = [0];
+          const pB = [0];
+          const pC = [0];
+          let count = 1;
+          let overflow = false;
+
+          for (let pixelIndex = 0; pixelIndex < pixelCount; pixelIndex++) {
+            const covByte = coverage[pixelIndex];
+            if (covByte === 0) {
+              indices[pixelIndex] = 0;
+              continue;
+            }
+            const rgbaOffset = pixelIndex << 2;
+            const intKey = (
+              (rgba[rgbaOffset] << 24) |
+              (rgba[rgbaOffset + 1] << 16) |
+              (rgba[rgbaOffset + 2] << 8) |
+              covByte
+            ) >>> 0;
+            let entryId = keyToIndex.get(intKey);
+            if (entryId === undefined) {
+              if (count > 65535) {
+                overflow = true;
+                break;
+              }
+              entryId = count++;
+              keyToIndex.set(intKey, entryId);
+              const energyOffset = pixelIndex * 3;
+              pR.push(energyRgb[energyOffset]);
+              pG.push(energyRgb[energyOffset + 1]);
+              pB.push(energyRgb[energyOffset + 2]);
+              pC.push(covByte);
+            }
+            indices[pixelIndex] = entryId;
+          }
+
+          if (!overflow) {
+            palette = {
+              count,
+              indices,
+              energyR: Float32Array.from(pR),
+              energyG: Float32Array.from(pG),
+              energyB: Float32Array.from(pB),
+              coverage: Uint8Array.from(pC),
+              rgba32: new Uint32Array(count),
+            };
+          }
+        }
+        resources.linearTexturePalette = palette;
       }
 
       function sampleTextureChannel(
@@ -7917,6 +8116,85 @@
         context.globalCompositeOperation = 'source-over';
         context.filter = 'none';
         context.imageSmoothingEnabled = false;
+
+        const palette = roundness <= 0 && !useTextureAlpha && IS_LITTLE_ENDIAN
+          ? resources.linearTexturePalette
+          : null;
+
+        if (palette) {
+          const { count, indices, energyR, energyG, energyB, coverage: paletteCoverage, rgba32 } = palette;
+          const m0 = safeMaterialEnergy[0];
+          const m1 = safeMaterialEnergy[1];
+          const m2 = safeMaterialEnergy[2];
+          const lutScale = LINEAR_TO_SRGB_LUT_SIZE - 1;
+          const hasCompensation = safeCompensation > 0;
+          rgba32[0] = 0;
+
+          for (let entry = 1; entry < count; entry++) {
+            const coverageByte = paletteCoverage[entry];
+            const straightDivisor = safeDivisor * (coverageByte / 255);
+            const eR = energyR[entry];
+            const eG = energyG[entry];
+            const eB = energyB[entry];
+            let energyScale = 1;
+            if (preserveCoverageColor) {
+              const maximumEnergy = Math.max(
+                m0 * eR * safeContribution,
+                m1 * eG * safeContribution,
+                m2 * eB * safeContribution,
+              );
+              energyScale = Math.min(1, srgbToLinearChannel(straightDivisor * 255) /
+                Math.max(maximumEnergy, 0.000001));
+            }
+            const cR = eR * m0 * safeContribution * energyScale;
+            const cG = eG * m1 * safeContribution * energyScale;
+            const cB = eB * m2 * safeContribution * energyScale;
+            let red = srgbLut[Math.round((cR <= 0 ? 0 : cR >= 1 ? 1 : cR) * lutScale)] / straightDivisor;
+            let green = srgbLut[Math.round((cG <= 0 ? 0 : cG >= 1 ? 1 : cG) * lutScale)] / straightDivisor;
+            let blue = srgbLut[Math.round((cB <= 0 ? 0 : cB >= 1 ? 1 : cB) * lutScale)] / straightDivisor;
+
+            if (hasCompensation) {
+              const maximum = Math.max(red, green, blue);
+              const clampedMax = maximum <= 0 ? 0 : maximum >= 1 ? 1 : maximum;
+              const mixAmount = BRIGHT_CORE_CHANNEL_MIX * safeCompensation * clampedMax;
+              red += (maximum - red) * mixAmount;
+              green += (maximum - green) * mixAmount;
+              blue += (maximum - blue) * mixAmount;
+            }
+
+            const rb = Math.round((red <= 0 ? 0 : red >= 1 ? 1 : red) * 255);
+            const gb = Math.round((green <= 0 ? 0 : green >= 1 ? 1 : green) * 255);
+            const bb = Math.round((blue <= 0 ? 0 : blue >= 1 ? 1 : blue) * 255);
+            rgba32[entry] = (coverageByte << 24) | (bb << 16) | (gb << 8) | rb;
+          }
+
+          const out32 = new Uint32Array(
+            image.data.buffer,
+            image.data.byteOffset,
+            image.data.byteLength >>> 2,
+          );
+          if (!flipVertical) {
+            for (let pixel = 0, total = textureSize * textureSize; pixel < total; pixel++) {
+              out32[pixel] = rgba32[indices[pixel]];
+            }
+          }
+          else {
+            // 垂直翻转按行倒序读同一张索引表，免除额外翻转索引内存。
+            for (let y = 0; y < textureSize; y++) {
+              const dstRow = y * textureSize;
+              const srcRow = (textureSize - 1 - y) * textureSize;
+              for (let x = 0; x < textureSize; x++) {
+                out32[dstRow + x] = rgba32[indices[srcRow + x]];
+              }
+            }
+          }
+
+          context.putImageData(image, 0, 0);
+          context.globalCompositeOperation = 'source-over';
+          context.filter = 'none';
+          frame.key = key;
+          return frame.canvas;
+        }
 
         for (let y = 0; y < textureSize; y++) {
           const sourceY = flipVertical ? textureSize - 1 - y : y;
@@ -10189,15 +10467,16 @@
           const cosine = Math.cos(rotation);
           const sine = Math.sin(rotation);
           const halfSize = size * 0.5;
-          const rotatePoint = (localX, localY) =>
-          ({
-            x: x + localX * cosine - localY * sine,
-            y: y + localX * sine + localY * cosine,
-          });
-          const topLeft = rotatePoint(-halfSize, -halfSize);
-          const topRight = rotatePoint(halfSize, -halfSize);
-          const bottomRight = rotatePoint(halfSize, halfSize);
-          const bottomLeft = rotatePoint(-halfSize, halfSize);
+          const hxCos = halfSize * cosine;
+          const hySin = halfSize * sine;
+          const topLeftX = x - hxCos + hySin;
+          const topLeftY = y - hySin - hxCos;
+          const topRightX = x + hxCos + hySin;
+          const topRightY = y + hySin - hxCos;
+          const bottomRightX = x + hxCos - hySin;
+          const bottomRightY = y + hySin + hxCos;
+          const bottomLeftX = x - hxCos - hySin;
+          const bottomLeftY = y - hySin + hxCos;
           const frame = resolveTriangleTextureFrame(textureFrame);
           const topV = frame === 1 ? 1 : 0;
           const bottomV = frame === 1 ? 0 : 1;
@@ -10205,8 +10484,8 @@
           // 原始粒子使用完整方形 Mesh；透明轮廓完全由纹理 RGBA 决定。
           this._ensureTriangleVertexCapacity(6);
           this._appendTriangleVertex(
-            topLeft.x,
-            topLeft.y,
+            topLeftX,
+            topLeftY,
             0,
             topV,
             red,
@@ -10216,8 +10495,8 @@
             roundness,
           );
           this._appendTriangleVertex(
-            topRight.x,
-            topRight.y,
+            topRightX,
+            topRightY,
             1,
             topV,
             red,
@@ -10227,8 +10506,8 @@
             roundness,
           );
           this._appendTriangleVertex(
-            bottomRight.x,
-            bottomRight.y,
+            bottomRightX,
+            bottomRightY,
             1,
             bottomV,
             red,
@@ -10238,8 +10517,8 @@
             roundness,
           );
           this._appendTriangleVertex(
-            topLeft.x,
-            topLeft.y,
+            topLeftX,
+            topLeftY,
             0,
             topV,
             red,
@@ -10249,8 +10528,8 @@
             roundness,
           );
           this._appendTriangleVertex(
-            bottomRight.x,
-            bottomRight.y,
+            bottomRightX,
+            bottomRightY,
             1,
             bottomV,
             red,
@@ -10260,8 +10539,8 @@
             roundness,
           );
           this._appendTriangleVertex(
-            bottomLeft.x,
-            bottomLeft.y,
+            bottomLeftX,
+            bottomLeftY,
             0,
             bottomV,
             red,
@@ -10953,18 +11232,41 @@
        * 避免大半径时先计算 Bessel I0 再乘极小指数造成溢出。
        */
       function sampleRingKernel(distance, radius, variance) {
-        const a = distance * radius / variance;
-        const limit = a > 0 ? Math.min(Math.PI, 8 / Math.sqrt(a)) : Math.PI;
-        const steps = 32;
-        const step = limit / steps;
-        let integral = 0;
-
-        for (let index = 0; index <= steps; index++) {
-          const weight = index === 0 || index === steps ? 1 : index % 2 === 0 ? 2 : 4;
-          integral += weight * Math.exp(-a * (1 - Math.cos(index * step)));
+        const radialExp = Math.exp(-((distance - radius) ** 2) / (2 * variance));
+        if (radialExp === 0) {
+          return 0;
         }
-        return Math.exp(-((distance - radius) ** 2) / (2 * variance)) *
-          integral * step / (3 * Math.PI);
+        const a = distance * radius / variance;
+        if (a === 0) {
+          return radialExp;
+        }
+        const limit = Math.min(Math.PI, 8 / Math.sqrt(a));
+        const step = limit * (1 / 32);
+        // 直接递推 d_k = 1 - cos(k * step)，避免极小 step 下 1 - cos 的灾难性抵消。
+        const sinHalf = Math.sin(step * 0.5);
+        const u = 2 * sinHalf * sinHalf;
+        let dPrev = 0;
+        let dCur = u;
+        let integral = 1 + 4 * Math.exp(-a * dCur);
+
+        for (let index = 2; index < 32; index += 2) {
+          let dEven = 2 * dCur - dPrev + 2 * u * (1 - dCur);
+          dEven = dEven > 0 ? dEven : 0;
+          dPrev = dCur;
+          dCur = dEven;
+          integral += 2 * Math.exp(-a * dEven);
+
+          let dOdd = 2 * dCur - dPrev + 2 * u * (1 - dCur);
+          dOdd = dOdd > 0 ? dOdd : 0;
+          dPrev = dCur;
+          dCur = dOdd;
+          integral += 4 * Math.exp(-a * dOdd);
+        }
+
+        let dLast = 2 * dCur - dPrev + 2 * u * (1 - dCur);
+        dLast = dLast > 0 ? dLast : 0;
+        integral += Math.exp(-a * dLast);
+        return radialExp * integral * step / (3 * Math.PI);
       }
 
       function createNativeBloomProfile(sources, width, height, dpr, settings) {
@@ -12017,12 +12319,9 @@ void main()
             }
 
             // 逐项登记，后续任一 Shader 失败时 catch 可以释放此前创建的 Program。
+            // emission 与 sceneOverlay 在常规路径未启用，延迟至首次消费时惰性编译。
             this.programs = {};
-            this.programs.emission = createProgram(
-              gl,
-              EMISSION_VERTEX_SHADER,
-              EMISSION_FRAGMENT_SHADER,
-            );
+            this.programs.emission = null;
             this.programs.scene = this.sceneEnabled
               ? createProgram(
                 gl,
@@ -12050,11 +12349,7 @@ void main()
               FULLSCREEN_VERTEX_SHADER,
               SCENE_BACKGROUND_FRAGMENT_SHADER,
             ) : null;
-            this.programs.sceneOverlay = createProgram(
-              gl,
-              FULLSCREEN_VERTEX_SHADER,
-              SCENE_OVERLAY_FRAGMENT_SHADER,
-            );
+            this.programs.sceneOverlay = null;
             this.programs.prefilter = BUILD_BLOOM ? createProgram(
               gl,
               FULLSCREEN_VERTEX_SHADER,
@@ -12087,9 +12382,10 @@ void main()
             this.triangleVao = BUILD_SHARDS ? gl.createVertexArray() : null;
             this.trailBuffer = BUILD_TRAIL ? gl.createBuffer() : null;
             this.trailVao = BUILD_TRAIL ? gl.createVertexArray() : null;
-            this.triangleTexture = BUILD_SHARDS ? gl.createTexture() : null;
-            this.triangleOverlayTexture = BUILD_SHARDS ? gl.createTexture() : null;
-            this.trailTexture = BUILD_TRAIL ? gl.createTexture() : null;
+            // 拖尾与碎片变体纹理按需惰性创建上传，避免首次纯点击触发 50ms 拖尾解码阻塞。
+            this.triangleTexture = null;
+            this.triangleOverlayTexture = null;
+            this.trailTexture = null;
             this.circleTexture = BUILD_CLICK ? gl.createTexture() : null;
             this.fullscreenVao = gl.createVertexArray();
 
@@ -12107,9 +12403,6 @@ void main()
               (BUILD_SHARDS && !this.triangleVao) ||
               (BUILD_TRAIL && !this.trailBuffer) ||
               (BUILD_TRAIL && !this.trailVao) ||
-              (BUILD_SHARDS && !this.triangleTexture) ||
-              (BUILD_SHARDS && !this.triangleOverlayTexture) ||
-              (BUILD_TRAIL && !this.trailTexture) ||
               (BUILD_CLICK && !this.circleTexture)
             ) {
               throw new Error('WebGL2 无法创建几何缓冲');
@@ -12274,68 +12567,7 @@ void main()
                 _wglRing3Mod.RING3_ALPHA,
               );
 
-              // 解包纹理禁用 Mipmap，并沿用 Unity importer 的 Bilinear + Clamp。
-            }
-            if (BUILD_SHARDS) {
-              gl.bindTexture(gl.TEXTURE_2D, this.triangleTexture);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-              gl.texImage2D(
-                gl.TEXTURE_2D,
-                0,
-                gl.SRGB8_ALPHA8,
-                TRIANGLE_TEXTURE_SIZE,
-                TRIANGLE_TEXTURE_SIZE,
-                0,
-                gl.RGBA,
-                gl.UNSIGNED_BYTE,
-                _wglTriMod.TRIANGLE_TEXTURE_RGBA,
-              );
-
-              // 透明宿主使用固定的独立 Coverage；RGB 字节与 Scene 纹理完全相同。
-              gl.bindTexture(gl.TEXTURE_2D, this.triangleOverlayTexture);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-              gl.texImage2D(
-                gl.TEXTURE_2D,
-                0,
-                gl.SRGB8_ALPHA8,
-                TRIANGLE_TEXTURE_SIZE,
-                TRIANGLE_TEXTURE_SIZE,
-                0,
-                gl.RGBA,
-                gl.UNSIGNED_BYTE,
-                _wglTriMod.TRIANGLE_TEXTURE_OVERLAY_RGBA,
-              );
-
-              // Trail_03 的 Importer 使用 sRGB、Bilinear、Repeat 且关闭 Mipmap。
-              // RGB 保留原逐通道纹理；派生 Alpha 只描述非零 texel 的 Coverage 支持面。
-            }
-            if (BUILD_TRAIL) {
-              gl.bindTexture(gl.TEXTURE_2D, this.trailTexture);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-              gl.texImage2D(
-                gl.TEXTURE_2D,
-                0,
-                gl.SRGB8_ALPHA8,
-                TRAIL_TEXTURE_WIDTH,
-                TRAIL_TEXTURE_HEIGHT,
-                0,
-                gl.RGBA,
-                gl.UNSIGNED_BYTE,
-                _wglTrailMod.TRAIL_TEXTURE_RGBA,
-              );
-
               // Circle_01 使用 Repeat；完整 Quad 在片元阶段采样才能保留二维边缘。
-            }
-            if (BUILD_CLICK) {
               gl.bindTexture(gl.TEXTURE_2D, this.circleTexture);
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -13297,6 +13529,129 @@ void main()
           gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
         }
 
+        _ensureEmissionProgram() {
+          if (!this.programs || !this.gl || this.contextLost) {
+            return null;
+          }
+          if (!this.programs.emission) {
+            this.programs.emission = createProgram(
+              this.gl,
+              EMISSION_VERTEX_SHADER,
+              EMISSION_FRAGMENT_SHADER,
+            );
+          }
+          return this.programs.emission;
+        }
+
+        _ensureSceneOverlayProgram() {
+          if (!this.programs || !this.gl || this.contextLost) {
+            return null;
+          }
+          if (!this.programs.sceneOverlay) {
+            this.programs.sceneOverlay = createProgram(
+              this.gl,
+              FULLSCREEN_VERTEX_SHADER,
+              SCENE_OVERLAY_FRAGMENT_SHADER,
+            );
+          }
+          return this.programs.sceneOverlay;
+        }
+
+        _ensureTrailTexture() {
+          if (!BUILD_TRAIL || !this.gl || this.contextLost) {
+            return null;
+          }
+          if (this.trailTexture !== null) {
+            return this.trailTexture;
+          }
+          const gl = this.gl;
+          const texture = gl.createTexture();
+          if (!texture) {
+            throw new Error('WebGL2 无法创建拖尾纹理');
+          }
+          try {
+            // Trail_03 使用 sRGB、Bilinear、Repeat 且关闭 Mipmap。
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+            gl.texImage2D(
+              gl.TEXTURE_2D,
+              0,
+              gl.SRGB8_ALPHA8,
+              TRAIL_TEXTURE_WIDTH,
+              TRAIL_TEXTURE_HEIGHT,
+              0,
+              gl.RGBA,
+              gl.UNSIGNED_BYTE,
+              _wglTrailMod.TRAIL_TEXTURE_RGBA,
+            );
+            this.trailTexture = texture;
+            return texture;
+          }
+          catch (error) {
+            gl.deleteTexture(texture);
+            throw error;
+          }
+          finally {
+            gl.bindTexture(gl.TEXTURE_2D, null);
+          }
+        }
+
+        _ensureTriangleTexture(overlay) {
+          if (!BUILD_SHARDS || !this.gl || this.contextLost) {
+            return null;
+          }
+          const existing = overlay
+            ? this.triangleOverlayTexture
+            : this.triangleTexture;
+          if (existing !== null) {
+            return existing;
+          }
+          const gl = this.gl;
+          const texture = gl.createTexture();
+          if (!texture) {
+            throw new Error('WebGL2 无法创建碎片纹理');
+          }
+          try {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texImage2D(
+              gl.TEXTURE_2D,
+              0,
+              gl.SRGB8_ALPHA8,
+              TRIANGLE_TEXTURE_SIZE,
+              TRIANGLE_TEXTURE_SIZE,
+              0,
+              gl.RGBA,
+              gl.UNSIGNED_BYTE,
+              overlay
+                ? _wglTriMod.TRIANGLE_TEXTURE_OVERLAY_RGBA
+                : _wglTriMod.TRIANGLE_TEXTURE_RGBA,
+            );
+            if (overlay) {
+              this.triangleOverlayTexture = texture;
+            }
+            else {
+              this.triangleTexture = texture;
+            }
+            return texture;
+          }
+          catch (error) {
+            gl.deleteTexture(texture);
+            throw error;
+          }
+          finally {
+            gl.bindTexture(gl.TEXTURE_2D, null);
+          }
+        }
+
         _drawGeometryBatches(
           additiveProgram,
           transparentOverlay = false,
@@ -13341,14 +13696,16 @@ void main()
 
           // Trail 与 Cross2 同属 Queue 4499；先画 Cross2，再提交 Trail 的
           // One/One 材质，随后完成同队列的其余加色粒子。
-          this._drawTexturedAdditiveBatch(
-            this.trailVertexCount,
-            this.trailVao,
-            this.trailTexture,
-            transparentOverlay,
-            false,
-            true,
-          );
+          if (this.trailVertexCount > 0) {
+            this._drawTexturedAdditiveBatch(
+              this.trailVertexCount,
+              this.trailVao,
+              this._ensureTrailTexture(),
+              transparentOverlay,
+              false,
+              true,
+            );
+          }
 
           if (this.vertexCount > 0) {
             if (transparentOverlay) {
@@ -13431,9 +13788,7 @@ void main()
             this._drawTexturedAdditiveBatch(
               this.triangleVertexCount,
               this.triangleVao,
-              transparentOverlay
-                ? this.triangleOverlayTexture
-                : this.triangleTexture,
+              this._ensureTriangleTexture(transparentOverlay),
               transparentOverlay,
               true,
               false,
@@ -13669,6 +14024,10 @@ void main()
         }
 
         _renderEmission(settings) {
+          const program = this._ensureEmissionProgram();
+          if (!program) {
+            throw new Error('WebGL2 Emission Program 不可用');
+          }
           const gl = this.gl;
           const transparentOverlay =
             settings.outputCompositing === 'browser-overlay';
@@ -13679,7 +14038,7 @@ void main()
           gl.clear(gl.COLOR_BUFFER_BIT);
           this._uploadGeometryBatches();
           this._drawGeometryBatches(
-            this.programs.emission,
+            program,
             transparentOverlay,
           );
         }
@@ -13721,13 +14080,15 @@ void main()
         _renderSceneOverlay() {
           if (
             !this.sourceTarget ||
-            !this.sceneOverlayTarget ||
-            !this.programs?.sceneOverlay
+            !this.sceneOverlayTarget
           ) {
             return false;
           }
 
-          const program = this.programs.sceneOverlay;
+          const program = this._ensureSceneOverlayProgram();
+          if (!program) {
+            return false;
+          }
 
           this.gl.useProgram(program);
           this._bindTexture(program, 'u_scene', this.sourceTarget.texture, 0);
@@ -14057,6 +14418,11 @@ void main()
       const { UNITY_FX_TOUCH } = __r('./config.js');
       const { colorToLinearEnergy, evaluateSrgbGradientEnergy } = __r('./engine-materials.js');
       const { evaluateRingLuminance, resolveRingGeometry, drawDissolvedCircle, drawDissolvedCircleEmission, drawDisk, drawDiskEmission, drawDiskCoverage, resolveShardTextureFrameIndex, resolveShardRoundness, drawTriangle, drawTriangleCoverage, drawTriangleEmission, drawHit, drawFlare } = __r('./engine-canvas-primitives.js');
+
+      // 仅供同步写入 WebGL 顶点缓冲的热路径复用，调用后立即消费、不留存外部引用。
+      const _webglDiskEnergyScratch = [0, 0, 0];
+      const _webglRingEnergyScratch = [0, 0, 0];
+      const _webglShardEnergyScratch = [0, 0, 0];
 
       function evaluateRingAngularVelocity(angularBlend, progress, ringCfg = UNITY_FX_TOUCH.rings) {
         const minVelocity = evaluateUnitySmoothCurve(
@@ -14440,6 +14806,8 @@ void main()
             diskCfg.colorKeys,
             diskProgress,
             bloomCfg.diskEmission,
+            null,
+            _webglDiskEnergyScratch,
           );
           const particleAlpha = evaluateNumber(
             diskCfg.alphaKeys,
@@ -14516,6 +14884,8 @@ void main()
             ringCfg.colorKeys,
             ringProgress,
             ringCfg.hdrIntensity,
+            null,
+            _webglRingEnergyScratch,
           );
           const direction = ringCfg.dissolveDirection >= 0 ? 1 : -1;
 
@@ -14747,6 +15117,7 @@ void main()
             progress,
             shardCfg.hdrIntensity,
             shardCfg.startColor,
+            _webglShardEnergyScratch,
           );
           const textureFrameIndex = resolveShardTextureFrameIndex(this, shardCfg);
 
@@ -17822,7 +18193,7 @@ void main()
           this.lastPointerTime = 0;
           this.lastInputSampleSourceTime = null;
           this.trailDistanceSinceShard = 0;
-          this._requestRender();
+          this._requestRenderIfNeeded();
         }
       }
 
@@ -18590,21 +18961,38 @@ void main()
             return false;
           }
 
-          this.webglEffectCanvas?.removeEventListener?.(
+          const renderer = this.webglEffectRenderer;
+          const gl = renderer?.gl;
+          const canvas = this.webglEffectCanvas;
+
+          canvas?.removeEventListener?.(
             'webglcontextlost',
             this._onWebGLEffectContextLost,
           );
-          this.webglEffectCanvas?.removeEventListener?.(
+          canvas?.removeEventListener?.(
             'webglcontextrestored',
             this._onWebGLEffectContextRestored,
           );
-          this.webglEffectRenderer?.destroy?.();
+          renderer?.destroy?.();
           if (this._resizeRaf && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this._resizeRaf);
             this._resizeRaf = 0;
           }
-          if (this.ownsCanvas) {
-            this.webglEffectCanvas?.remove?.();
+          if (this.ownsCanvas && canvas && canvas !== this.canvas) {
+            if (gl && !gl.isContextLost()) {
+              try {
+                gl.getExtension('WEBGL_lose_context')?.loseContext();
+              }
+              catch {
+                // 销毁阶段主动释放上下文失败不阻断清理流程。
+              }
+            }
+            canvas.width = 0;
+            canvas.height = 0;
+            canvas.remove?.();
+          }
+          if (renderer) {
+            renderer.gl = null;
           }
           this.webglEffectRenderer = null;
           this.webglEffectCanvas = null;
@@ -19048,8 +19436,10 @@ void main()
             this.context.restore();
           }
           this._clearLightBackgroundContrast();
+          this._hasRenderedOutput = false;
           // 暂停时不会申请 RAF；同步清空后再恢复 Canvas，避免旧背景残差常驻。
           this._setCanvasOutputVisible(true);
+          this._setIdleOverlayHidden(true);
         }
 
         _releaseBackendFrameResources() {
@@ -19225,9 +19615,65 @@ void main()
       // 内部职责边界；完整版与定制构建使用这些同一份方法。
       const { BackendRuntime } = __r('./engine-backends.js');
       const { cancelRenderFrame, isOffscreenCanvas, resolvePositiveFinite } = __r('./engine-shared.js');
-      const { CUSTOM_BUILD } = __r('./build-capabilities.js');
+      const { CUSTOM_BUILD, BUILD_TRAIL } = __r('./build-capabilities.js');
+      const _trailTexMod = BUILD_TRAIL ? __r('./trail-texture.js') : null;
 
       class LifecycleRuntime extends BackendRuntime {
+
+        _ensureCanvas2DSurfaceSize() {
+          if (!this.ownsCanvas || !this.canvas || this.width <= 0 || this.height <= 0) {
+            return;
+          }
+          const pixelWidth = Math.round(this.width * this.dpr);
+          const pixelHeight = Math.round(this.height * this.dpr);
+          if (this.canvas.width !== pixelWidth) {
+            this.canvas.width = pixelWidth;
+          }
+          if (this.canvas.height !== pixelHeight) {
+            this.canvas.height = pixelHeight;
+          }
+          this.context?.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        }
+
+        _scheduleTrailTextureWarmup() {
+          if (!BUILD_TRAIL || this.destroyed || !this.config.trailEnabled || this._trailWarmupHandle !== null) {
+            return;
+          }
+          const runWarmup = () => {
+            this._trailWarmupHandle = null;
+            this._trailWarmupUsesIdle = false;
+            if (this.destroyed || !this.config.trailEnabled) {
+              return;
+            }
+            // 仅在浏览器空闲时段预热 CPU 拖尾纹理解码缓存，不触碰 WebGL 状态。
+            void _trailTexMod.TRAIL_TEXTURE_COVERAGE;
+            void _trailTexMod.TRAIL_TEXTURE_RGBA;
+          };
+          if (typeof requestIdleCallback === 'function') {
+            this._trailWarmupUsesIdle = true;
+            this._trailWarmupHandle = requestIdleCallback(runWarmup, { timeout: 2000 });
+          }
+          else {
+            this._trailWarmupUsesIdle = false;
+            this._trailWarmupHandle = setTimeout(runWarmup, 1500);
+          }
+        }
+
+        _cancelTrailTextureWarmup() {
+          if (this._trailWarmupHandle === null) {
+            return;
+          }
+          const handle = this._trailWarmupHandle;
+          const usesIdle = this._trailWarmupUsesIdle;
+          this._trailWarmupHandle = null;
+          this._trailWarmupUsesIdle = false;
+          if (usesIdle && typeof cancelIdleCallback === 'function') {
+            cancelIdleCallback(handle);
+          }
+          else {
+            clearTimeout(handle);
+          }
+        }
 
         resize(width, height, dpr) {
           this._invalidateCanvasBoundsScope();
@@ -19303,8 +19749,8 @@ void main()
           }
 
           // WebGL RenderTarget 可能很大，只在真正进入 WebGL 渲染帧时调整，
-          // 避免 Software 或 Native 模式因窗口 resize 触发无用 GPU 分配。
-          this._requestRender();
+          // 避免 Software 或 Native 模式以及空闲态因窗口 resize 触发无用 GPU 分配。
+          this._requestRenderIfNeeded();
         }
 
         /** 暂停或恢复输入与动画调度；clear 仅在进入暂停时生效。 */
@@ -19388,8 +19834,8 @@ void main()
             this.trailShardCounts.set(this.activeTrailOwnerId, 0);
           }
 
-          // 不在此处 clearRect；_requestRender 下一帧会完整重绘，不影响点击特效
-          this._requestRender();
+          // 不在此处 clearRect；有可见输出时下一帧完整重绘，空闲态不空转分配 GPU 资源。
+          this._requestRenderIfNeeded();
         }
 
         /** 立即清除所有视觉对象。 */
@@ -19412,8 +19858,10 @@ void main()
           this.webgpuEffectRenderer?.clear();
           this.webglEffectRenderer?.clear();
           this.canvasSceneRenderer?.clear();
+          this._hasRenderedOutput = false;
           this._scheduleGpuFrameRelease();
           this._flushCompositingMountRefresh();
+          this._setIdleOverlayHidden(true);
         }
 
         destroy() {
@@ -19423,6 +19871,7 @@ void main()
           }
 
           this.destroyed = true;
+          this._cancelTrailTextureWarmup();
           this._cancelGpuFrameRelease();
           this._gradientEnergyCache = null;
           this._softwareBloomConfigSignature = null;
@@ -19553,7 +20002,7 @@ void main()
           }
 
           this._applyThemeColor(hex);
-          this._requestRender();
+          this._requestRenderIfNeeded();
         }
 
         /** 切换主题颜色映射；合法值即视为已接受，包括与当前模式相同。 */
@@ -19568,7 +20017,7 @@ void main()
           this._relativeOklchTheme = mode === 'relative-oklch'
             ? createRelativeOklchTheme(this.config.themeColor)
             : null;
-          this._requestRender();
+          this._requestRenderIfNeeded();
           return true;
         }
 
@@ -19757,11 +20206,15 @@ void main()
             this.config.trailEnabled = overrides.trailEnabled;
 
             if (!overrides.trailEnabled) {
+              this._cancelTrailTextureWarmup();
               if (this.activePointerSource === 'hover') {
                 this._releaseActivePointer();
               }
 
               this.clearTrail();
+            }
+            else {
+              this._scheduleTrailTextureWarmup();
             }
           }
 
@@ -19833,6 +20286,10 @@ void main()
             }
 
             this._releaseBackendFrameResources();
+            if (this.config.effectBackend === 'canvas2d') {
+              // WebGL 激活时主 2D 画布被收缩为 0×0，空闲切回 canvas2d 必须先恢复物理尺寸与 DPR 变换。
+              this._ensureCanvas2DSurfaceSize();
+            }
             this._setResolvedEffectBackend(this._getRequestedEffectBackendState());
             this._setResolvedBloomBackend(this._getRequestedBloomBackendState());
           }
@@ -19889,7 +20346,7 @@ void main()
             this._syncTouchActionListeners();
           }
 
-          this._requestRender();
+          this._requestRenderIfNeeded();
           return this.getConfig();
         }
 
@@ -19916,7 +20373,9 @@ void main()
             {
               baseline: this.fxConfig,
               reset: options.reset === true,
-              resetBaseline: this._createFxParamResetBaseline(),
+              resetBaseline: options.reset === true
+                ? this._createFxParamResetBaseline()
+                : undefined,
               strict: options.strict === true,
               schemaVersion: options.schemaVersion ?? FX_PARAM_SCHEMA_VERSION,
             },
@@ -19926,7 +20385,7 @@ void main()
           if (result.committed) {
             // 候选树已经完整验证；同步提交期间不会执行渲染或宿主回调。
             this._commitFxParamConfig(nextConfig);
-            this._requestRender();
+            this._requestRenderIfNeeded();
           }
 
           return result;
@@ -21811,6 +22270,8 @@ void main()
         _drawCanvasFallbackFrame(scale, useNativeBloom) {
           if (!(BUILD_CANVAS)) return false;
 
+          // WebGL 运行时失败或 contextlost 回退时，主 2D 画布可能仍处于 0×0 收缩态。
+          this._ensureCanvas2DSurfaceSize();
           this._invalidateCanvasBoundsScope();
           this.canvasNativeSceneAlphaSnapshot = null;
 
@@ -21926,6 +22387,8 @@ void main()
           this._setResolvedBloomBackend(resolvedBloomBackend);
           this._setCanvasOutputVisible(true);
           this._flushCompositingMountRefresh();
+          this._hasRenderedOutput = this._hasVisibleEffects();
+          this._setIdleOverlayHidden(!this._hasRenderedOutput);
         }
 
         _drawCanvasClickEffects(scale, useNativeBloom) {
@@ -22608,6 +23071,10 @@ void main()
           this.compositingReferenceSource = null;
           this.compositingReferenceFit = 'cover';
           this.compositingMountPending = false;
+          this._idleOverlayHidden = false;
+          this._hasRenderedOutput = false;
+          this._trailWarmupHandle = null;
+          this._trailWarmupUsesIdle = false;
           this.hostCompositingState = this._resolveHostCompositingState();
 
           if (!this.canvas) {
@@ -22827,6 +23294,10 @@ void main()
             this.resizeObserver = null;
           }
 
+          if (this.config.trailEnabled) {
+            this._scheduleTrailTextureWarmup();
+          }
+
         }
 
         _getOverlayLayers() {
@@ -22922,6 +23393,25 @@ void main()
           this._applyCompositingMount();
         }
 
+        _setIdleOverlayHidden(hidden) {
+          const canHide = Boolean(
+            this.ownsCanvas &&
+            !this.host &&
+            !this.compositingReferenceSource &&
+            this.overlayRoot &&
+            this.overlayParent === this.overlayRoot,
+          );
+          const nextHidden = canHide && hidden === true;
+          if (this._idleOverlayHidden === nextHidden && (!this.overlayRoot || canHide)) {
+            return;
+          }
+          this._idleOverlayHidden = nextHidden;
+          if (this.overlayRoot) {
+            // 仅隐藏 CSS 合成显示，绝不移除节点以维持宿主 DOM isConnected 契约。
+            this.overlayRoot.style.display = nextHidden ? 'none' : '';
+          }
+        }
+
         _applyCompositingMount() {
           const hostIndependent = this._usesIndependentHostPayload();
           const usesDomBackdrop = this.config.hostCompositingSurface ===
@@ -22970,12 +23460,28 @@ void main()
           }
 
           this.overlayParent = parent;
+          if (!grouped || this.compositingReferenceSource) {
+            this._setIdleOverlayHidden(false);
+          }
+          else if (!(this.waves && this._hasVisibleEffects())) {
+            this._setIdleOverlayHidden(true);
+          }
         }
 
         _getScale() {
           return this.config.scale *
             (this.height / UNITY_FX_TOUCH.referenceHeight) *
             SIZE_CORRECTION;
+        }
+
+        _requestRenderIfNeeded() {
+          if (
+            this._hasVisibleEffects() ||
+            this._hasRenderedOutput ||
+            this._hasCompositingReference()
+          ) {
+            this._requestRender();
+          }
         }
 
         _requestRender() {
@@ -23028,6 +23534,18 @@ void main()
           }
 
           this.animationFrame = null;
+          if (
+            !this._hasVisibleEffects() &&
+            !this._hasRenderedOutput &&
+            !this._hasCompositingReference()
+          ) {
+            this.lastFrameTime = null;
+            this._flushCompositingMountRefresh();
+            this._setIdleOverlayHidden(true);
+            this._scheduleSoftwareBloomRelease();
+            this._scheduleGpuFrameRelease();
+            return;
+          }
           // Unity 生命周期跟随真实时间。低帧率时限制 delta 会让旧特效异常延寿，
           // 进一步增加同时存活的 Bloom 区域并形成性能反馈循环。
           this._advanceClickTime(now);
@@ -23119,6 +23637,9 @@ void main()
           this._setWebGLBloomVisible(!useGpuClickEffects && useWebGL2Bloom);
           if (BUILD_CANVAS && !this.context && !useGpuClickEffects) {
             this.context = this.canvas.getContext?.('2d') ?? null;
+          }
+          if (BUILD_CANVAS && !useGpuClickEffects) {
+            this._ensureCanvas2DSurfaceSize();
           }
           if (this.context) {
             // DOM 的 GPU 层恢复时备用 Canvas 仍可能参与合成，必须清掉旧回退帧。
@@ -23327,9 +23848,15 @@ void main()
           this._flushCompositingMountRefresh();
 
           if (this._hasVisibleEffects()) {
+            this._hasRenderedOutput = true;
+            this._setIdleOverlayHidden(false);
             this._requestRender();
           }
           else {
+            if (!this._hasCompositingReference()) {
+              this._hasRenderedOutput = false;
+            }
+            this._setIdleOverlayHidden(true);
             this.lastFrameTime = null;
             this._releaseSoftwareBloomFrame();
             this._scheduleSoftwareBloomRelease();

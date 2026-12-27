@@ -160,11 +160,11 @@ html[data-shittim-codex="1"] body {
   background-repeat: no-repeat;
   opacity: var(--sc-bg-opacity);
   transition: opacity 220ms ease, background-image 280ms ease;
-  will-change: opacity;
 }
 
 html[data-shittim-codex="1"][data-shittim-slider-dragging="1"] #shittim-codex-backdrop .sc-backdrop-img {
   transition: none !important;
+  will-change: opacity;
 }
 
 #shittim-codex-backdrop .sc-backdrop-veil {
@@ -411,10 +411,12 @@ html[data-shittim-codex="1"][data-shittim-sidebar-anim="off"] .sc-home-hero-halo
 html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"] .sc-sidebar-tri,
 html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"] .sc-home-hero-halo {
   animation-play-state: paused !important;
+  will-change: auto !important;
 }
 
 html[data-shittim-codex="1"][data-shittim-sidebar-anim="lite"]:not([data-shittim-anim-sleep="1"]) .app-shell-left-panel:hover .sc-sidebar-tri {
   animation-play-state: running !important;
+  will-change: transform !important;
 }
 
 html[data-shittim-codex="1"][data-shittim-anim-sleep="1"] .sc-sidebar-tri,
@@ -426,6 +428,7 @@ html[data-shittim-codex="1"][data-shittim-anim-sleep="1"] .sc-home-hero-halo {
 @media (prefers-reduced-motion: reduce) {
   html[data-shittim-codex="1"]:not([data-shittim-sidebar-anim="unleashed"]) .sc-sidebar-tri {
     animation-play-state: paused !important;
+    will-change: auto !important;
   }
 }
 

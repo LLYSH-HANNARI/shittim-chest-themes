@@ -1,8 +1,12 @@
-use crate::patcher::{inspect_asar, repair_asar_with_fallback, staged_asar_path_in_plugin};
+use crate::patcher::{
+    inspect_asar_with_options, repair_asar_with_fallback, staged_asar_path_in_plugin,
+    AsarInspection,
+};
 use crate::paths::{
     custom_avatar_config_path, custom_avatar_plugin_root, detect_asar_path, gemini_config_dir,
-    plugin_root, quota_widget_config_path, quota_widget_plugin_root, quota_widget_standalone_root,
-    relaunch_antigravity, shittim_config_path, CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
+    is_process_pid_alive_fast, plugin_root, quota_widget_config_path, quota_widget_plugin_root,
+    quota_widget_standalone_root, relaunch_antigravity, shittim_config_path,
+    CUSTOM_AVATAR_PLUGIN_ID, QUOTA_WIDGET_PLUGIN_ID,
 };
 use crate::plugin::{read_state, write_state};
 use crate::updater::{check_and_apply_update, now_millis};
@@ -35,11 +39,75 @@ struct CachedAsset {
     content_type: &'static str,
 }
 
+#[derive(Clone)]
+struct CachedAsarInspection {
+    path: PathBuf,
+    len: u64,
+    mtime_nanos: u128,
+    inspection: AsarInspection,
+}
+
 static ASSET_CACHE: OnceLock<RwLock<HashMap<PathBuf, CachedAsset>>> = OnceLock::new();
+static ASAR_INSPECTION_CACHE: OnceLock<RwLock<Option<CachedAsarInspection>>> = OnceLock::new();
 static CONFIG_WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 fn asset_cache() -> &'static RwLock<HashMap<PathBuf, CachedAsset>> {
     ASSET_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn asar_inspection_cache() -> &'static RwLock<Option<CachedAsarInspection>> {
+    ASAR_INSPECTION_CACHE.get_or_init(|| RwLock::new(None))
+}
+
+fn invalidate_asar_inspection_cache() {
+    if let Ok(mut guard) = asar_inspection_cache().write() {
+        *guard = None;
+    }
+}
+
+fn read_asar_cache_key(asar_path: &Path) -> Option<(u64, u128)> {
+    let meta = fs::metadata(asar_path).ok()?;
+    let mtime_nanos = meta
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some((meta.len(), mtime_nanos))
+}
+
+/// 仅缓存已存在且解析成功的 AsarInspection（不缓存 pendingStagedRepair、错误态与不存在态；modified() 失败跳过缓存）
+fn inspect_asar_cached_fast(asar_path: &Path) -> Result<AsarInspection> {
+    let key_before = read_asar_cache_key(asar_path);
+    if let Some((len, mtime_nanos)) = key_before {
+        if let Ok(guard) = asar_inspection_cache().read() {
+            if let Some(entry) = guard.as_ref() {
+                if entry.path == asar_path
+                    && entry.len == len
+                    && entry.mtime_nanos == mtime_nanos
+                {
+                    return Ok(entry.inspection.clone());
+                }
+            }
+        }
+    }
+
+    let info = inspect_asar_with_options(asar_path, false)?;
+    if info.exists {
+        if let Some((len, mtime_nanos)) = key_before {
+            if read_asar_cache_key(asar_path) == Some((len, mtime_nanos)) {
+                if let Ok(mut guard) = asar_inspection_cache().write() {
+                    *guard = Some(CachedAsarInspection {
+                        path: asar_path.to_path_buf(),
+                        len,
+                        mtime_nanos,
+                        inspection: info.clone(),
+                    });
+                }
+            }
+        }
+    }
+    Ok(info)
 }
 
 fn config_write_lock() -> &'static Mutex<()> {
@@ -52,42 +120,6 @@ impl Drop for ConnGuard {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::AcqRel);
     }
-}
-
-#[cfg(windows)]
-fn is_process_pid_alive_fast(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-    const STILL_ACTIVE: u32 = 259;
-    extern "system" {
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
-        fn GetExitCodeProcess(handle: *mut std::ffi::c_void, code: *mut u32) -> i32;
-        fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
-    }
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return false;
-        }
-        let mut code: u32 = 0;
-        let ok = GetExitCodeProcess(handle, &mut code) != 0;
-        CloseHandle(handle);
-        ok && code == STILL_ACTIVE
-    }
-}
-
-#[cfg(not(windows))]
-fn is_process_pid_alive_fast(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    std::process::Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
 }
 
 fn read_quota_widget_status() -> Value {
@@ -1009,42 +1041,48 @@ fn handle_client(mut stream: TcpStream, cfg: Arc<SidecarConfig>) {
             }
         },
         ("POST", "/api/repair-asar") => match detect_asar_path(None) {
-            Ok(asar_path) => match repair_asar_with_fallback(&asar_path, &root) {
-                Ok(report) => {
-                    if report.write_mode != "staged" {
-                        let mut st = read_state(&root);
-                        st.last_repaired_fingerprint = Some(report.sha256.clone());
-                        let _ = write_state(&root, &st);
+            Ok(asar_path) => {
+                let repair_res = repair_asar_with_fallback(&asar_path, &root);
+                // 修复操作后无条件清空 ASAR 巡检缓存，避免同粒度 mtime 下读取旧态
+                invalidate_asar_inspection_cache();
+                match repair_res {
+                    Ok(report) => {
+                        if report.write_mode != "staged" {
+                            let mut st = read_state(&root);
+                            st.last_repaired_fingerprint = Some(report.sha256.clone());
+                            let _ = write_state(&root, &st);
+                        }
+                        let mode = if report.write_mode == "staged" {
+                            "staged"
+                        } else {
+                            "in-place"
+                        };
+                        send_json(
+                            &mut stream,
+                            "200 OK",
+                            &json!({
+                                "ok": true,
+                                "mode": mode,
+                                "report": report,
+                                "asarStatus": build_asar_status_json(&root),
+                            }),
+                        );
                     }
-                    let mode = if report.write_mode == "staged" {
-                        "staged"
-                    } else {
-                        "in-place"
-                    };
-                    send_json(
-                        &mut stream,
-                        "200 OK",
-                        &json!({
-                            "ok": true,
-                            "mode": mode,
-                            "report": report,
-                            "asarStatus": build_asar_status_json(&root),
-                        }),
-                    );
+                    Err(e) => {
+                        send_json(
+                            &mut stream,
+                            "200 OK",
+                            &json!({
+                                "ok": false,
+                                "error": format!("{e:#}"),
+                                "asarStatus": build_asar_status_json(&root),
+                            }),
+                        );
+                    }
                 }
-                Err(e) => {
-                    send_json(
-                        &mut stream,
-                        "200 OK",
-                        &json!({
-                            "ok": false,
-                            "error": format!("{e:#}"),
-                            "asarStatus": build_asar_status_json(&root),
-                        }),
-                    );
-                }
-            },
+            }
             Err(e) => {
+                invalidate_asar_inspection_cache();
                 send_json(
                     &mut stream,
                     "200 OK",
@@ -1081,7 +1119,7 @@ fn build_asar_status_json(root: &Path) -> Value {
             let pending_legacy_staged =
                 Path::new(&format!("{}.shittim-staged", asar_path.display())).exists();
             let pending_staged_repair = pending_plugin_staged || pending_legacy_staged;
-            match inspect_asar(&asar_path) {
+            match inspect_asar_cached_fast(&asar_path) {
                 Ok(info) => json!({
                     "exists": info.exists,
                     "patched": info.patched,
@@ -1464,5 +1502,100 @@ mod tests {
             normalize_shittim_config(&json!({ "sidebarAnimation": "invalid" }))["sidebarAnimation"],
             json!("smart")
         );
+    }
+
+    #[test]
+    fn asar_status_cache_invalidates_on_repair_and_tracks_pending_staged_realtime() {
+        let _guard = ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        invalidate_asar_inspection_cache();
+
+        let base = env::temp_dir().join(format!(
+            "shittim_sidecar_asar_cache_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("plugin");
+        let user_data = base.join("userdata");
+        let app_dir = base.join("resources");
+        fs::create_dir_all(root.join("runtime")).unwrap();
+        fs::create_dir_all(&user_data).unwrap();
+        fs::create_dir_all(&app_dir).unwrap();
+
+        let raw = crate::asar::tests::build_test_asar(&[
+            ("package.json", br#"{"version":"2.39.0"}"# as &[u8]),
+            (
+                "dist/loadingOverlay.js",
+                b"exports.attachLoadingOverlay = function() { return 'orig'; };",
+            ),
+        ]);
+        let asar_path = app_dir.join("app.asar");
+        fs::write(&asar_path, &raw).unwrap();
+
+        env::set_var("AG_SHITTIM_PLUGIN_ROOT", &root);
+        env::set_var("AG_SHITTIM_USER_DATA_DIR", &user_data);
+        env::set_var("AG_SHITTIM_ASAR_PATH", &asar_path);
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let cfg = Arc::new(SidecarConfig {
+            token: Some("tok-cache".to_string()),
+        });
+        thread::spawn(move || {
+            for s in listener.incoming().flatten().take(5) {
+                let c = Arc::clone(&cfg);
+                thread::spawn(move || handle_client(s, c));
+            }
+        });
+
+        // 1. 首次查询未修补且无 staged，写入 AsarInspection 缓存
+        let r1 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok-cache\r\n\r\n",
+        );
+        assert!(r1.starts_with("HTTP/1.1 200"));
+        assert!(r1.contains(r#""patched":false"#));
+        assert!(r1.contains(r#""pendingStagedRepair":false"#));
+
+        // 2. 不修改 app.asar，仅创建 staged 文件 -> 缓存命中但 pendingStagedRepair 必须实时为 true
+        let staged_path = staged_asar_path_in_plugin(&root);
+        fs::create_dir_all(staged_path.parent().unwrap()).unwrap();
+        fs::write(&staged_path, b"staged-marker").unwrap();
+        let r2 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok-cache\r\n\r\n",
+        );
+        assert!(r2.starts_with("HTTP/1.1 200"));
+        assert!(r2.contains(r#""patched":false"#));
+        assert!(r2.contains(r#""pendingStagedRepair":true"#));
+
+        // 3. 删除 staged 后再次查询 -> pendingStagedRepair 实时恢复 false
+        let _ = fs::remove_file(&staged_path);
+        let r3 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok-cache\r\n\r\n",
+        );
+        assert!(r3.contains(r#""pendingStagedRepair":false"#));
+
+        // 4. POST /api/repair-asar 修复并主动清缓存 -> 响应及紧随 GET /api/state 均实时显示 patched=true
+        let r4 = send_raw_http(
+            port,
+            "POST /api/repair-asar HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok-cache\r\nContent-Length: 0\r\n\r\n",
+        );
+        assert!(r4.starts_with("HTTP/1.1 200"));
+        assert!(r4.contains(r#""ok":true"#));
+        assert!(r4.contains(r#""patched":true"#));
+
+        let r5 = send_raw_http(
+            port,
+            "GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Sidecar-Token: tok-cache\r\n\r\n",
+        );
+        assert!(r5.starts_with("HTTP/1.1 200"));
+        assert!(r5.contains(r#""patched":true"#));
+
+        invalidate_asar_inspection_cache();
+        env::remove_var("AG_SHITTIM_ASAR_PATH");
+        env::remove_var("AG_SHITTIM_USER_DATA_DIR");
+        env::remove_var("AG_SHITTIM_PLUGIN_ROOT");
+        let _ = fs::remove_dir_all(&base);
     }
 }

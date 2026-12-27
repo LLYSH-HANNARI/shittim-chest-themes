@@ -10,7 +10,8 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use lifecycle::{handle_deferred_swap, handle_hook_session_start, handle_watch_update};
 use patcher::{
-    inspect_asar, repair_asar_with_fallback, unpatch_asar_in_place, LOADER_VERSION,
+    inspect_asar, inspect_asar_with_options, repair_asar_with_fallback, unpatch_asar_in_place,
+    LOADER_VERSION,
 };
 use paths::{
     detect_asar_path, is_safe_plugin_dir_to_delete, plugin_binary_path, plugin_root,
@@ -386,7 +387,7 @@ fn run_interactive_wizard() -> Result<()> {
     let mut pending_self_cleanup_dir: Option<PathBuf> = None;
 
     loop {
-        let info = inspect_asar(&asar_path)?;
+        let info = inspect_asar_with_options(&asar_path, false)?;
         let plugin_manifest_exists = root.join("plugin.json").exists();
         let runtime_exists = root.join("runtime").join("loadingOverlay.js").exists();
         let is_installed = plugin_manifest_exists && runtime_exists && info.patched;

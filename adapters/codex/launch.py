@@ -147,8 +147,11 @@ def run_session(
         pipe.reply_timeout = STARTUP_REPLY_SECONDS
         pipe.reply_deadline = time.monotonic() + (PROBE_READY_SECONDS if probe else LAUNCH_READY_SECONDS)
         last_log_state = ""
+        was_panel_open = False
+        cooldown_until = 0.0
+        idle_interval = 1.0
 
-        while pipe.proc.poll() is None:
+        while pipe.proc.poll() is None and pipe.is_pipe_alive():
             targets_arg = first_targets
             first_targets = None
             try:
@@ -156,8 +159,8 @@ def run_session(
             except (CdpTimeoutError, CdpTransportError) as err:
                 if probe or not loaded:
                     raise StartupError(f"主题初始化通信失败：{err}") from None
-                if pipe.proc.poll() is None:
-                    time.sleep(0.7)
+                if pipe.proc.poll() is None and pipe.is_pipe_alive():
+                    pipe.wait_event(0.7)
                     continue
                 break
 
@@ -176,8 +179,8 @@ def run_session(
             if probe and ready_now:
                 if probe_wait_extra > 0:
                     deadline = time.monotonic() + probe_wait_extra
-                    while time.monotonic() < deadline and pipe.proc.poll() is None:
-                        time.sleep(0.35)
+                    while time.monotonic() < deadline and pipe.proc.poll() is None and pipe.is_pipe_alive():
+                        pipe.wait_event(min(0.35, max(0.0, deadline - time.monotonic())))
                         statuses = engine.tick()
                 summary["ready"] = True
                 summary["statuses"] = statuses
@@ -196,7 +199,27 @@ def run_session(
                 raise StartupError(f"等待主题就绪超时：{detail}")
 
             has_panel_open = any(isinstance(s, dict) and s.get("panelOpen") for s in statuses)
-            time.sleep(0.25 if has_panel_open else (0.5 if probe or not loaded else 1.0))
+            now = time.monotonic()
+            # Keep 0.5s cooldown after panel close or config writes so 120ms debounced slider saves commit promptly.
+            if (was_panel_open and not has_panel_open) or engine.last_had_action:
+                cooldown_until = now + 1.0
+            was_panel_open = has_panel_open
+
+            if has_panel_open:
+                interval = 0.25
+                idle_interval = 1.0
+            elif probe or not loaded:
+                interval = 0.45
+                idle_interval = 1.0
+            elif now < cooldown_until:
+                interval = 0.5
+                idle_interval = 1.0
+            else:
+                interval = idle_interval
+                idle_interval = min(2.5, idle_interval + 0.5)
+
+            if pipe.wait_event(interval):
+                idle_interval = 1.0
 
         if not loaded:
             code = pipe.proc.poll()

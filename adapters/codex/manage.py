@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,13 +26,29 @@ from engine import ADAPTER_VERSION
 import launch
 
 SHORTCUT_FILENAME = "什亭之匣 · ChatGPT.lnk"
+BUNDLED_ICON_PATH = ADAPTER_DIR / "assets" / "shittim-codex.ico"
 
 
-def _install_meta_path() -> Path:
+def _install_state_dir() -> Path:
     base = os.environ.get("LOCALAPPDATA")
     root = Path(base) / "ShittimChest" if base else Path.home() / ".shittim-chest"
     root.mkdir(parents=True, exist_ok=True)
-    return root / "codex-install.json"
+    return root
+
+
+def _install_meta_path() -> Path:
+    return _install_state_dir() / "codex-install.json"
+
+
+def _sync_shortcut_icon() -> Path | None:
+    if not BUNDLED_ICON_PATH.is_file():
+        return None
+    target = _install_state_dir() / "shittim-codex.ico"
+    try:
+        shutil.copyfile(BUNDLED_ICON_PATH, target)
+        return target
+    except OSError:
+        return BUNDLED_ICON_PATH
 
 
 def _desktop_dir() -> Path:
@@ -53,7 +70,13 @@ def _desktop_dir() -> Path:
     return Path(out)
 
 
-def _create_shortcut(shortcut_path: Path, pythonw: Path, boot_script: Path, working_dir: Path) -> None:
+def _create_shortcut(
+    shortcut_path: Path,
+    pythonw: Path,
+    boot_script: Path,
+    working_dir: Path,
+    icon_path: Path | None = None,
+) -> None:
     shell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     ps = r"""
 $ErrorActionPreference = 'Stop'
@@ -62,6 +85,9 @@ $s = $ws.CreateShortcut($env:SC_LNK)
 $s.TargetPath = $env:SC_PYW
 $s.Arguments = '-I -B "' + $env:SC_BOOT + '"'
 $s.WorkingDirectory = $env:SC_CWD
+if ($env:SC_ICON -and (Test-Path $env:SC_ICON)) {
+  $s.IconLocation = $env:SC_ICON + ',0'
+}
 $s.Description = 'Shittim Chest Theme Launcher for ChatGPT / Codex Desktop (Zero-Patch)'
 $s.Save()
 """
@@ -72,6 +98,7 @@ $s.Save()
             "SC_PYW": str(pythonw),
             "SC_BOOT": str(boot_script),
             "SC_CWD": str(working_dir),
+            "SC_ICON": str(icon_path) if icon_path else "",
         }
     )
     subprocess.check_call(
@@ -126,11 +153,13 @@ def cmd_install(_args: argparse.Namespace) -> int:
 
     desktop = _desktop_dir()
     shortcut_path = desktop / SHORTCUT_FILENAME
-    _create_shortcut(shortcut_path, pythonw, boot_script, ADAPTER_DIR)
+    icon_path = _sync_shortcut_icon()
+    _create_shortcut(shortcut_path, pythonw, boot_script, ADAPTER_DIR, icon_path=icon_path)
 
     meta = {
         "version": ADAPTER_VERSION,
         "shortcut": str(shortcut_path),
+        "icon": str(icon_path) if icon_path else None,
         "adapterDir": str(ADAPTER_DIR),
         "pythonw": str(pythonw),
         "verifiedPackage": spec["packageFullName"],

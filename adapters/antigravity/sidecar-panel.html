@@ -812,6 +812,46 @@
         document.documentElement.setAttribute("data-theme", resolveIsNight() ? "night" : "day");
       };
 
+      const createdBlobUrls = [];
+      let lastAppliedBannerUrl = null;
+      let lastAppliedClueUrl = null;
+
+      const revokePanelBlobUrls = () => {
+        if (typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
+        while (createdBlobUrls.length > 0) {
+          const u = createdBlobUrls.pop();
+          try { URL.revokeObjectURL(u); } catch (_) {}
+        }
+      };
+      window.addEventListener("beforeunload", revokePanelBlobUrls);
+      window.addEventListener("pagehide", revokePanelBlobUrls);
+
+      // 优先异步 toBlob + ObjectURL 避免主线程同步 Base64 编码阻塞，blob 为 null 或异常时回退无损 PNG DataURL
+      const canvasToPanelUrl = (cvs) =>
+        new Promise((resolve) => {
+          try {
+            if (typeof cvs.toBlob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+              cvs.toBlob((blob) => {
+                if (blob) {
+                  const u = URL.createObjectURL(blob);
+                  createdBlobUrls.push(u);
+                  resolve(u);
+                  return;
+                }
+                try {
+                  resolve(cvs.toDataURL("image/png"));
+                } catch (_) {
+                  resolve("");
+                }
+              }, "image/png");
+              return;
+            }
+            resolve(cvs.toDataURL("image/png"));
+          } catch (_) {
+            resolve("");
+          }
+        });
+
       const syncPanelVisualAssets = () => {
         const isNight = resolveIsNight();
         const showDecor = state.showThemeDecorations !== false;
@@ -820,15 +860,21 @@
 
         if (bannerEl) {
           const bannerUrl = showDecor ? (isNight ? panelAssetBank.bannerNight : panelAssetBank.bannerDay) : "";
-          bannerEl.style.backgroundImage = bannerUrl ? 'url("' + bannerUrl + '")' : "none";
-          bannerEl.style.opacity = bannerUrl ? "0.92" : "0";
+          if (bannerUrl !== lastAppliedBannerUrl) {
+            lastAppliedBannerUrl = bannerUrl;
+            bannerEl.style.backgroundImage = bannerUrl ? 'url("' + bannerUrl + '")' : "none";
+            bannerEl.style.opacity = bannerUrl ? "0.92" : "0";
+          }
         }
         if (panelEl) {
           const clueUrl = showDecor ? (isNight ? panelAssetBank.clueBrNight : panelAssetBank.clueBrDay) : "";
-          if (clueUrl) {
-            panelEl.style.backgroundImage = 'url("' + clueUrl + '")';
-          } else {
-            panelEl.style.removeProperty("background-image");
+          if (clueUrl !== lastAppliedClueUrl) {
+            lastAppliedClueUrl = clueUrl;
+            if (clueUrl) {
+              panelEl.style.backgroundImage = 'url("' + clueUrl + '")';
+            } else {
+              panelEl.style.removeProperty("background-image");
+            }
           }
         }
       };
@@ -860,8 +906,10 @@
             const ih = img.naturalHeight || img.height;
             const exact = iw >= 550 && ih >= 90;
             ctx.drawImage(img, exact ? 16 : 0, exact ? 18 : 0, exact ? 524 : iw, exact ? 70 : ih, 0, 0, 524, 70);
-            panelAssetBank.bannerDay = cvs.toDataURL("image/png");
-            syncPanelVisualAssets();
+            void canvasToPanelUrl(cvs).then((u) => {
+              panelAssetBank.bannerDay = u;
+              syncPanelVisualAssets();
+            });
           } catch (_) {}
         });
         loadImg("/assets/Emblem_BG_BattlePass_1.png", (img) => {
@@ -875,8 +923,10 @@
             const ih = img.naturalHeight || img.height;
             const exact = iw >= 550 && ih >= 90;
             ctx.drawImage(img, exact ? 16 : 0, exact ? 10 : 0, exact ? 524 : iw, exact ? 78 : ih, 0, 0, 524, 78);
-            panelAssetBank.bannerNight = cvs.toDataURL("image/png");
-            syncPanelVisualAssets();
+            void canvasToPanelUrl(cvs).then((u) => {
+              panelAssetBank.bannerNight = u;
+              syncPanelVisualAssets();
+            });
           } catch (_) {}
         });
         loadImg("/assets/Img_ClueSearch_BgComplete_Deco_857.png", (img) => {
@@ -886,7 +936,7 @@
               cvs.width = 320;
               cvs.height = 258;
               const ctx = cvs.getContext("2d");
-              if (!ctx) return "";
+              if (!ctx) return Promise.resolve("");
               ctx.translate(320, 258);
               ctx.rotate(Math.PI);
               ctx.drawImage(img, 0, 0, 320, 258);
@@ -894,14 +944,19 @@
               ctx.globalCompositeOperation = "source-in";
               ctx.fillStyle = fillStyle;
               ctx.fillRect(0, 0, 320, 258);
-              return cvs.toDataURL("image/png");
+              return canvasToPanelUrl(cvs);
             } catch (_) {
-              return "";
+              return Promise.resolve("");
             }
           };
-          panelAssetBank.clueBrDay = makeClue("rgba(18, 138, 250, 0.42)");
-          panelAssetBank.clueBrNight = makeClue("rgba(194, 168, 255, 0.40)");
-          syncPanelVisualAssets();
+          void makeClue("rgba(18, 138, 250, 0.42)").then((u) => {
+            panelAssetBank.clueBrDay = u;
+            syncPanelVisualAssets();
+          });
+          void makeClue("rgba(194, 168, 255, 0.40)").then((u) => {
+            panelAssetBank.clueBrNight = u;
+            syncPanelVisualAssets();
+          });
         });
       };
 
@@ -1204,6 +1259,7 @@
 
       async function pushConfig(partial) {
         const seq = ++configMutationSeq;
+        pollStepIdx = 0;
         Object.assign(state, partial);
         renderState();
         try {
@@ -1285,17 +1341,62 @@
         void flushSliderPush(false);
       }
 
+      const POLL_BACKOFF_STEPS_MS = [2500, 5000, 10000, 15000];
+      const POINTER_ENTER_COOLDOWN_MS = 2000;
       let lastPulledStateJson = "";
+      let pullInFlight = false;
+      let lastPullDoneAt = 0;
+      let pollStepIdx = 0;
+      let pollTimer = null;
+
+      function clearPollTimer() {
+        if (pollTimer !== null) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      function scheduleNextPoll() {
+        clearPollTimer();
+        if (document.hidden || document.visibilityState !== "visible") return;
+        const delayMs = POLL_BACKOFF_STEPS_MS[Math.min(pollStepIdx, POLL_BACKOFF_STEPS_MS.length - 1)];
+        pollTimer = setTimeout(() => {
+          pollTimer = null;
+          if (!document.hidden && document.visibilityState === "visible") {
+            void pullState();
+          }
+        }, delayMs);
+      }
+
+      function noteActiveInteraction() {
+        pollStepIdx = 0;
+        if (!document.hidden && document.visibilityState === "visible" && !pullInFlight) {
+          scheduleNextPoll();
+        }
+      }
+
+      // 单飞防并发与 finally 统一续约：确保滑块拖动早退或网络异常绝不断链，隐藏态零定时器唤醒
       async function pullState() {
-        if (isDraggingRange || sliderPushInFlight || pendingSliderPartial) return;
-        const pullSeq = configMutationSeq;
+        if (pullInFlight) return;
+        pullInFlight = true;
+        clearPollTimer();
         try {
+          if (isDraggingRange || sliderPushInFlight || pendingSliderPartial) return;
+          const pullSeq = configMutationSeq;
           const res = await apiFetch("/api/state", { method: "GET" });
           if (!res.ok) return;
           const rawText = await res.text();
           if (isDraggingRange || sliderPushInFlight || pendingSliderPartial || pullSeq !== configMutationSeq) return;
-          if (rawText === lastPulledStateJson) return;
+          lastPullDoneAt = Date.now();
+          if (rawText === lastPulledStateJson) {
+            const isFocused = typeof document.hasFocus === "function" && document.hasFocus();
+            if (!isFocused) {
+              pollStepIdx = Math.min(pollStepIdx + 1, POLL_BACKOFF_STEPS_MS.length - 1);
+            }
+            return;
+          }
           lastPulledStateJson = rawText;
+          pollStepIdx = 0;
           const data = JSON.parse(rawText);
           if (data && data.config) state = Object.assign({}, state, data.config);
           if (data && data.customAvatar) customAvatar = Object.assign({}, customAvatar, data.customAvatar);
@@ -1304,7 +1405,13 @@
           if (data && data.asarStatus) asarStatus = Object.assign({}, asarStatus, data.asarStatus);
           if (typeof data.hostIsDark === "boolean") hostIsDark = data.hostIsDark;
           renderState();
-        } catch (_) {}
+        } catch (_) {
+        } finally {
+          pullInFlight = false;
+          if (!document.hidden && document.visibilityState === "visible") {
+            scheduleNextPoll();
+          }
+        }
       }
 
       function parseCssColorLuminance(colorStr) {
@@ -1603,13 +1710,32 @@
         } catch (_) {}
       });
 
-      window.addEventListener("focus", () => { void pullState(); });
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") void pullState();
+      window.addEventListener("focus", () => {
+        pollStepIdx = 0;
+        void pullState();
       });
-      setInterval(() => {
-        if (!document.hidden && document.visibilityState === "visible") void pullState();
-      }, 2500);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden || document.visibilityState !== "visible") {
+          clearPollTimer();
+        } else {
+          pollStepIdx = 0;
+          void pullState();
+        }
+      });
+      if (document.documentElement) {
+        document.documentElement.addEventListener("pointerenter", () => {
+          const wasBackedOff = pollStepIdx > 0;
+          pollStepIdx = 0;
+          if (document.hidden || document.visibilityState !== "visible") return;
+          if (wasBackedOff || Date.now() - lastPullDoneAt >= POINTER_ENTER_COOLDOWN_MS) {
+            void pullState();
+          } else if (!pullInFlight) {
+            scheduleNextPoll();
+          }
+        }, { passive: true });
+      }
+      document.addEventListener("pointerdown", noteActiveInteraction, { capture: true, passive: true });
+      document.addEventListener("keydown", noteActiveInteraction, { capture: true, passive: true });
 
       initDecorAssets();
       void pullState();

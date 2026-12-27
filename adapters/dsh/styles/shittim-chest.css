@@ -1136,25 +1136,46 @@ body[data-dsh-shittim-chest] .dsh-sc-boot-clip {
   overflow: hidden;
 }
 
+/* 仅三角层保留绝对定位与 transform 合成提示，按各自平移方向精准外扩并追加 2px 防高 DPI 边缝 */
 body[data-dsh-shittim-chest] .dsh-sc-boot-oversize {
   position: absolute;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-boot-tri-0 {
+  top: -290px;
+  right: -2px;
+  bottom: -2px;
+  left: -482px;
   animation: dsh-sc-tri-0 26000ms linear infinite;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-boot-tri-1 {
+  top: -402px;
+  right: -282px;
+  bottom: -2px;
+  left: -2px;
   animation: dsh-sc-tri-1 18000ms linear infinite;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-boot-tri-2 {
+  top: -2px;
+  right: -2px;
+  bottom: -322px;
+  left: -162px;
   animation: dsh-sc-tri-2 12500ms linear infinite;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-boot-stars {
+  position: absolute;
+  inset: 0;
+  will-change: opacity;
   animation: dsh-sc-star-twinkle 5200ms ease-in-out infinite;
+}
+
+body[data-dsh-shittim-chest] .dsh-sc-boot-glow {
+  position: absolute;
+  inset: 0;
 }
 
 body[data-dsh-shittim-chest] .dsh-sc-boot-loader,

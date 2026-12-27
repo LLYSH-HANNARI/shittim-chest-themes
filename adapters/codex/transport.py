@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +72,10 @@ class CdpPipeClient:
         self.reply_deadline: float | None = None
 
         self._queue: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        self._events: deque[dict[str, Any]] = deque(maxlen=256)
+        self._event_lock = threading.Lock()
+        self._wakeup = threading.Event()
+        self._pipe_eof = False
         self._seq = 0
         self._lock = threading.Lock()
         self._closed = False
@@ -158,18 +163,57 @@ class CdpPipeClient:
         self._reader_thread = threading.Thread(target=self._reader_loop, daemon=True)
         self._reader_thread.start()
 
+    def is_pipe_alive(self) -> bool:
+        """Return whether the CDP pipe is open and has not reached EOF."""
+        return (not self._closed) and (not self._pipe_eof)
+
+    def drain_events(self) -> list[dict[str, Any]]:
+        """Drain and return all queued CDP event notifications without blocking."""
+        with self._event_lock:
+            if not self._events:
+                return []
+            items = list(self._events)
+            self._events.clear()
+            return items
+
+    def wait_event(self, timeout: float) -> bool:
+        """Sleep up to ``timeout`` seconds, waking early on any CDP event or pipe EOF."""
+        with self._event_lock:
+            if self._events or self._pipe_eof or self._closed:
+                return True
+            self._wakeup.clear()
+        self._wakeup.wait(max(0.0, timeout))
+        with self._event_lock:
+            return bool(self._events or self._pipe_eof or self._closed)
+
     def _reader_loop(self) -> None:
-        buf = b""
+        buf = bytearray()
         read_fd = self._read_fd
         try:
             while read_fd is not None:
                 chunk = os.read(read_fd, 65536)
                 if not chunk:
                     break
-                messages, buf = decode_cdp_frames(buf, chunk)
-                for msg in messages:
-                    if "id" in msg:
-                        self._queue.put(msg)
+                # Only scan newly appended bytes for NUL terminators to stay O(N) on multi-MB frames.
+                search_from = len(buf)
+                buf.extend(chunk)
+                start = 0
+                while True:
+                    idx = buf.find(b"\x00", search_from)
+                    if idx == -1:
+                        break
+                    if idx > start:
+                        msg = json.loads(bytes(buf[start:idx]).decode("utf-8"))
+                        if "id" in msg:
+                            self._queue.put(msg)
+                        elif "method" in msg:
+                            with self._event_lock:
+                                self._events.append(msg)
+                                self._wakeup.set()
+                    start = idx + 1
+                    search_from = start
+                if start > 0:
+                    del buf[:start]
         except (OSError, ValueError):
             pass
         finally:
@@ -179,6 +223,9 @@ class CdpPipeClient:
                 except OSError:
                     pass
                 self._read_fd = None
+            with self._event_lock:
+                self._pipe_eof = True
+                self._wakeup.set()
             self._queue.put(None)
 
     def send(
@@ -266,6 +313,9 @@ class CdpPipeClient:
                 except OSError:
                     pass
                 self._write_fd = None
+        with self._event_lock:
+            self._wakeup.set()
+        self._queue.put(None)
         if self._reader_thread is not None:
             self._reader_thread.join(timeout=1.5)
             self._reader_thread = None

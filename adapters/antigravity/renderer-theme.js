@@ -244,6 +244,13 @@
               document.querySelectorAll("[data-shittim-topbar-controls='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-topbar-controls");
               });
+              document.querySelectorAll("[data-shittim-right-ctrl-btn='1']").forEach((el) => {
+                el.removeAttribute("data-shittim-right-ctrl-btn");
+                el.removeAttribute("data-shittim-right-max-btn");
+              });
+              document.querySelectorAll("[data-shittim-new-conv='1']").forEach((el) => {
+                el.removeAttribute("data-shittim-new-conv");
+              });
               document.querySelectorAll("[data-shittim-sidebar='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-sidebar");
               });
@@ -969,16 +976,16 @@
                 : "linear-gradient(180deg, var(--shittim-base-top) 0%, var(--shittim-base-bottom) 100%)";
 
               const sidebarRootSelector =
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]):not([role="navigation"] [data-testid="conversation-list-sidebar"]):not([data-shittim-sidebar="1"] [data-shittim-sidebar="1"])';
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)):not([role="navigation"] [data-testid="conversation-list-sidebar"]):not([data-shittim-sidebar="1"] [data-shittim-sidebar="1"])';
 
               const newConvBtnSelector =
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(button, a, [role="button"]):is([class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):not([aria-label*="in Project" i]):not([aria-label*="in Folder" i]):not([aria-label*="in Workspace" i]):not([title*="in Project" i]):not([data-testid*="in-project" i]):not([data-testid*="project-new" i]):not([data-shittim-project-action="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-section-btn="1"]):not([data-shittim-section-new-btn="1"]):not([data-shittim-section-header="1"] *)';
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)) :is(button, a, [role="button"]):is([data-shittim-new-conv="1"], [class*="bg-primary"], [class*="bg-sidebar-primary"], [class*="bg-foreground"], [class*="bg-black"], [class*="bg-zinc-9"], [class*="bg-neutral-9"], [class*="bg-slate-9"], [data-testid*="new-chat"], [data-testid*="new-conversation"], [aria-label*="New Conversation" i], [aria-label*="New Chat" i]):not([aria-label*="in Project" i]):not([aria-label*="in Folder" i]):not([aria-label*="in Workspace" i]):not([title*="in Project" i]):not([data-testid*="in-project" i]):not([data-testid*="project-new" i]):not([data-shittim-project-action="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-section-btn="1"]):not([data-shittim-section-new-btn="1"]):not([data-shittim-section-header="1"] *)';
 
               const sidePanelBtnMatch =
-                ':is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])';
+                ':is(button, [role="button"]):is([data-shittim-right-ctrl-btn="1"]:not([data-shittim-right-max-btn="1"]), [aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])';
 
               const maximizeBtnMatch =
-                ':is(button, [role="button"]):is([aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])';
+                ':is(button, [role="button"]):is([data-shittim-right-max-btn="1"], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])';
 
               const rightCtrlBtnMatch = ":is(" + sidePanelBtnMatch + ", " + maximizeBtnMatch + ")";
 
@@ -1014,15 +1021,15 @@
                 "))";
 
               const topbarMenuBtnBaseSelector =
-                ':is([data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is(button, a, [role="button"], [role="menuitem"]):not([data-shittim-topbar-controls="1"] *):not([aria-label*="Side Panel" i]):not([title*="Side Panel" i]):not([data-tooltip*="Side Panel" i]):not([aria-label*="侧边面板"]):not([data-testid*="side-panel" i]):not([data-testid*="right-panel" i]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([id*="shittim-"]):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not([class*="absolute"] *):not([class*="fixed"] *):not(ul *)';
+                ':is([data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell > header) :is(button, a, [role="button"], [role="menuitem"]):not([data-shittim-topbar-controls="1"] *):not([data-shittim-right-ctrl-btn="1"]):not([aria-label*="Side Panel" i]):not([title*="Side Panel" i]):not([data-tooltip*="Side Panel" i]):not([aria-label*="侧边面板"]):not([data-testid*="side-panel" i]):not([data-testid*="right-panel" i]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([id*="shittim-"]):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not([class*="absolute"] *):not([class*="fixed"] *):not(ul *)';
 
               const topbarMaximizeBtnSelector =
-                ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell) :is(button, [role="button"]):is([aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([class*="bg-popover"] *)';
+                ':is([data-shittim-topbar="1"], [data-shittim-topbar-controls="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell) :is(button, [role="button"]):is([data-shittim-right-max-btn="1"], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([class*="bg-popover"] *)';
 
               const topbarMenuBtnSelector = ":is(" + topbarMenuBtnBaseSelector + ", " + topbarMaximizeBtnSelector + ")";
 
               const topbarRightBtnSelector =
-                ':is([data-shittim-topbar-controls="1"] :is(button, a, [role="button"], [role="menuitem"]):not([aria-label*="Maximize" i]):not([title*="Maximize" i]):not([data-tooltip*="Maximize" i]):not([aria-label*="Restore" i]):not([title*="Restore" i]):not([data-tooltip*="Restore" i]):not([aria-label*="最大化"]):not([aria-label*="还原"]):not([class*="absolute"] *):not([class*="fixed"] *), html body :is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])):not([id*="shittim-"]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not(ul *)';
+                ':is([data-shittim-topbar-controls="1"] :is(button, a, [role="button"], [role="menuitem"]):not([data-shittim-right-max-btn="1"]):not([aria-label*="Maximize" i]):not([title*="Maximize" i]):not([data-tooltip*="Maximize" i]):not([aria-label*="Restore" i]):not([title*="Restore" i]):not([data-tooltip*="Restore" i]):not([aria-label*="最大化"]):not([aria-label*="还原"]):not([class*="absolute"] *):not([class*="fixed"] *), html body :is(button, [role="button"]):is([data-shittim-right-ctrl-btn="1"]:not([data-shittim-right-max-btn="1"]), [aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i])):not([id*="shittim-"]):not([data-testid="custom-window-controls"] *):not([data-window-controls] *):not([role="menu"] *):not([role="listbox"] *):not([data-radix-popper-content-wrapper] *):not([data-side] *):not([class*="bg-popover"] *):not(ul *)';
 
               const topbarBgLayers = [
                 {
@@ -1310,14 +1317,14 @@
                 "  box-shadow: none !important;",
                 "}",
                 '[data-shittim-topbar="1"] > :is(div, nav, header):not([role="menu"]):not([role="listbox"]):not([role="dialog"]),',
-                '[data-shittim-topbar="1"] [data-testid="legacy-window-controls-reserve"] {',
+                '[data-testid="legacy-window-controls-reserve"], [data-testid="legacy-window-controls-reserve"]::before, [data-testid="legacy-window-controls-reserve"]::after {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
                 "  box-shadow: none !important;",
                 "}",
-                '[data-testid="custom-window-controls"], [data-window-controls] {',
+                '[data-testid="custom-window-controls"], [data-window-controls], [data-testid="custom-window-controls"]::before, [data-testid="custom-window-controls"]::after, [data-window-controls]::before, [data-window-controls]::after {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
@@ -1439,7 +1446,7 @@
                         : ""
                     ].join(" ")
                   : "",
-                'div[role="navigation"][aria-label="Sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-shittim-sidebar="1"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="settings-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
+                'div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *) [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-shittim-sidebar="1"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="conversation-list-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]), [data-testid="settings-sidebar"] [class~="bg-sidebar"]:not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: none !important;",
@@ -1493,7 +1500,7 @@
                 newConvBtnSelector + ":focus-visible::before {",
                 "  box-shadow: var(--shittim-focus-ring) !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not([data-shittim-row-mask-clear="1"]) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *) [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([data-shittim-new-conv="1"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not([data-shittim-row-mask-clear="1"]) {',
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  border: 1px solid transparent !important;",
@@ -1501,12 +1508,12 @@
                 "  color: var(--shittim-text-primary) !important;",
                 "  transition: background-color 0.15s ease, border-color 0.15s ease !important;",
                 "}",
-                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"][aria-label="Sidebar"] [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not([data-shittim-row-mask-clear="1"]):is(:hover, :active) {',
+                ':is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-sidebar="1"] [class*="hover:bg-"], [data-testid="conversation-list-sidebar"] [class*="hover:bg-"], [data-testid="settings-sidebar"] [class*="hover:bg-"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *) [class*="hover:bg-"]):not([class~="bg-sidebar-secondary"]):not([data-selected="true"]):not([aria-selected="true"]):not([data-shittim-new-conv="1"]):not([class*="bg-primary"]):not([class*="bg-sidebar-primary"]):not([class*="bg-foreground"]):not([data-testid*="new-chat"]):not([data-testid*="new-conversation"]):not([data-shittim-project-folder="1"]):not([data-shittim-project-folder="1"] *):not([data-shittim-project-action="1"]):not([data-shittim-section-header="1"]):not([data-shittim-section-btn="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-capsule="1"] *):not([data-shittim-row-action-btn="1"]):not([data-shittim-row-mask-clear="1"]):is(:hover, :active) {',
                 "  background-color: var(--shittim-surface-hover) !important;",
                 "  background-image: none !important;",
                 "  border-color: var(--shittim-hairline) !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"]):not([data-shittim-project-folder="1"]):not([data-shittim-section-header="1"]):not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)) :is([class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-"], [class*="via-"], [class*="to-"], [style*="linear-gradient"]):not([data-shittim-project-folder="1"]):not([data-shittim-section-header="1"]):not([data-shittim-sticky-pinned="1"]):not([data-shittim-row-capsule="1"]):not([data-shittim-row-action-btn="1"]) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
@@ -1627,7 +1634,7 @@
                 "  visibility: hidden !important;",
                 "  pointer-events: none !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is(.agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)) :is(.agy-row-shortcut-badge, [data-testid="sidebar-row-shortcut-badge"]) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
@@ -1637,7 +1644,7 @@
                 "  padding-right: 2px !important;",
                 "  transition: opacity 0.12s ease !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) .agy-shortcut-keycap {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)) .agy-shortcut-keycap {',
                 '  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace !important;',
                 "  height: 18px !important;",
                 "  padding: 0 6px !important;",
@@ -1672,7 +1679,7 @@
                 "  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%) !important;",
                 "  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%) !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]) :is([class~="bg-sidebar-secondary"], [data-selected="true"], [aria-selected="true"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)) :is([class~="bg-sidebar-secondary"], [data-selected="true"], [aria-selected="true"]) {',
                 useDecor
                   ? [
                       "  background-color: transparent !important;",
@@ -2012,13 +2019,13 @@
                 "  background-image: none !important;",
                 "  box-shadow: none !important;",
                 "}",
-                'div[role="article"].sticky, div[role="article"][aria-label="User message"], div[data-testid="conversation-view"] .sticky.top-0, .md-sticky-message-bleed, div[data-testid="conversation-view"] :is([class*="sticky"], [class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-background"], [class*="via-background"], [style*="linear-gradient"]):not(button):not([role="button"]):not([data-testid="user-message-bubble"]):not([class~="bg-card"]):not(.agy-scroll-bottom) {',
+                'div[role="article"].sticky, div[role="article"][aria-label="User message"], div[role="article"]:has([data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble), div[data-testid="conversation-view"] .sticky.top-0, .md-sticky-message-bleed, div[data-testid="conversation-view"] :is([class*="sticky"], [class*="bg-gradient-"], [class*="bg-linear-"], [class*="from-background"], [class*="via-background"], [style*="linear-gradient"]):not(button):not([role="button"]):not([data-testid="user-message-bubble"]):not([class~="bg-card"]):not(.agy-scroll-bottom) {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
                 "  box-shadow: none !important;",
                 "}",
-                '.md-sticky-message-bleed::before, .md-sticky-message-bleed::after, [role="article"][aria-label="User message"]::before, [role="article"][aria-label="User message"]::after {',
+                '.md-sticky-message-bleed::before, .md-sticky-message-bleed::after, [role="article"][aria-label="User message"]::before, [role="article"][aria-label="User message"]::after, [role="article"]:has([data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble)::before, [role="article"]:has([data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble)::after {',
                 "  display: none !important;",
                 "  content: none !important;",
                 "  background: none !important;",
@@ -2060,7 +2067,7 @@
                 "  backdrop-filter: none !important;",
                 "  -webkit-backdrop-filter: none !important;",
                 "}",
-                ':is([data-markdown-root], .leading-relaxed, [class*="prose"], .agy-user-bubble, [data-testid="user-message-bubble"], [data-testid="user-input-step"], [class*="user-input-step"], [role="article"][aria-label="User message"], .agy-takeover-card, .artifact-card, .agy-card, .agy-callout, .agy-tip-card) :is([data-markdown-root], .leading-relaxed, [class*="prose"]), label.leading-relaxed {',
+                ':is([data-markdown-root], .leading-relaxed, [class*="prose"], .agy-user-bubble, [data-testid="user-message-bubble"], [data-testid="user-input-step"], [class*="user-input-step"], [role="article"][aria-label="User message"], [role="article"]:has([data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble), .agy-takeover-card, .artifact-card, .agy-card, .agy-callout, .agy-tip-card) :is([data-markdown-root], .leading-relaxed, [class*="prose"]), label.leading-relaxed {',
                 "  background: transparent !important;",
                 "  background-color: transparent !important;",
                 "  background-image: none !important;",
@@ -2346,13 +2353,13 @@
                 "}",
 
                 /* 7. 主/次文字颜色与强制日/夜反向模式文字兜底 */
-                ':root[data-shittim-mismatch="1"] :is(div[data-testid="conversation-view"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], [data-testid="agent-input-box"]) :where(span, div, p, li, h1, h2, h3, h4, h5, h6, label, strong, em, td, th):not(pre *):not(code *) {',
+                ':root[data-shittim-mismatch="1"] :is(div[data-testid="conversation-view"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [data-side-panel-body], [data-testid="agent-input-box"]) :where(span, div, p, li, h1, h2, h3, h4, h5, h6, label, strong, em, td, th):not(pre *):not(code *) {',
                 "  color: var(--shittim-text-primary) !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], div[data-testid="conversation-view"], [data-side-panel-body], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-foreground"], h1, h2, h3, h4, h5, h6, p, li, label) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), div[data-testid="conversation-view"], [data-side-panel-body], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-foreground"], h1, h2, h3, h4, h5, h6, p, li, label) {',
                 "  color: var(--shittim-text-primary) !important;",
                 "}",
-                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], div[data-testid="conversation-view"], [data-side-panel-body], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-muted-foreground"], [class*="text-secondary"]) {',
+                ':is([data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), div[data-testid="conversation-view"], [data-side-panel-body], [data-testid="agent-input-box"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-side]) :is([class*="text-muted-foreground"], [class*="text-secondary"]) {',
                 "  color: var(--shittim-text-secondary) !important;",
                 "}",
                 'div[data-testid="conversation-view"] {',
@@ -2488,7 +2495,7 @@
             const CONVERSATION_CONTENT_EXCLUDE_SEL =
               '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [role="article"], [data-markdown-root], [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]';
             const SIDEBAR_SEMANTIC_SEL =
-              '[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]';
+              '[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)';
             const TOPBAR_HOST_BOUNDARY_SEL =
               '.agy-shell, .agy-inset-shell, .agy-sheet, .agy-home, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], [role="navigation"]';
             const FLOATING_OVERLAY_EXCLUDE_SEL =
@@ -2568,15 +2575,56 @@
               const sidebarItems = new Set();
               const fullWrappers = new Set();
               const stickyWrappers = new Set();
+              // 单次扫描局部只读缓存与待写内存态，杜绝扫描期读写交错并严格禁止跨次缓存
+              const rectCache = new Map();
+              const csCache = new Map();
+              const rgbaMap = new Map();
+              const getRectCached = (el) => {
+                let r = rectCache.get(el);
+                if (!r) {
+                  r = el.getBoundingClientRect();
+                  rectCache.set(el, r);
+                }
+                return r;
+              };
+              const getCsCached = (el) => {
+                let cs = csCache.get(el);
+                if (!cs) {
+                  cs = getComputedStyle(el);
+                  csCache.set(el, cs);
+                }
+                return cs;
+              };
+              const pendingSidebarEls = new Set();
+              const pendingSidebarNeedsRel = new Map();
+              const pendingTopbarControls = new Set();
+              const pendingTopbarClearControls = new Set();
+              const pendingTopbarHosts = new Set();
+              let pendingTopbarEl = null;
+              let pendingTopbarPrevEl = null;
+              let pendingTopbarEmptyCenter = false;
+              let pendingRootEl = null;
+              let pendingRootNeedsRel = false;
               let topbarAssigned = false;
               let hasVisibleSemanticSidebar = false;
 
+              const isPendingTopbarOrInside = (node) =>
+                Boolean(pendingTopbarEl && (node === pendingTopbarEl || pendingTopbarEl.contains(node)));
+              const isPendingTopbarOrHost = (node) =>
+                Boolean(node === pendingTopbarEl || pendingTopbarHosts.has(node));
+              const isPendingTopbarControl = (node) =>
+                Boolean(pendingTopbarControls.has(node) && !pendingTopbarClearControls.has(node));
+              const isInPendingSidebar = (node) => {
+                for (const sb of pendingSidebarEls) {
+                  if (node === sb || sb.contains(node)) return true;
+                }
+                return false;
+              };
+
               const root = document.getElementById("root") || (document.body ? document.body.children[1] : null);
               if (root && root.id !== "shittim-arona-bg-layer") {
-                if (getComputedStyle(root).position === "static") {
-                  root.style.position = "relative";
-                }
-                root.style.zIndex = "1";
+                pendingRootEl = root;
+                pendingRootNeedsRel = getCsCached(root).position === "static";
                 fullWrappers.add(root);
               }
 
@@ -2590,26 +2638,37 @@
               };
 
               const addPanelAndInnerLayers = (panelEl, panelRect, isLeftSidebar) => {
+                // 语义侧栏及其全部后代均受 isProtectedSurface 保护，仅标记侧栏根节点并跳过必被丢弃的子树遍历
+                if (isLeftSidebar && panelEl.matches(SIDEBAR_SEMANTIC_SEL)) {
+                  pendingSidebarEls.add(panelEl);
+                  pendingSidebarNeedsRel.set(panelEl, getCsCached(panelEl).position === "static");
+                  return;
+                }
+
                 targets.add(panelEl);
+                const panelRgba = parseRgba(getCsCached(panelEl).backgroundColor);
+                if (panelRgba) rgbaMap.set(panelEl, panelRgba);
                 panelEl.querySelectorAll("div, aside, nav, section, header, footer, ul").forEach((child) => {
                   if (isSkippedTag(child)) return;
-                  const cRect = child.getBoundingClientRect();
+                  const cRect = getRectCached(child);
                   if (cRect.width < panelRect.width * 0.55 && cRect.height < panelRect.height * 0.4) return;
-                  if (parseRgba(getComputedStyle(child).backgroundColor)) {
+                  const cRgba = parseRgba(getCsCached(child).backgroundColor);
+                  if (cRgba) {
                     targets.add(child);
+                    rgbaMap.set(child, cRgba);
                   }
                 });
 
                 if (isLeftSidebar) {
-                  panelEl.setAttribute("data-shittim-sidebar", "1");
-                  if (getComputedStyle(panelEl).position === "static") {
-                    panelEl.style.position = "relative";
-                  }
+                  pendingSidebarEls.add(panelEl);
+                  pendingSidebarNeedsRel.set(panelEl, getCsCached(panelEl).position === "static");
                   panelEl.querySelectorAll("button, a, [role='button'], div").forEach((item) => {
-                    const iRect = item.getBoundingClientRect();
+                    const iRect = getRectCached(item);
                     if (iRect.width < panelRect.width * 0.48 || iRect.height < 22 || iRect.height > 64) return;
-                    if (parseRgba(getComputedStyle(item).backgroundColor)) {
+                    const iRgba = parseRgba(getCsCached(item).backgroundColor);
+                    if (iRgba) {
                       sidebarItems.add(item);
+                      rgbaMap.set(item, iRgba);
                     }
                   });
                 }
@@ -2618,9 +2677,9 @@
               // 0. 优先按官方语义锚点识别可见左侧边栏，避免窄竖屏/侧栏收起态下几何扫描误伤对话流
               document.querySelectorAll(SIDEBAR_SEMANTIC_SEL).forEach((sb) => {
                 if (sb.parentElement && sb.parentElement.closest(SIDEBAR_SEMANTIC_SEL)) return;
-                const sbCs = getComputedStyle(sb);
+                const sbCs = getCsCached(sb);
                 if (sbCs.display === "none" || sbCs.visibility === "hidden") return;
-                const sbRect = sb.getBoundingClientRect();
+                const sbRect = getRectCached(sb);
                 if (sbRect.width < 120 || sbRect.height < vh * 0.35 || sbRect.right <= 0) return;
                 addPanelAndInnerLayers(sb, sbRect, true);
                 hasVisibleSemanticSidebar = true;
@@ -2628,31 +2687,37 @@
 
               // 1. 定位对话输入框外层卡片容器及其内部背景层
               document.querySelectorAll("textarea, [contenteditable='true']").forEach((inputEl) => {
-                if (parseRgba(getComputedStyle(inputEl).backgroundColor)) {
+                const inputRgba = parseRgba(getCsCached(inputEl).backgroundColor);
+                if (inputRgba) {
                   targets.add(inputEl);
+                  rgbaMap.set(inputEl, inputRgba);
                 }
                 const chain = [];
                 let p = inputEl.parentElement;
                 for (let depth = 0; p && depth < 7 && p !== document.body; depth += 1, p = p.parentElement) {
-                  const rect = p.getBoundingClientRect();
+                  const rect = getRectCached(p);
                   if (rect.width < 180 || rect.height < 36 || rect.height > 420) continue;
-                  const cs = getComputedStyle(p);
+                  const cs = getCsCached(p);
                   const rgba = parseRgba(cs.backgroundColor);
                   if (rgba) {
-                    chain.push(p);
+                    chain.push({ node: p, rgba });
                   }
                   const br = parseFloat(cs.borderTopLeftRadius) || 0;
                   if (rgba && (br >= 6 || p.tagName === "FORM")) {
-                    chain.forEach((node) => targets.add(node));
+                    for (let ci = 0; ci < chain.length; ci += 1) {
+                      targets.add(chain[ci].node);
+                      rgbaMap.set(chain[ci].node, chain[ci].rgba);
+                    }
                     break;
                   }
                 }
               });
 
               // 2. 扫描布局容器：全屏底色透出 + 左侧边栏 + 右侧 Overview + 中间对话气泡及外层黑边
-              // 前置廉价属性/祖先短路：在调用 getBoundingClientRect / getComputedStyle 之前过滤掉正文内部与已清理壳层，大幅降低长对话同步回流开销
+              // 前置廉价属性/祖先短路：同时跳过必被 isProtectedSurface 丢弃的语义侧栏与浮层子树，大幅降低同步回流开销
               const FAST_SKIP_ANCESTOR_SEL =
-                '[data-testid="custom-window-controls"], [data-window-controls], [data-shittim-topbar="1"], [data-markdown-root], pre, code, table, .shittim-gemini-header, [data-shittim-project-folder="1"]';
+                '[data-testid="custom-window-controls"], [data-window-controls], [data-shittim-topbar="1"], [data-markdown-root], pre, code, table, .shittim-gemini-header, [data-shittim-project-folder="1"], ' +
+                SIDEBAR_SEMANTIC_SEL + ", " + FLOATING_OVERLAY_EXCLUDE_SEL;
               const SHELL_WRAPPER_SEL =
                 '.agy-shell, .agy-inset-shell, .agy-sheet, .browser-hole-opaque, .browser-hole-ancestor, [data-main-content-header], [data-main-content-body], [data-tiling-pane], [data-pane-id], [data-testid="pane-titlebar-toolbar"], [data-split-sash], .agy-home, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]';
               const allEls = document.body
@@ -2668,6 +2733,7 @@
                   el.classList.contains("shittim-menu-crayon-layer") ||
                   el.classList.contains("shittim-crayon-sticker") ||
                   el.classList.contains("shittim-panel-crayon-peek") ||
+                  isPendingTopbarOrInside(el) ||
                   el.closest(FAST_SKIP_ANCESTOR_SEL)
                 ) {
                   return;
@@ -2677,14 +2743,14 @@
                   fullWrappers.add(el);
                   return;
                 }
-                const rect = el.getBoundingClientRect();
+                const rect = getRectCached(el);
                 if (rect.width <= 0 || rect.height <= 0) return;
 
-                const cs = getComputedStyle(el);
+                const cs = getCsCached(el);
                 const rgba = parseRgba(cs.backgroundColor);
                 const hasGradient = Boolean(cs.backgroundImage && cs.backgroundImage.includes("gradient"));
                 const isStickyBar = cs.position === "sticky" && rect.height <= 220 && rect.width >= 180;
-                const inSidebar = Boolean(el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"]'));
+                const inSidebar = Boolean(el.closest(SIDEBAR_SEMANTIC_SEL) || el.closest('[data-shittim-sidebar="1"]') || isInPendingSidebar(el));
                 const inConvContent = Boolean(el.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || el.closest(CONVERSATION_CONTENT_EXCLUDE_SEL));
 
                 // 对话区或顶栏内的渐变遮罩条 / sticky 吸顶条（无论侧边栏是否收起、无论是否全宽，全部清理）
@@ -2704,16 +2770,18 @@
                   rect.height <= 64 &&
                   rect.width <= 380;
                 const hasRightCtrlBtn = inTopRightBand && Boolean(
-                  el.querySelector(':is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])')
+                  el.querySelector(':is([data-shittim-right-ctrl-btn="1"], [aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])') ||
+                  (rect.right >= vw - 460 && el.querySelector('button svg, [role="button"] svg'))
                 );
                 if (
                   inTopRightBand &&
                   (rgba || hasGradient || hasRightCtrlBtn) &&
                   (hasRightCtrlBtn || rect.right >= vw - 480) &&
+                  !isPendingTopbarOrHost(el) &&
                   !el.matches('[data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls]') &&
                   !el.closest('[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]')
                 ) {
-                  el.setAttribute("data-shittim-topbar-controls", "1");
+                  pendingTopbarControls.add(el);
                   if (hasGradient) stickyWrappers.add(el);
                 }
 
@@ -2736,7 +2804,7 @@
                     parentEl.id !== "root" &&
                     !parentEl.matches(TOPBAR_HOST_BOUNDARY_SEL)
                   ) {
-                    const pRect = parentEl.getBoundingClientRect();
+                    const pRect = getRectCached(parentEl);
                     if (
                       pRect.top >= -4 &&
                       pRect.top <= 10 &&
@@ -2750,34 +2818,56 @@
                     }
                   }
                   topbarAssigned = true;
-                  topbarTarget.setAttribute("data-shittim-topbar", "1");
-                  topbarTarget.removeAttribute("data-shittim-topbar-controls");
+                  pendingTopbarEl = topbarTarget;
+                  pendingTopbarControls.delete(topbarTarget);
+                  pendingTopbarClearControls.add(topbarTarget);
                   if (topbarTarget !== el) {
-                    el.removeAttribute("data-shittim-topbar");
-                    el.removeAttribute("data-shittim-topbar-empty-center");
-                    el.removeAttribute("data-shittim-topbar-controls");
+                    pendingTopbarPrevEl = el;
+                    pendingTopbarControls.delete(el);
+                    pendingTopbarClearControls.add(el);
                   }
-                  markTopbarHostWrappers(topbarTarget);
+                  // 纯读收集待抬升的顶栏薄包装层（同步镜像 markTopbarHostWrappers 判定）
+                  let host = topbarTarget.parentElement;
+                  for (let d = 0; host && d < 2 && host !== document.body && host !== document.documentElement && host.id !== "root"; d += 1, host = host.parentElement) {
+                    if (host.matches(TOPBAR_HOST_BOUNDARY_SEL)) break;
+                    let hostWrapsPendingSb = false;
+                    for (const sb of pendingSidebarEls) {
+                      if (host.contains(sb)) {
+                        hostWrapsPendingSb = true;
+                        break;
+                      }
+                    }
+                    if (
+                      hostWrapsPendingSb ||
+                      host.querySelector(SIDEBAR_SEMANTIC_SEL) ||
+                      host.querySelector('[data-shittim-sidebar="1"], [data-main-content-body], [data-testid="conversation-view"], [data-testid="autoscroll-viewport"]')
+                    ) {
+                      break;
+                    }
+                    const hCs = getCsCached(host);
+                    if (hCs.overflowY === "auto" || hCs.overflowY === "scroll" || hCs.overflowY === "overlay") break;
+                    const hr = getRectCached(host);
+                    if (hr.top < -4 || hr.top > 12 || hr.height < 24 || hr.height > 64) break;
+                    pendingTopbarHosts.add(host);
+                  }
                   const centerLeft = vw * 0.5 - 110;
                   const centerRight = vw * 0.5 + 110;
                   let centerBusy = false;
                   topbarTarget.querySelectorAll("button, a, input, [role='button'], [role='menuitem'], span, p").forEach((child) => {
                     if (centerBusy) return;
-                    const cr = child.getBoundingClientRect();
+                    const cr = getRectCached(child);
                     if (cr.width <= 0 || cr.height <= 0) return;
                     if (cr.right < centerLeft || cr.left > centerRight) return;
                     if (child.matches("button, a, input, [role='button'], [role='menuitem']") || (child.textContent || "").trim()) {
                       centerBusy = true;
                     }
                   });
-                  if (!centerBusy) {
-                    topbarTarget.setAttribute("data-shittim-topbar-empty-center", "1");
-                  }
+                  pendingTopbarEmptyCenter = !centerBusy;
                   return;
                 }
 
                 // 左侧边栏 / 历史窗口（仅在未命中语义侧栏时启用受限几何兜底，且严禁命中对话流与外壳）
-                if (!hasVisibleSemanticSidebar && !inSidebar && isValidSidebarFallbackCandidate(el, rect, vh)) {
+                if (!hasVisibleSemanticSidebar && !inSidebar && !isPendingTopbarOrHost(el) && isValidSidebarFallbackCandidate(el, rect, vh)) {
                   addPanelAndInnerLayers(el, rect, true);
                   return;
                 }
@@ -2803,13 +2893,14 @@
                   rect.height <= vh * 0.85
                 ) {
                   targets.add(el);
+                  rgbaMap.set(el, rgba);
 
-                  // 向上清理紧邻的 sticky/row 矩形黑边父容器及其兄弟遮罩节点
+                  // 向上清理紧邻的 sticky/row 矩形黑边父容器及其兄弟遮罩节点（复用 rectCache/csCache 零重复测量）
                   let wp = el.parentElement;
                   for (let d = 0; wp && d < 6 && wp !== document.body && wp.id !== "root"; d += 1, wp = wp.parentElement) {
-                    const wpRect = wp.getBoundingClientRect();
+                    const wpRect = getRectCached(wp);
                     if (wpRect.height <= rect.height + 160) {
-                      const wpCs = getComputedStyle(wp);
+                      const wpCs = getCsCached(wp);
                       if (
                         parseRgba(wpCs.backgroundColor) ||
                         (wpCs.backgroundImage && wpCs.backgroundImage !== "none") ||
@@ -2819,9 +2910,9 @@
                       }
                       Array.from(wp.children).forEach((sib) => {
                         if (sib === el || sib.contains(el) || isSkippedTag(sib)) return;
-                        const sRect = sib.getBoundingClientRect();
+                        const sRect = getRectCached(sib);
                         if (sRect.height <= 120 && sRect.width >= 120) {
-                          const sCs = getComputedStyle(sib);
+                          const sCs = getCsCached(sib);
                           if (parseRgba(sCs.backgroundColor) || (sCs.backgroundImage && sCs.backgroundImage.includes("gradient"))) {
                             stickyWrappers.add(sib);
                           }
@@ -2839,12 +2930,12 @@
                   targets.delete(bleedEl);
                   stickyWrappers.add(bleedEl);
                 });
-                const userAnchors = convView.querySelectorAll('[role="article"][aria-label="User message"], [data-testid="user-input-step"]');
+                const userAnchors = convView.querySelectorAll('[role="article"][aria-label="User message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble');
                 userAnchors.forEach((uEl) => {
-                  const uRect = uEl.getBoundingClientRect();
+                  const uRect = getRectCached(uEl);
                   let p = uEl;
                   for (let d = 0; p && d < 6 && p !== convView && p !== document.body; d += 1, p = p.parentElement) {
-                    const pRect = p.getBoundingClientRect();
+                    const pRect = getRectCached(p);
                     if (pRect.height <= uRect.height + 160) {
                       const isBubbleItself = p.matches('[data-testid="user-message-bubble"], .agy-user-bubble');
                       if (!isBubbleItself && p !== uEl) {
@@ -2856,13 +2947,14 @@
                       }
                       Array.from(p.children).forEach((sib) => {
                         if (sib === uEl || sib.contains(uEl) || isSkippedTag(sib)) return;
-                        const sRect = sib.getBoundingClientRect();
+                        const sRect = getRectCached(sib);
                         if (sRect.height <= 120 && sRect.width >= 120) {
-                          const sCs = getComputedStyle(sib);
+                          const sCs = getCsCached(sib);
                           const isDecor =
                             sCs.pointerEvents === "none" ||
-                            (sib.innerText || "").trim() === "" ||
-                            (sCs.backgroundImage && sCs.backgroundImage !== "none");
+                            (sCs.backgroundImage && sCs.backgroundImage !== "none") ||
+                            (sib.textContent || "").trim() === "" ||
+                            (sib.innerText || "").trim() === "";
                           if (isDecor) {
                             targets.delete(sib);
                             stickyWrappers.add(sib);
@@ -2876,9 +2968,10 @@
 
               const isProtectedSurface = (node) => {
                 if (!node || node.nodeType !== 1) return false;
+                if (isPendingTopbarOrInside(node)) return true;
                 if (
                   node.matches(
-                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
+                    '.surface-composer, .surface-composer-card, .shittim-composer-doodles, .shittim-doodle-item, .shittim-menu-crayon-layer, .shittim-crayon-sticker, .shittim-panel-crayon-peek, .agy-takeover-frame, .agy-takeover-card, [data-testid="interaction-takeover-card"], [data-testid="agent-input-box"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, [class*="prose"], .artifact-card, .agy-card, .agy-callout, .agy-tip-card, .agy-scroll-bottom, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-row-capsule="1"], [data-shittim-row-action-btn="1"], [data-shittim-row-mask-clear="1"], [data-shittim-section-header="1"], [data-shittim-section-label="1"], [data-shittim-section-btn="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-folder-icon="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [data-testid="conversation-row-sidebar"], .agy-sidebar-row, [class~="bg-sidebar"], [class~="bg-sidebar-secondary"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'
                   )
                 ) {
                   return true;
@@ -2886,11 +2979,12 @@
                 if (node.matches('[class~="bg-card"]') && node.closest('[data-testid="agent-input-box"], [data-testid="lifted-context-menu-trigger"], [data-testid="user-input-step"]')) {
                   return true;
                 }
-                return Boolean(node.closest('[data-testid="agent-input-box"] [class~="bg-card"], .surface-composer-card, .agy-takeover-card, [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, .artifact-card, .agy-card, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-section-header="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'));
+                return Boolean(node.closest('[data-testid="agent-input-box"] [class~="bg-card"], .surface-composer-card, .agy-takeover-card, [data-testid="user-message-bubble"], .agy-user-bubble, [data-markdown-root], .leading-relaxed, .artifact-card, .agy-card, .animate-overview-panel, [data-side-panel-body], [data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-shittim-step-block="1"], [data-shittim-step-body="1"], [data-shittim-step-trigger="1"], [data-shittim-step-status="1"], [data-shittim-topbar="1"], [data-shittim-project-folder="1"], [data-shittim-project-action="1"], [data-shittim-section-header="1"], [data-shittim-sticky-pinned="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'));
               };
 
               const isTopbarOrPaneGradientOverlay = (node) => {
                 if (!node || node.nodeType !== 1) return false;
+                if (isPendingTopbarOrHost(node)) return false;
                 if (node.matches('button, [role="button"], a, [data-shittim-topbar="1"], [data-shittim-topbar-host="1"], .animate-overview-panel, [data-side-panel-body], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper], [class*="bg-popover"], [data-testid="custom-window-controls"], [data-window-controls]')) {
                   return false;
                 }
@@ -2900,10 +2994,12 @@
                 if (node.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || node.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) {
                   return false;
                 }
-                if (node.getAttribute("data-shittim-topbar-controls") === "1") return true;
-                const r = node.getBoundingClientRect();
+                if (isPendingTopbarControl(node) || (node.getAttribute("data-shittim-topbar-controls") === "1" && !pendingTopbarClearControls.has(node))) {
+                  return true;
+                }
+                const r = getRectCached(node);
                 if (r.top < -4 || r.top > 96 || r.height > 64) return false;
-                return Boolean(node.closest('[data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell, [data-tiling-pane], [data-pane-id], .animate-overview-panel'));
+                return Boolean(isPendingTopbarOrInside(node) || node.closest('[data-shittim-topbar="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-inset-shell, [data-tiling-pane], [data-pane-id], .animate-overview-panel'));
               };
 
               stickyWrappers.forEach((node) => {
@@ -2919,7 +3015,54 @@
                 if (isProtectedSurface(node)) sidebarItems.delete(node);
               });
 
-              return { targets, sidebarItems, fullWrappers, stickyWrappers };
+              // 4. 纯读与过滤全部完成后统一落盘结构属性与根层级样式，消除扫描期强制回流
+              if (pendingRootEl) {
+                if (pendingRootNeedsRel) {
+                  pendingRootEl.style.position = "relative";
+                }
+                pendingRootEl.style.zIndex = "1";
+              }
+              pendingSidebarEls.forEach((sb) => {
+                if (sb.getAttribute("data-shittim-sidebar") !== "1") {
+                  sb.setAttribute("data-shittim-sidebar", "1");
+                }
+                if (pendingSidebarNeedsRel.get(sb)) {
+                  sb.style.position = "relative";
+                }
+              });
+              pendingTopbarControls.forEach((el) => {
+                if (!pendingTopbarClearControls.has(el) && el.getAttribute("data-shittim-topbar-controls") !== "1") {
+                  el.setAttribute("data-shittim-topbar-controls", "1");
+                }
+              });
+              if (pendingTopbarEl) {
+                if (pendingTopbarEl.getAttribute("data-shittim-topbar") !== "1") {
+                  pendingTopbarEl.setAttribute("data-shittim-topbar", "1");
+                }
+                pendingTopbarEl.removeAttribute("data-shittim-topbar-controls");
+                if (pendingTopbarPrevEl && pendingTopbarPrevEl !== pendingTopbarEl) {
+                  pendingTopbarPrevEl.removeAttribute("data-shittim-topbar");
+                  pendingTopbarPrevEl.removeAttribute("data-shittim-topbar-empty-center");
+                  pendingTopbarPrevEl.removeAttribute("data-shittim-topbar-controls");
+                }
+                document.querySelectorAll("[data-shittim-topbar-host='1']").forEach((node) => {
+                  if (!pendingTopbarHosts.has(node)) {
+                    node.removeAttribute("data-shittim-topbar-host");
+                  }
+                });
+                pendingTopbarHosts.forEach((host) => {
+                  if (host.getAttribute("data-shittim-topbar-host") !== "1") {
+                    host.setAttribute("data-shittim-topbar-host", "1");
+                  }
+                });
+                if (pendingTopbarEmptyCenter) {
+                  if (pendingTopbarEl.getAttribute("data-shittim-topbar-empty-center") !== "1") {
+                    pendingTopbarEl.setAttribute("data-shittim-topbar-empty-center", "1");
+                  }
+                }
+              }
+
+              return { targets, sidebarItems, fullWrappers, stickyWrappers, rgbaMap };
             };
 
             /**
@@ -2979,9 +3122,31 @@
                 }
               }
 
-              const ctrlBtns = document.querySelectorAll(
-                ':is(button, [role="button"]):is([aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])'
+              // 兼顾既有语义锚点与语言无关右上角图标按钮几何扫描（彻底免疫多语言 aria-label 变更）
+              const ctrlBtnSet = new Set(
+                document.querySelectorAll(
+                  ':is(button, [role="button"]):is([data-shittim-right-ctrl-btn="1"], [aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [data-tooltip*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i], [data-tooltip*="Restore" i], [aria-label*="最大化"], [aria-label*="还原"])'
+                )
               );
+              const maxAttrRe = /(maximize|restore|最大化|还原)/i;
+              document.querySelectorAll('button, [role="button"]').forEach((btn) => {
+                if (btn.id && btn.id.startsWith("shittim-")) return;
+                if (
+                  btn.closest('[data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]') ||
+                  btn.closest(CONVERSATION_CONTENT_EXCLUDE_SEL) ||
+                  btn.closest(SIDEBAR_SEMANTIC_SEL) ||
+                  btn.closest('[data-shittim-sidebar="1"]')
+                ) {
+                  return;
+                }
+                const br = btn.getBoundingClientRect();
+                if (br.width < 18 || br.width > 52 || br.height < 18 || br.height > 52) return;
+                if (br.top < -4 || br.top > 72 || br.bottom <= 0 || br.right < vw - 460) return;
+                const txtLen = (btn.textContent || "").replace(/\s+/g, "").length;
+                if (txtLen > 2 || !btn.querySelector("svg")) return;
+                ctrlBtnSet.add(btn);
+              });
+              const ctrlBtns = Array.from(ctrlBtnSet);
               const skipCtrlBoundary = '[data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"], .agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
               const isClearableChromeNode = (node) =>
                 Boolean(
@@ -2999,6 +3164,17 @@
                 }
                 const br = btn.getBoundingClientRect();
                 if (br.width <= 0 || br.height <= 0 || br.top < -4 || br.top > 96 || br.bottom <= 0) return;
+                if (btn.getAttribute("data-shittim-right-ctrl-btn") !== "1") {
+                  btn.setAttribute("data-shittim-right-ctrl-btn", "1");
+                }
+                const metaStr = (btn.getAttribute("aria-label") || "") + " " + (btn.getAttribute("title") || "") + " " + (btn.getAttribute("data-tooltip") || "");
+                if (maxAttrRe.test(metaStr)) {
+                  if (btn.getAttribute("data-shittim-right-max-btn") !== "1") {
+                    btn.setAttribute("data-shittim-right-max-btn", "1");
+                  }
+                } else if (btn.hasAttribute("data-shittim-right-max-btn")) {
+                  btn.removeAttribute("data-shittim-right-max-btn");
+                }
 
                 let p = btn.parentElement;
                 for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
@@ -3070,6 +3246,12 @@
               };
               rightWindowAnchors.forEach((anchor) => {
                 if (!anchor || !anchor.isConnected) return;
+                if (isBgEnabled && anchor.matches('[data-testid="legacy-window-controls-reserve"], [data-testid="custom-window-controls"], [data-window-controls]')) {
+                  anchor.setAttribute("data-shittim-bg-cleared", "1");
+                  anchor.style.setProperty("background-color", "transparent", "important");
+                  anchor.style.setProperty("background-image", "none", "important");
+                  anchor.style.setProperty("box-shadow", "none", "important");
+                }
                 let p = anchor.parentElement;
                 for (let d = 0; p && d < 3 && p !== document.body && p.id !== "root"; d += 1, p = p.parentElement) {
                   if (p.matches(skipCtrlBoundary) || p.matches(CONVERSATION_CONTENT_EXCLUDE_SEL) || p.closest(CONVERSATION_CONTENT_EXCLUDE_SEL)) break;
@@ -3223,7 +3405,6 @@
                 syncTopbarAndPaneControls(themeEnabled, isBgEnabled);
                 syncSidebarFolders(themeEnabled);
                 syncSettingsCapsuleToggles(themeEnabled);
-                tagConversationStepBlocks(themeEnabled);
                 if (typeof window.__shittimCheckStartupHydration === "function") {
                   window.__shittimCheckStartupHydration();
                 }
@@ -3245,7 +3426,25 @@
                 return;
               }
 
-              const { targets, sidebarItems, fullWrappers, stickyWrappers } = collectUiTargets();
+              const { targets, sidebarItems, fullWrappers, stickyWrappers, rgbaMap } = collectUiTargets();
+
+              // 写前纯读：复用本次 rgbaMap 并剔除会被 fullWrappers/stickyWrappers 清透的重叠项，避免写后读触发 Style Thrashing
+              const pendingTargetWrites = [];
+              const pendingSideItemWrites = [];
+              if (needUiAlpha) {
+                targets.forEach((el) => {
+                  if (el.getAttribute("data-shittim-ui-target") === "1" || el.matches('button, [role="button"], [role="switch"]')) return;
+                  if (isBgEnabled && fullWrappers.has(el)) return;
+                  const rgba = rgbaMap.has(el) ? rgbaMap.get(el) : parseRgba(getComputedStyle(el).backgroundColor);
+                  if (rgba) pendingTargetWrites.push({ el, rgba });
+                });
+                sidebarItems.forEach((el) => {
+                  if (targets.has(el) || el.getAttribute("data-shittim-ui-target") === "1" || el.matches('button, [role="button"], [role="switch"]')) return;
+                  if (isBgEnabled && (fullWrappers.has(el) || stickyWrappers.has(el))) return;
+                  const rgba = rgbaMap.has(el) ? rgbaMap.get(el) : parseRgba(getComputedStyle(el).backgroundColor);
+                  if (rgba) pendingSideItemWrites.push({ el, rgba });
+                });
+              }
 
               if (isBgEnabled) {
                 fullWrappers.forEach((el) => {
@@ -3264,10 +3463,8 @@
 
               if (needUiAlpha) {
                 const chromeRgb = useNight ? [24, 18, 54] : [248, 252, 255];
-                targets.forEach((el) => {
-                  if (el.getAttribute("data-shittim-ui-target") === "1" || el.matches('button, [role="button"], [role="switch"]')) return;
-                  const rgba = parseRgba(getComputedStyle(el).backgroundColor);
-                  if (!rgba) return;
+                for (let i = 0; i < pendingTargetWrites.length; i += 1) {
+                  const { el, rgba } = pendingTargetWrites[i];
                   const finalAlpha = Math.max(0, Math.min(1, rgba.a * uiAlpha));
                   const isNeutral = Math.max(rgba.r, rgba.g, rgba.b) - Math.min(rgba.r, rgba.g, rgba.b) < 18;
                   const outR = isNeutral ? chromeRgb[0] : rgba.r;
@@ -3280,13 +3477,11 @@
                     "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
                     "important"
                   );
-                });
+                }
 
                 const sideItemAlpha = Math.max(0.18, uiAlpha * 0.75);
-                sidebarItems.forEach((el) => {
-                  if (targets.has(el) || el.getAttribute("data-shittim-ui-target") === "1" || el.matches('button, [role="button"], [role="switch"]')) return;
-                  const rgba = parseRgba(getComputedStyle(el).backgroundColor);
-                  if (!rgba) return;
+                for (let i = 0; i < pendingSideItemWrites.length; i += 1) {
+                  const { el, rgba } = pendingSideItemWrites[i];
                   const finalAlpha = Math.max(0.18, Math.min(1, rgba.a * sideItemAlpha));
                   const isNeutral = Math.max(rgba.r, rgba.g, rgba.b) - Math.min(rgba.r, rgba.g, rgba.b) < 18;
                   const outR = isNeutral ? chromeRgb[0] : rgba.r;
@@ -3299,7 +3494,7 @@
                     "rgba(" + outR + ", " + outG + ", " + outB + ", " + finalAlpha.toFixed(3) + ")",
                     "important"
                   );
-                });
+                }
               }
 
               // 必须在 collectUiTargets() 为侧栏打上 data-shittim-sidebar="1" 之后运行
@@ -4509,6 +4704,7 @@
               document.querySelectorAll("[data-shittim-section-label='1']").forEach((el) => el.removeAttribute("data-shittim-section-label"));
               document.querySelectorAll("[data-shittim-section-btn='1']").forEach((el) => el.removeAttribute("data-shittim-section-btn"));
               document.querySelectorAll("[data-shittim-section-new-btn='1']").forEach((el) => el.removeAttribute("data-shittim-section-new-btn"));
+              document.querySelectorAll("[data-shittim-new-conv='1']").forEach((el) => el.removeAttribute("data-shittim-new-conv"));
               document.querySelectorAll("[data-shittim-project-folder='1']").forEach((el) => {
                 el.removeAttribute("data-shittim-project-folder");
                 el.removeAttribute("data-shittim-folder-open");
@@ -4531,7 +4727,7 @@
             };
 
             const SIDEBAR_ROW_SEL = '[data-testid="conversation-row-sidebar"], .agy-sidebar-row';
-            const SIDEBAR_HOST_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]';
+            const SIDEBAR_HOST_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)';
 
             // 零布局读取同步预打标：绝不调用 getComputedStyle / getBoundingClientRect，滚动与悬停永不拆标
             const tagConversationRowCapsule = (row, force = false) => {
@@ -4871,11 +5067,17 @@
             };
 
             const updateSidebarStickyPins = (sidebarEl) => {
-              const sb = sidebarEl || document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
+              const sb = sidebarEl || document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)');
               if (!sb) return;
               const watched = Array.isArray(sb.__shittimStickyWatched)
                 ? sb.__shittimStickyWatched
                 : sb.querySelectorAll("[data-shittim-sticky-watch='1']");
+              if (!watched || watched.length === 0) return;
+
+              // Phase 1 纯读：复用同一滚动容器 spRect，并连同 probe 兄弟几何一次性读完，避免滚动帧内读写交错
+              const spRectCache = new Map();
+              const spScrollTopCache = new Map();
+              const pendingPins = [];
               for (let i = 0; i < watched.length; i += 1) {
                 const host = watched[i];
                 if (!host || !host.isConnected) continue;
@@ -4883,9 +5085,7 @@
                 if (!meta || (meta.sp && !meta.sp.isConnected)) {
                   const hCs = getComputedStyle(host);
                   if (hCs.position !== "sticky") {
-                    if (host.hasAttribute("data-shittim-sticky-pinned")) {
-                      host.removeAttribute("data-shittim-sticky-pinned");
-                    }
+                    pendingPins.push({ host, pinned: false });
                     continue;
                   }
                   let sp = host.parentElement;
@@ -4908,15 +5108,26 @@
                   }
                 }
                 const sp = meta.sp;
-                if (!sp || sp.scrollTop <= 2) {
-                  if (host.hasAttribute("data-shittim-sticky-pinned")) {
-                    host.removeAttribute("data-shittim-sticky-pinned");
-                  }
+                if (!sp) {
+                  pendingPins.push({ host, pinned: false });
+                  continue;
+                }
+                let spScrollTop = spScrollTopCache.get(sp);
+                if (spScrollTop === undefined) {
+                  spScrollTop = sp.scrollTop;
+                  spScrollTopCache.set(sp, spScrollTop);
+                }
+                if (spScrollTop <= 2) {
+                  pendingPins.push({ host, pinned: false });
                   continue;
                 }
                 const stickyTop = meta.stickyTop;
                 const hostRect = host.getBoundingClientRect();
-                const spRect = sp.getBoundingClientRect();
+                let spRect = spRectCache.get(sp);
+                if (!spRect) {
+                  spRect = sp.getBoundingClientRect();
+                  spRectCache.set(sp, spRect);
+                }
                 let overlappedByNext = false;
                 let probe = host.nextElementSibling || (host.parentElement && host.parentElement !== sp ? host.parentElement.nextElementSibling : null);
                 for (let step = 0; probe && step < 2; step += 1, probe = probe.nextElementSibling) {
@@ -4927,6 +5138,12 @@
                   }
                 }
                 const pinned = hostRect.height > 0 && (hostRect.top <= spRect.top + stickyTop + 6 || overlappedByNext);
+                pendingPins.push({ host, pinned });
+              }
+
+              // Phase 2 纯写：统一差量同步 data-shittim-sticky-pinned
+              for (let i = 0; i < pendingPins.length; i += 1) {
+                const { host, pinned } = pendingPins[i];
                 if (pinned) {
                   if (host.getAttribute("data-shittim-sticky-pinned") !== "1") {
                     host.setAttribute("data-shittim-sticky-pinned", "1");
@@ -4942,7 +5159,7 @@
                 clearSidebarFolderTags();
                 return;
               }
-              let sidebar = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
+              let sidebar = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)');
               if (!sidebar) {
                 const vhNow = window.innerHeight || 1;
                 const candidates = document.querySelectorAll("div, aside, nav");
@@ -5099,6 +5316,36 @@
                 return;
               }
 
+              // 0. 语言无关识别侧栏顶部「新建对话」主横幅按钮（免疫多语言文本与描边样式变更）
+              let primaryNewConvBtn = null;
+              const topBtns = sidebar.querySelectorAll('button, a, [role="button"]');
+              for (let i = 0; i < topBtns.length; i += 1) {
+                const btn = topBtns[i];
+                if (btn.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) continue;
+                const br = btn.getBoundingClientRect();
+                if (br.width < sRect.width * 0.58 || br.height < 26 || br.height > 56) continue;
+                if (br.top < sRect.top - 4 || br.top > sRect.top + 150 || br.top > sRect.bottom - 90) continue;
+                const meta = (btn.getAttribute("data-testid") || "") + " " + (btn.getAttribute("aria-label") || "") + " " + (btn.getAttribute("title") || "");
+                if (/in[\s-]*(project|folder|workspace)|project-new/i.test(meta)) continue;
+                const bCs = getComputedStyle(btn);
+                const borderW = (parseFloat(bCs.borderTopWidth) || 0) + (parseFloat(bCs.borderBottomWidth) || 0);
+                const bgRgba = parseRgba(bCs.backgroundColor);
+                const hasSolidBg = Boolean(bgRgba && bgRgba.a >= 0.15);
+                const hasTestIdOrBorder = /new[-_\s]*(chat|conversation)/i.test(meta) || borderW > 0 || hasSolidBg;
+                const hasIcon = Boolean(btn.querySelector("svg"));
+                const btnTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+                if (btnTxt.length > 0 && btnTxt.length <= 42 && (hasTestIdOrBorder || hasIcon)) {
+                  primaryNewConvBtn = btn;
+                  break;
+                }
+              }
+              document.querySelectorAll('[data-shittim-new-conv="1"]').forEach((el) => {
+                if (el !== primaryNewConvBtn) el.removeAttribute("data-shittim-new-conv");
+              });
+              if (primaryNewConvBtn && primaryNewConvBtn.getAttribute("data-shittim-new-conv") !== "1") {
+                primaryNewConvBtn.setAttribute("data-shittim-new-conv", "1");
+              }
+
               const nextHeaders = new Set();
               const nextLabels = new Set();
               const nextSectionBtns = new Set();
@@ -5107,10 +5354,11 @@
               const nextProjectActions = new Set();
               const nextFolderIcons = new Set();
 
-              // 1. 识别侧栏分组标题栏（Projects 及同级 Pinned / Recents / Conversations 等）
-              const sectionTitleRe = /^(projects|pinned|recents?|recent chats?|conversations?|workspaces?|folders?|archived|favorites?|starred|all chats?|history|项目|置顶|最近|会话|对话|工作区|文件夹|归档)$/i;
+              // 1. 识别侧栏分组标题栏（多语言关键词 + 语言无关结构化兜底，覆盖 Pinned / 已固定 / Projects / 项目及任意语种）
+              const sectionTitleRe = /^(projects|pinned|recents?|recent chats?|conversations?|workspaces?|folders?|archived|favorites?|starred|all chats?|history|项目|置顶|已固定|已置顶|固定|最近|会话|对话|全部对话|所有对话|历史记录|工作区|文件夹|归档)$/i;
               const projectSectionRe = /^(projects|workspaces?|folders?|项目|工作区|文件夹)$/i;
               const sectionNewBtnRe = /(new\s+(?:conversation|chat)|新建对话|新建会话)/i;
+              const timeSuffixRe = /^\d+\s*(?:s|m|h|d|w|mo|y|秒|分|小时|天|周|月|年)$/i;
               let projectsHeaderBottom = -1;
 
               const getDirectText = (node) => {
@@ -5125,6 +5373,7 @@
 
               const isCompactNewConvBtn = (btn) => {
                 if (!btn || btn.nodeType !== 1) return false;
+                if (btn === primaryNewConvBtn || btn.getAttribute("data-shittim-new-conv") === "1") return false;
                 const meta = [
                   btn.getAttribute("aria-label") || "",
                   btn.getAttribute("title") || "",
@@ -5134,21 +5383,12 @@
                 return sectionNewBtnRe.test(meta);
               };
 
-              sidebar.querySelectorAll("span, div, p, h2, h3, h4, label, button").forEach((el) => {
-                if (el.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
-                if (el.childElementCount > 2) return;
-                const rawTxt = el.childElementCount === 0
-                  ? (el.textContent || "").replace(/\s+/g, " ").trim()
-                  : getDirectText(el);
-                if (!rawTxt || rawTxt.length > 24 || !sectionTitleRe.test(rawTxt)) return;
-                const r = el.getBoundingClientRect();
-                if (r.width <= 0 || r.height <= 0 || r.height > 36) return;
-
-                // 向上放宽至 5 层以覆盖新版侧栏的嵌套标题行，且绝不在左侧折叠按钮上提前 break 而漏掉右侧 +/排序按钮
+              const resolveHeaderRowForLabel = (el) => {
                 let headerRow = null;
                 let p = el;
                 for (let d = 0; p && d <= 5 && p !== sidebar && p !== document.body; d += 1, p = p.parentElement) {
                   if (p.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
+                  if (primaryNewConvBtn && (p === primaryNewConvBtn || p.contains(primaryNewConvBtn))) break;
                   const pr = p.getBoundingClientRect();
                   if (pr.height < 14 || pr.height > 56) {
                     if (pr.height > 56) break;
@@ -5168,15 +5408,18 @@
                     }
                   }
                 }
-                if (!headerRow) return;
+                return headerRow;
+              };
 
+              const registerSectionHeader = (headerRow, labelEl, rawTxt) => {
+                if (!headerRow) return;
                 nextHeaders.add(headerRow);
-                nextLabels.add(el);
-                if (projectSectionRe.test(rawTxt)) {
+                if (labelEl) nextLabels.add(labelEl);
+                if (rawTxt && projectSectionRe.test(rawTxt)) {
                   projectsHeaderBottom = Math.max(projectsHeaderBottom, headerRow.getBoundingClientRect().bottom);
                 }
                 headerRow.querySelectorAll("button, a, [role='button']").forEach((btn) => {
-                  if (btn === el || btn.contains(el)) return;
+                  if (btn === labelEl || (labelEl && btn.contains(labelEl))) return;
                   const br = btn.getBoundingClientRect();
                   if (br.width < 12 || br.width > 42 || br.height < 12 || br.height > 42) return;
                   const bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim();
@@ -5187,6 +5430,53 @@
                     }
                   }
                 });
+              };
+
+              sidebar.querySelectorAll("span, div, p, h2, h3, h4, label, button").forEach((el) => {
+                if (el.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
+                if (primaryNewConvBtn && (el === primaryNewConvBtn || primaryNewConvBtn.contains(el))) return;
+                if (el.childElementCount > 2) return;
+                const rawTxt = el.childElementCount === 0
+                  ? (el.textContent || "").replace(/\s+/g, " ").trim()
+                  : getDirectText(el);
+                if (!rawTxt || rawTxt.length > 24 || timeSuffixRe.test(rawTxt)) return;
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0 || r.height > 36) return;
+                // 排除顶部主新建区上方与底部 Settings 固定栏
+                if (r.top < sRect.top + 88 || r.top > sRect.bottom - 64) return;
+
+                if (sectionTitleRe.test(rawTxt)) {
+                  registerSectionHeader(resolveHeaderRowForLabel(el), el, rawTxt);
+                  return;
+                }
+
+                // 语言无关结构兜底：侧栏内带折叠箭头或右侧紧凑功能按钮（如排序/筛选/+）的紧凑短标题行
+                const headerRow = resolveHeaderRowForLabel(el);
+                if (!headerRow || nextHeaders.has(headerRow)) return;
+                const hRect = headerRow.getBoundingClientRect();
+                if (hRect.height < 16 || hRect.height > 40) return;
+                // 若行内含文件夹图标则属于项目文件夹行，跳过
+                const rowSvgs = Array.from(headerRow.querySelectorAll("svg"));
+                if (rowSvgs.some((svg) => { const k = classifyFolderSvg(svg); return k === "open" || k === "closed"; })) return;
+                const hasExpandState = Boolean(
+                  headerRow.matches("[aria-expanded], [data-state]") ||
+                  headerRow.querySelector("[aria-expanded], [data-state]")
+                );
+                const hasRightCompactBtn = Array.from(headerRow.querySelectorAll("button, [role='button']")).some((b) => {
+                  if (b === el || b.contains(el) || b === headerRow) return false;
+                  const br = b.getBoundingClientRect();
+                  return br.width >= 12 && br.width <= 38 && br.height >= 12 && br.height <= 38 && br.left >= hRect.left + hRect.width * 0.55 && (b.textContent || "").trim().length <= 2;
+                });
+                const hasSmallChevron = rowSvgs.some((svg) => {
+                  const sr = svg.getBoundingClientRect();
+                  return sr.width >= 7 && sr.width <= 15 && sr.height >= 7 && sr.height <= 15 && sr.left - hRect.left <= 28;
+                });
+                if (hasRightCompactBtn || (hasExpandState && hasSmallChevron)) {
+                  registerSectionHeader(headerRow, el, rawTxt);
+                  if (hasExpandState && hasSmallChevron && projectsHeaderBottom < 0) {
+                    projectsHeaderBottom = Math.max(projectsHeaderBottom, hRect.bottom);
+                  }
+                }
               });
 
               // 兜底保护：侧栏内任何小型图标级 New Conversation/New Chat 按钮（非顶部宽大主按钮）统一归入微斜切分组按钮，严禁命中大横幅斜切规则
@@ -5310,7 +5600,7 @@
                 if (isInsideHeader(svg)) return;
                 const nearBtn = svg.closest("button, a, [role='button']");
                 if (nearBtn) {
-                  if (nextProjectActions.has(nearBtn)) return;
+                  if (nextProjectActions.has(nearBtn) || nearBtn === primaryNewConvBtn || nearBtn.getAttribute("data-shittim-new-conv") === "1") return;
                   const lbl = (nearBtn.getAttribute("aria-label") || nearBtn.textContent || "").trim();
                   if (/new\s+(conversation|chat)/i.test(lbl)) return;
                 }
@@ -5544,7 +5834,72 @@
                 }
               });
 
-              // 4. 清理被通用扫描误加的内联背景并差量同步 DOM 属性
+              // 4. 先完成 pos-rel 与 sticky-watch 全部只读计算，再统一差量写入，消除尾部连续写→读强制样式回流
+              const nextPosRel = new Set();
+              nextFolders.forEach((_info, el) => {
+                if (
+                  !el.matches('[class*="sticky"], [class*="absolute"], [class*="fixed"]') &&
+                  !(el.style && (el.style.position === "absolute" || el.style.position === "sticky" || el.style.position === "fixed")) &&
+                  (el.getAttribute("data-shittim-pos-rel") === "1" || getComputedStyle(el).position === "static")
+                ) {
+                  nextPosRel.add(el);
+                }
+              });
+              // 先移除已失效的旧 data-shittim-pos-rel，防止 position: relative !important 遮蔽同元素的 position: sticky（常态 0 写入）
+              document.querySelectorAll("[data-shittim-pos-rel='1']").forEach((el) => {
+                if (!nextPosRel.has(el)) {
+                  el.removeAttribute("data-shittim-pos-rel");
+                }
+              });
+
+              const posCache = new Map();
+              const getPosCached = (el) => {
+                let p = posCache.get(el);
+                if (p === undefined) {
+                  p = getComputedStyle(el).position;
+                  posCache.set(el, p);
+                }
+                return p;
+              };
+              const nextStickyWatch = new Set();
+              const findStickyHost = (el) => {
+                let cur = el;
+                for (let d = 0; cur && d <= 5 && cur !== sidebar && cur !== document.body; d += 1, cur = cur.parentElement) {
+                  if (d > 0) {
+                    if (cur.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
+                    let multiFolders = 0;
+                    for (const f of nextFolders.keys()) {
+                      if (cur.contains(f)) multiFolders += 1;
+                      if (multiFolders > 1) break;
+                    }
+                    if (multiFolders > 1) break;
+                  }
+                  if (getPosCached(cur) === "sticky") {
+                    return cur;
+                  }
+                }
+                return null;
+              };
+              nextHeaders.forEach((h) => {
+                const sh = findStickyHost(h);
+                if (sh) nextStickyWatch.add(sh);
+              });
+              nextFolders.forEach((_info, el) => {
+                const sh = findStickyHost(el);
+                if (sh) nextStickyWatch.add(sh);
+              });
+              // 仅按 [class*="sticky"] 轻量兜底捕获吸顶标题条，避免全侧栏数百个普通 div 的 getComputedStyle 开销
+              sidebar.querySelectorAll('[class*="sticky"]').forEach((cand) => {
+                if (nextStickyWatch.has(cand)) return;
+                if (cand.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row') || cand.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
+                if (getPosCached(cand) !== "sticky") return;
+                const cr = cand.getBoundingClientRect();
+                if (cr.width >= sRect.width * 0.42 && cr.height >= 14 && cr.height <= 64) {
+                  nextStickyWatch.add(cand);
+                }
+              });
+
+              // 统一批量差量写入 DOM 属性
               const clearUiTarget = (el) => {
                 if (el.getAttribute("data-shittim-ui-target") === "1") {
                   el.style.removeProperty("background-color");
@@ -5591,53 +5946,9 @@
                 }
               });
 
-              const nextPosRel = new Set();
-              nextFolders.forEach((_info, el) => {
-                if (
-                  !el.matches('[class*="sticky"], [class*="absolute"], [class*="fixed"]') &&
-                  !(el.style && (el.style.position === "absolute" || el.style.position === "sticky" || el.style.position === "fixed")) &&
-                  (el.getAttribute("data-shittim-pos-rel") === "1" || getComputedStyle(el).position === "static")
-                ) {
-                  nextPosRel.add(el);
-                }
-              });
-              syncBoolSet("data-shittim-pos-rel", nextPosRel);
-
-              const nextStickyWatch = new Set();
-              const findStickyHost = (el) => {
-                let cur = el;
-                for (let d = 0; cur && d <= 5 && cur !== sidebar && cur !== document.body; d += 1, cur = cur.parentElement) {
-                  if (d > 0) {
-                    if (cur.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) break;
-                    let multiFolders = 0;
-                    for (const f of nextFolders.keys()) {
-                      if (cur.contains(f)) multiFolders += 1;
-                      if (multiFolders > 1) break;
-                    }
-                    if (multiFolders > 1) break;
-                  }
-                  if (getComputedStyle(cur).position === "sticky") {
-                    return cur;
-                  }
-                }
-                return null;
-              };
-              nextHeaders.forEach((h) => {
-                const sh = findStickyHost(h);
-                if (sh) nextStickyWatch.add(sh);
-              });
-              nextFolders.forEach((_info, el) => {
-                const sh = findStickyHost(el);
-                if (sh) nextStickyWatch.add(sh);
-              });
-              // 仅按 [class*="sticky"] 轻量兜底捕获吸顶标题条，避免全侧栏数百个普通 div 的 getComputedStyle 开销
-              sidebar.querySelectorAll('[class*="sticky"]').forEach((cand) => {
-                if (nextStickyWatch.has(cand)) return;
-                if (cand.matches('[data-testid="conversation-row-sidebar"], .agy-sidebar-row') || cand.querySelector('[data-testid="conversation-row-sidebar"], .agy-sidebar-row')) return;
-                if (getComputedStyle(cand).position !== "sticky") return;
-                const cr = cand.getBoundingClientRect();
-                if (cr.width >= sRect.width * 0.42 && cr.height >= 14 && cr.height <= 64) {
-                  nextStickyWatch.add(cand);
+              nextPosRel.forEach((el) => {
+                if (el.getAttribute("data-shittim-pos-rel") !== "1") {
+                  el.setAttribute("data-shittim-pos-rel", "1");
                 }
               });
               sidebar.__shittimStickyWatched = Array.from(nextStickyWatch);
@@ -5805,12 +6116,15 @@
               return "Gemini";
             };
 
+            const USER_MSG_ANCHOR_SEL =
+              '[data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [role="article"][aria-label="User message"]';
+
             const isUserMessageNode = (node) => {
               if (!node || node.nodeType !== 1) return false;
-              if (node.matches('[role="article"][aria-label="User message"], [data-testid="user-input-step"]')) {
+              if (node.matches(USER_MSG_ANCHOR_SEL)) {
                 return true;
               }
-              return Boolean(node.querySelector('[role="article"][aria-label="User message"], [data-testid="user-input-step"]'));
+              return Boolean(node.querySelector(USER_MSG_ANCHOR_SEL));
             };
 
             const isHorizontalLayoutNode = (el) => {
@@ -5914,7 +6228,7 @@
                 return true;
               }
               const article = node.matches('[role="article"]') ? node : node.querySelector('[role="article"]');
-              if (article && article.getAttribute("aria-label") !== "User message") {
+              if (article && !isUserMessageNode(article)) {
                 return true;
               }
               const rect = node.getBoundingClientRect();
@@ -5922,38 +6236,92 @@
               return Boolean(node.querySelector("p, pre, ul, ol, h1, h2, h3, blockquote"));
             };
 
-            const resolveTurnRootFromAnchor = (anchor, conv, excludeSelector) => {
-              let curr = anchor;
-              let best = anchor;
-              while (curr && curr.parentElement && curr.parentElement !== conv) {
-                const parent = curr.parentElement;
-                if (
+            const resolveTurnRootFromAnchor = (anchor, conv, excludeSelector, cache) => {
+              const selKey = excludeSelector || "";
+              let blockedMap = null;
+              let resolvedMap = null;
+              if (cache) {
+                blockedMap = cache.blockedBySel.get(selKey);
+                if (!blockedMap) {
+                  blockedMap = new Map();
+                  cache.blockedBySel.set(selKey, blockedMap);
+                }
+                resolvedMap = cache.resolvedBySel.get(selKey);
+                if (!resolvedMap) {
+                  resolvedMap = new Map();
+                  cache.resolvedBySel.set(selKey, resolvedMap);
+                }
+              }
+              const getRect = (el) => {
+                if (!cache) return el.getBoundingClientRect();
+                let r = cache.rectMap.get(el);
+                if (!r) {
+                  r = el.getBoundingClientRect();
+                  cache.rectMap.set(el, r);
+                }
+                return r;
+              };
+              const isParentBlocked = (parent) => {
+                if (blockedMap && blockedMap.has(parent)) return blockedMap.get(parent);
+                let blocked = Boolean(
                   parent.matches('[data-testid="autoscroll-viewport"], [role="log"], [role="feed"]') ||
                   parent.querySelector('[data-testid="agent-input-box"], textarea, [contenteditable="true"]') ||
                   isUserMessageNode(parent) ||
                   parent.querySelectorAll('[role="article"]').length > 1 ||
                   (excludeSelector && parent.querySelectorAll(excludeSelector).length > 1)
-                ) {
+                );
+                if (!blocked) {
+                  let oy = cache ? cache.overflowYMap.get(parent) : undefined;
+                  if (oy === undefined) {
+                    oy = getComputedStyle(parent).overflowY;
+                    if (cache) cache.overflowYMap.set(parent, oy);
+                  }
+                  if (oy === "auto" || oy === "scroll" || oy === "overlay") {
+                    blocked = true;
+                  }
+                }
+                if (blockedMap) blockedMap.set(parent, blocked);
+                return blocked;
+              };
+
+              let curr = anchor;
+              let best = anchor;
+              const visited = resolvedMap ? [anchor] : null;
+              while (curr && curr.parentElement && curr.parentElement !== conv) {
+                if (resolvedMap && resolvedMap.has(curr)) {
+                  best = resolvedMap.get(curr);
                   break;
                 }
-                const pCs = getComputedStyle(parent);
-                if (pCs.overflowY === "auto" || pCs.overflowY === "scroll" || pCs.overflowY === "overlay") {
+                const parent = curr.parentElement;
+                if (isParentBlocked(parent)) {
                   break;
                 }
                 // 居中列屏障：curr 明显收窄居中而 parent 是全宽外层壳时，停在居中列内
-                const currRect = curr.getBoundingClientRect();
-                const parentRect = parent.getBoundingClientRect();
+                const currRect = getRect(curr);
+                const parentRect = getRect(parent);
                 if (currRect.width >= 180 && parentRect.width - currRect.width >= 36 && currRect.left - parentRect.left >= 16) {
                   break;
                 }
                 best = parent;
                 curr = parent;
+                if (visited) visited.push(curr);
+              }
+              if (resolvedMap && visited) {
+                for (let i = 0; i < visited.length; i += 1) {
+                  resolvedMap.set(visited[i], best);
+                }
               }
               return best;
             };
 
             const collectAssistantTurnNodes = (conv) => {
               const rawTurnSet = new Set();
+              const turnWalkCache = {
+                rectMap: new Map(),
+                overflowYMap: new Map(),
+                blockedBySel: new Map(),
+                resolvedBySel: new Map(),
+              };
 
               // 1. 优先通过 AI 回复核心锚点（Worked / Thinking / Tool Group）自底向上精确反推所属回合根节点
               const aiAnchors = Array.from(
@@ -5964,7 +6332,8 @@
                 const turnRoot = resolveTurnRootFromAnchor(
                   anchor,
                   conv,
-                  '[data-testid="worked-for-collapsible"]'
+                  '[data-testid="worked-for-collapsible"]',
+                  turnWalkCache
                 );
                 if (turnRoot && !isUserMessageNode(turnRoot) && !turnRoot.querySelector('[data-testid="agent-input-box"]')) {
                   rawTurnSet.add(turnRoot);
@@ -5976,9 +6345,14 @@
               if (rawTurnSet.size > 0) {
                 feedContainer = Array.from(rawTurnSet)[0].parentElement;
               } else {
-                const userAnchor = conv.querySelector('[role="article"][aria-label="User message"], [data-testid="user-input-step"]');
+                const userAnchor = conv.querySelector(USER_MSG_ANCHOR_SEL);
                 if (userAnchor) {
-                  const userTurn = resolveTurnRootFromAnchor(userAnchor, conv, '[role="article"][aria-label="User message"]');
+                  const userTurn = resolveTurnRootFromAnchor(
+                    userAnchor,
+                    conv,
+                    USER_MSG_ANCHOR_SEL,
+                    turnWalkCache
+                  );
                   if (userTurn && userTurn.parentElement && userTurn.parentElement !== conv) {
                     feedContainer = userTurn.parentElement;
                   }
@@ -6569,6 +6943,8 @@
                 .querySelectorAll('[data-testid="worked-for-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]')
                 .forEach((el) => markTriggerAndPanel(el, true));
 
+              // 零回流 textContent 超集预过滤：对含子元素节点绝不按 textContent 长度提前剪枝，先过关键词正则再按需读 innerText
+              const STEP_KEYWORD_PREFILTER_RE = /think|thought|work|analyz|plan|思考|处理|工作/i;
               const candidates = conv.querySelectorAll('button, [role="button"], summary, [aria-expanded], [data-state]');
               for (let i = 0; i < candidates.length; i += 1) {
                 const el = candidates[i];
@@ -6576,7 +6952,11 @@
                 if (el.closest('pre, code, table, [data-testid="user-input-step"], [data-testid="user-message-bubble"], .agy-user-bubble, [data-testid="agent-input-box"]')) {
                   continue;
                 }
-                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                const tc = (el.textContent || "").replace(/\s+/g, " ").trim();
+                if (!tc || !STEP_KEYWORD_PREFILTER_RE.test(tc)) continue;
+                const txt = el.childElementCount === 0
+                  ? tc
+                  : (el.innerText || tc).replace(/\s+/g, " ").trim();
                 if (!txt || txt.length > 72) continue;
                 if (STEP_TRIGGER_TEXT_RE.test(txt)) {
                   markTriggerAndPanel(el, false);
@@ -6596,7 +6976,11 @@
                 if (el.querySelectorAll('p').length > 1) {
                   continue;
                 }
-                const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+                const tc = (el.textContent || "").replace(/\s+/g, " ").trim();
+                if (!tc || !STEP_KEYWORD_PREFILTER_RE.test(tc)) continue;
+                const txt = el.childElementCount === 0
+                  ? tc
+                  : (el.innerText || tc).replace(/\s+/g, " ").trim();
                 if (!txt || txt.length > 56) continue;
                 if (STEP_STATUS_TEXT_RE.test(txt)) {
                   nextStatuses.add(el);
@@ -6693,8 +7077,19 @@
                   if (m) convId = m[0];
                 }
               }
-              const firstUser = conv.querySelector('[role="article"][aria-label="User message"], [data-testid="user-input-step"]');
-              const snippet = firstUser ? (firstUser.innerText || firstUser.textContent || "").replace(/\s+/g, " ").trim().slice(0, 48) : "";
+              let snippet = "";
+              if (!convId || !window.__shittimConvModels[convId]) {
+                const firstUser = conv.querySelector(USER_MSG_ANCHOR_SEL);
+                if (firstUser) {
+                  const firstTc = (firstUser.textContent || "").replace(/\s+/g, " ").trim();
+                  if (firstTc) {
+                    snippet = (firstUser.childElementCount === 0 ? firstTc : (firstUser.innerText || firstTc))
+                      .replace(/\s+/g, " ")
+                      .trim()
+                      .slice(0, 48);
+                  }
+                }
+              }
               const convKey = convId || snippet || "__empty__";
 
               if (window.__shittimLastConvKey !== convKey) {
@@ -6751,8 +7146,13 @@
               const isWorkBlockNode = (el) =>
                 Boolean(el && (el.matches(WORK_BLOCK_SELECTOR) || el.querySelector(WORK_BLOCK_SELECTOR)));
               const userNodes = Array.from(
-                conv.querySelectorAll('[role="article"][aria-label="User message"], [data-testid="user-input-step"]')
+                conv.querySelectorAll('[data-testid="user-input-step"], [role="article"][aria-label="User message"]')
               );
+              if (userNodes.length === 0) {
+                conv.querySelectorAll('[data-testid="user-message-bubble"], .agy-user-bubble').forEach((el) => {
+                  userNodes.push(el.closest('[role="article"]') || el);
+                });
+              }
               const timeline = [];
               userNodes.forEach((el) => timeline.push({ type: "user", el }));
               candidateTurns.forEach((el) => timeline.push({ type: "assistant", el }));
@@ -6807,7 +7207,10 @@
                 }
               });
 
-              turns.forEach((turnEl) => {
+              // Phase 1 纯读（位于 compact-mode 与旧标记清理之后）：批量读取所有回合排布与水平对齐指标，消除循环内 O(T) 读写回流
+              const turnPlans = [];
+              for (let i = 0; i < turns.length; i += 1) {
+                const turnEl = turns[i];
                 if (
                   turnEl.classList.contains("shittim-gemini-header") ||
                   turnEl.classList.contains("shittim-gemini-meta") ||
@@ -6815,11 +7218,25 @@
                   turnEl.classList.contains("shittim-gemini-name-row") ||
                   turnEl.classList.contains("shittim-gemini-model-row")
                 ) {
-                  return;
+                  continue;
                 }
                 if (isUserMessageNode(turnEl) || isHorizontalLayoutNode(turnEl)) {
+                  turnPlans.push({ turnEl, cleanupOnly: true, metrics: null });
+                  continue;
+                }
+                turnPlans.push({
+                  turnEl,
+                  cleanupOnly: false,
+                  metrics: resolveTurnContentMetrics(turnEl),
+                });
+              }
+
+              // Phase 2 纯写：统一挂载/更新头像头栏与对齐变量
+              for (let i = 0; i < turnPlans.length; i += 1) {
+                const { turnEl, cleanupOnly, metrics: turnMetrics } = turnPlans[i];
+                if (cleanupOnly) {
                   cleanupTurnAvatar(turnEl);
-                  return;
+                  continue;
                 }
 
                 turnEl.classList.add("shittim-discord-turn");
@@ -6871,8 +7288,7 @@
                   }
                 }
 
-                const turnMetrics = resolveTurnContentMetrics(turnEl);
-                if (turnMetrics.insetPx > 20) {
+                if (turnMetrics && turnMetrics.insetPx > 20) {
                   const nextInset = turnMetrics.insetPx + "px";
                   const nextWidth = turnMetrics.widthPx + "px";
                   if (headerEl.style.getPropertyValue("--shittim-header-inset") !== nextInset) {
@@ -6885,7 +7301,7 @@
                   headerEl.style.removeProperty("--shittim-header-inset");
                   headerEl.style.removeProperty("--shittim-header-width");
                 }
-              });
+              }
             };
 
             if (!window.__shittimBgObserverInstalled) {
@@ -7057,7 +7473,7 @@
                       previewWrappers.push(wrapper);
                     });
                     if (previewWrappers.length > 0) {
-                      const sb = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
+                      const sb = document.querySelector('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)');
                       if (sb) {
                         sb.querySelectorAll('[data-state="delayed-open"], [data-state="instant-open"]').forEach(dispatchNativeLeave);
                       }
@@ -7088,7 +7504,7 @@
               // 仅在必要区域滚动/点击或窗口缩放时低频补扫，待机与打字流式输出期间零无效重扫
               window.addEventListener("scroll", (ev) => {
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
-                if (t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
+                if (t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)')) {
                   if (document.querySelector("[data-radix-popper-content-wrapper]")) {
                     scheduleStalePopupCleanup("sidebar-scroll", null);
                   }
@@ -7101,7 +7517,7 @@
               let clickSyncTimer = 0;
               window.addEventListener("click", (ev) => {
                 const t = ev.target && ev.target.nodeType === 1 ? ev.target : null;
-                const inSidebarClick = Boolean(t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]'));
+                const inSidebarClick = Boolean(t && t.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)'));
                 const inPureContentClick = Boolean(
                   t &&
                   !inSidebarClick &&
@@ -7171,9 +7587,9 @@
               // 覆盖右上角控件带黑底、传统顶栏、侧栏文件夹、输入框涂鸦、主页 Hero 与直达对话页（气泡/头像/步骤日志），就绪后即刻断开（待机零开销）。
               (() => {
                 const MAX_HYDRATE_MS = 20000;
-                const SIDEBAR_QUERY_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]';
+                const SIDEBAR_QUERY_SEL = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)';
                 const COMPOSER_CARD_SEL = '.surface-composer > .surface-composer-card, [data-testid="agent-input-box"] [class~="bg-card-border"] > [class~="bg-card"], [data-testid="agent-input-box"] > div[class~="bg-card"]';
-                const RIGHT_CTRL_BTN_SEL = '[aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i]';
+                const RIGHT_CTRL_BTN_SEL = '[data-shittim-right-ctrl-btn="1"], [aria-label*="Side Panel" i], [title*="Side Panel" i], [data-tooltip*="Side Panel" i], [aria-label*="侧边面板"], [data-testid*="side-panel" i], [data-testid*="right-panel" i], [aria-label*="Maximize" i], [title*="Maximize" i], [aria-label*="Restore" i], [title*="Restore" i]';
                 const RIGHT_CTRL_HOST_SEL = '[data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], [data-main-content-header], [data-testid="pane-titlebar-toolbar"]';
 
                 let startAt = 0;
@@ -7197,7 +7613,7 @@
                   const needBgCheck = Boolean(curCfg && curCfg.mode !== "off");
                   const vw = window.innerWidth || 1;
                   const boundarySel =
-                    '.agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
+                    '.agy-shell, .agy-inset-shell, [data-tiling-pane], [data-pane-id], [data-main-content-body], [data-side-panel-body], .animate-overview-panel, [data-shittim-topbar="1"], [data-shittim-topbar-host="1"], [data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-radix-popper-content-wrapper]';
                   const isUncleanTopRightEl = (el) => {
                     if (!el || el.nodeType !== 1 || !el.isConnected) return false;
                     if (el.id === "shittim-arona-bg-layer" || (el.id && el.id.startsWith("shittim-"))) return false;
@@ -7289,7 +7705,7 @@
                       (hasTaggedHeader && Array.from(sidebarEl.querySelectorAll("svg")).some((svg) => {
                         if (svg.closest('[data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-shittim-section-header="1"], [data-shittim-folder-icon="1"]')) return false;
                         const btn = svg.closest("button, a, [role='button']");
-                        if (btn && /new\s+(conversation|chat)/i.test((btn.getAttribute("aria-label") || btn.textContent || "").trim())) return false;
+                        if (btn && (btn.getAttribute("data-shittim-new-conv") === "1" || /new\s+(conversation|chat)/i.test((btn.getAttribute("aria-label") || btn.textContent || "").trim()))) return false;
                         const sr = svg.getBoundingClientRect();
                         return sr.width >= 11 && sr.width <= 24 && sr.height >= 11 && sr.height <= 24;
                       })))
@@ -7550,8 +7966,11 @@
                 const heroRoot = document.getElementById("root") || document.body;
                 if (!heroRoot || typeof MutationObserver !== "function") return;
                 let heroRaf = 0;
-                const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"], [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header';
-                const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], [data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], .animate-overview-panel, [data-side-panel-body], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
+                const ignoredZoneSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [data-side-panel-body], .animate-overview-panel, [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [id^="shittim-"], .shittim-composer-doodles, .shittim-menu-crayon-layer, .shittim-panel-crayon-peek, .shittim-gemini-header';
+                const chromeSkipTargetSel = '[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *), [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [data-radix-popper-content-wrapper], [role="article"], [data-testid="agent-input-box"], [id^="shittim-"]';
+                const editableZoneSel = 'textarea, input, [contenteditable="true"]';
+                const composerCardMountSel = '.surface-composer-card, [class~="bg-card"]';
+                const chromeMountSel = '[data-main-content-header], [data-testid="pane-titlebar-toolbar"], [data-testid="custom-window-controls"], [data-window-controls], [data-testid="legacy-window-controls-reserve"], .animate-overview-panel, [data-side-panel-body], [data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"], [data-shittim-right-ctrl-btn="1"], [aria-label*="Side Panel" i], [title*="Side Panel" i], [aria-label*="侧边面板"], [aria-label*="Maximize" i], [title*="Maximize" i]';
                 let chromeRaf = 0;
                 const scheduleChromeSync = () => {
                   if (chromeRaf) return;
@@ -7577,14 +7996,35 @@
                   let needSync = false;
                   let needChromeSync = false;
                   let needStepSync = false;
+                  // 单批局部缓存，避免 React 批量提交对同一目标/对话容器反复执行 closest 与全子树 querySelector
+                  const skipMdCache = new Map();
+                  const skipChromeCache = new Map();
+                  const ignoredCache = new Map();
+                  const editableCache = new Map();
+                  const inputBoxCache = new Map();
+                  const convAncestorCache = new Map();
+                  const convHasMsgsCache = new Map();
+                  let liveDoodlesMissing = null;
+
+                  const checkCachedClosest = (cache, el, sel) => {
+                    if (!el) return false;
+                    let v = cache.get(el);
+                    if (v === undefined) {
+                      v = Boolean(el.closest(sel));
+                      cache.set(el, v);
+                    }
+                    return v;
+                  };
+
                   for (let i = 0; i < mutations.length; i += 1) {
                     const m = mutations[i];
                     const tEl = m.target && m.target.nodeType === 1 ? m.target : (m.target && m.target.parentElement ? m.target.parentElement : null);
                     // AI 流式输出高频字符/Markdown 变更 O(1) 快速跳过
-                    if (tEl && tEl.closest('[data-markdown-root], .leading-relaxed, pre, code')) {
+                    if (checkCachedClosest(skipMdCache, tEl, '[data-markdown-root], .leading-relaxed, pre, code')) {
                       continue;
                     }
-                    if (!needChromeSync && m.addedNodes && m.addedNodes.length > 0 && (!tEl || !tEl.closest('[role="article"], [id^="shittim-"]'))) {
+                    // 前置过滤永不挂载顶栏/侧面板的内部区，杜绝侧栏滚动/弹窗期间反复扫描 chromeMountSel
+                    if (!needChromeSync && m.addedNodes && m.addedNodes.length > 0 && !checkCachedClosest(skipChromeCache, tEl, chromeSkipTargetSel)) {
                       for (let k = 0; k < m.addedNodes.length; k += 1) {
                         const an = m.addedNodes[k];
                         if (!an || an.nodeType !== 1) continue;
@@ -7595,9 +8035,58 @@
                         }
                       }
                     }
-                    if (tEl && tEl.closest(ignoredZoneSel)) continue;
-                    const convAncestor = tEl ? tEl.closest('[data-testid="conversation-view"]') : null;
-                    if (convAncestor && convAncestor.querySelector('[role="article"], [data-testid="user-input-step"], [data-markdown-root]')) {
+                    if (checkCachedClosest(ignoredCache, tEl, ignoredZoneSel)) continue;
+                    // 输入区精确过滤：打字 characterData 与可编辑节点内变更 100% 跳过，同时完整保留整卡卸载与异步挂载 bg-card 的涂鸦补挂
+                    if (checkCachedClosest(editableCache, tEl, editableZoneSel)) continue;
+                    if (checkCachedClosest(inputBoxCache, tEl, '[data-testid="agent-input-box"]')) {
+                      if (m.type === "characterData") continue;
+                      if (!needSync && m.removedNodes && m.removedNodes.length > 0) {
+                        for (let r = 0; r < m.removedNodes.length; r += 1) {
+                          const rn = m.removedNodes[r];
+                          if (!rn || rn.nodeType !== 1) continue;
+                          if ((rn.matches && rn.matches(".shittim-composer-doodles")) || (rn.querySelector && rn.querySelector(".shittim-composer-doodles"))) {
+                            needSync = true;
+                            break;
+                          }
+                        }
+                      }
+                      if (!needSync && m.addedNodes && m.addedNodes.length > 0) {
+                        if (liveDoodlesMissing === null) {
+                          liveDoodlesMissing = !document.querySelector(".shittim-composer-doodles");
+                        }
+                        if (liveDoodlesMissing) {
+                          for (let k = 0; k < m.addedNodes.length; k += 1) {
+                            const an = m.addedNodes[k];
+                            if (!an || an.nodeType !== 1) continue;
+                            if ((an.matches && an.matches(composerCardMountSel)) || (an.querySelector && an.querySelector(composerCardMountSel))) {
+                              needSync = true;
+                              break;
+                            }
+                          }
+                        }
+                      }
+                      if (needSync) break;
+                      continue;
+                    }
+                    let convAncestor = null;
+                    if (tEl) {
+                      if (convAncestorCache.has(tEl)) {
+                        convAncestor = convAncestorCache.get(tEl);
+                      } else {
+                        convAncestor = tEl.closest('[data-testid="conversation-view"]');
+                        convAncestorCache.set(tEl, convAncestor);
+                      }
+                    }
+                    let convHasMsgs = false;
+                    if (convAncestor) {
+                      if (convHasMsgsCache.has(convAncestor)) {
+                        convHasMsgs = convHasMsgsCache.get(convAncestor);
+                      } else {
+                        convHasMsgs = Boolean(convAncestor.querySelector('[role="article"], [data-testid="user-input-step"], [data-markdown-root]'));
+                        convHasMsgsCache.set(convAncestor, convHasMsgs);
+                      }
+                    }
+                    if (convAncestor && convHasMsgs) {
                       if (!needStepSync && m.addedNodes && m.addedNodes.length > 0) {
                         for (let k = 0; k < m.addedNodes.length; k += 1) {
                           const an = m.addedNodes[k];
@@ -7659,13 +8148,46 @@
                     if (active && curCfg && curCfg.showComposerDoodles !== false && curCfg.composerDecorUrl && !document.querySelector(".shittim-composer-doodles")) {
                       syncComposerDoodles(true, curCfg.composerDecorUrl);
                     }
-                    const sbNow = document.querySelector('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"][aria-label="Sidebar"]');
-                    if (active && sbNow && sbNow.getBoundingClientRect().width >= 100 && (sbNow.getAttribute("data-shittim-sidebar") !== "1" || sbNow.dataset.shittimFolderObserved !== "1")) {
+                    const sbNow = document.querySelector('[data-testid="conversation-list-sidebar"], [data-testid="settings-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)');
+                    if (active && sbNow && (sbNow.getAttribute("data-shittim-sidebar") !== "1" || sbNow.dataset.shittimFolderObserved !== "1") && sbNow.getBoundingClientRect().width >= 100) {
                       scheduleApply(true);
                     }
                   });
                 });
                 homeObs.observe(heroRoot, { childList: true, subtree: true, characterData: true });
+
+                // 监听宿主多语言切换（<html lang/dir> 变更或整页文案刷新）：瞬时同步顶栏/右上角按钮并重扫侧栏
+                if (document.documentElement) {
+                  let localeRescanTimerA = 0;
+                  let localeRescanTimerB = 0;
+                  const triggerLocaleRescan = () => {
+                    if (typeof window.__shittimSyncTopbarControls === "function") {
+                      window.__shittimSyncTopbarControls();
+                    }
+                    scheduleApply(true);
+                    clearTimeout(localeRescanTimerA);
+                    clearTimeout(localeRescanTimerB);
+                    localeRescanTimerA = setTimeout(() => {
+                      if (typeof window.__shittimSyncTopbarControls === "function") {
+                        window.__shittimSyncTopbarControls();
+                      }
+                      scheduleApply(true);
+                    }, 120);
+                    localeRescanTimerB = setTimeout(() => {
+                      if (typeof window.__shittimSyncTopbarControls === "function") {
+                        window.__shittimSyncTopbarControls();
+                      }
+                      scheduleApply(true);
+                    }, 480);
+                  };
+                  const langObs = new MutationObserver(() => {
+                    triggerLocaleRescan();
+                  });
+                  langObs.observe(document.documentElement, {
+                    attributes: true,
+                    attributeFilter: ["lang", "dir"]
+                  });
+                }
               })();
 
               let lastPointerTarget = null;
@@ -7676,7 +8198,7 @@
                 if (targetEl.closest('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) {
                   return;
                 }
-                if (targetEl.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"][aria-label="Sidebar"]')) {
+                if (targetEl.closest('[data-shittim-sidebar="1"], [data-testid="conversation-list-sidebar"], div[role="navigation"]:not([role="dialog"] *):not([role="menu"] *):not([role="listbox"] *):not([data-testid="conversation-view"] *)')) {
                   lastPointerInSidebar = true;
                   clearStalePopupMarks();
                 } else {

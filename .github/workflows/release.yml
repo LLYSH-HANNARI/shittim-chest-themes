@@ -94,8 +94,37 @@ jobs:
           name: bin-${{ matrix.asset_name }}
           path: dist-release/${{ matrix.asset_name }}
 
+  build-codex-launcher:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Run Codex launcher unit tests
+        run: cargo test --manifest-path adapters/codex/launcher/Cargo.toml
+
+      - name: Build Codex standalone Windows launcher
+        run: cargo build --release --manifest-path adapters/codex/launcher/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Stage Codex release binary
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          cp "adapters/codex/launcher/target/x86_64-pc-windows-msvc/release/codex-shittim-chest.exe" "dist-release/codex-shittim-chest-win-x64.exe"
+
+      - name: Upload Codex binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bin-codex-shittim-chest-win-x64.exe
+          path: dist-release/codex-shittim-chest-win-x64.exe
+
   publish-release:
-    needs: [package-runtime, build-binaries]
+    needs: [package-runtime, build-binaries, build-codex-launcher]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -129,3 +158,4 @@ jobs:
             dist-release/ag-shittim-chest-macos-arm64
             dist-release/ag-shittim-chest-macos-x64
             dist-release/ag-shittim-chest-linux-x64
+            dist-release/codex-shittim-chest-win-x64.exe

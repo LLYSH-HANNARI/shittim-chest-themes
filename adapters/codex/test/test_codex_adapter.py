@@ -204,6 +204,12 @@ class TestAssetsAndEngineContracts(unittest.TestCase):
         self.assertIn("WE ARE THE KOAN OF JERICHO", boot_txt)
         self.assertNotIn("ESC / CLICK TO SKIP", boot_txt)
 
+        ico_path = ADAPTER_DIR / "assets" / "shittim-codex.ico"
+        self.assertTrue(ico_path.is_file(), "shittim-codex.ico must exist for shortcut and EXE icon")
+        ico_head = ico_path.read_bytes()[:6]
+        self.assertEqual(ico_head[:4], b"\x00\x00\x01\x00", "ICO header must be valid Windows icon")
+        self.assertGreaterEqual(int.from_bytes(ico_head[4:6], "little"), 4, "ICO should contain multiple sizes")
+
 
 if __name__ == "__main__":
     unittest.main()

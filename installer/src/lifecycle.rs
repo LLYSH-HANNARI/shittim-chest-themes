@@ -1,14 +1,19 @@
-use crate::asar::AsarArchive;
-use crate::patcher::{inspect_asar, patch_asar_in_place, sha256_bytes, write_asar_safely};
-use crate::paths::{detect_asar_path, gemini_config_dir, plugin_root, spawn_detached_executable, PLUGIN_ID};
+use crate::asar::AsarFileReader;
+use crate::patcher::{
+    apply_staged_asar_file, inspect_asar_with_options, is_overlay_patched, patch_asar_in_place,
+};
+use crate::paths::{
+    detect_asar_path, gemini_config_dir, plugin_root, spawn_detached_executable, wait_for_pid_exit,
+    PLUGIN_ID,
+};
 use crate::plugin::{read_state, write_state};
-use anyhow::{Context, Result};
-use std::fs;
+use anyhow::Result;
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(target_os = "windows")]
 use crate::paths::CREATE_NO_WINDOW;
@@ -72,7 +77,7 @@ pub fn handle_hook_session_start(explicit_asar: Option<&Path>) -> Result<()> {
         return Ok(());
     }
 
-    let Ok(info) = inspect_asar(&asar_path) else {
+    let Ok(info) = inspect_asar_with_options(&asar_path, false) else {
         println!("{{}}");
         return Ok(());
     };
@@ -112,6 +117,88 @@ pub fn handle_hook_session_start(explicit_asar: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WatchProbeOutcome {
+    Continue,
+    AlreadyPatched,
+    ReadyToPatch,
+}
+
+/// 单轮独立块作用域探测：同句柄校验头/全节点边界/流式哈希与字节数，确认后在退出前释放读句柄防 Windows 自锁
+fn watch_update_probe_step(
+    asar_path: &Path,
+    old_hash: &str,
+    prev_valid_hash: &mut Option<String>,
+    last_unchanged_meta: &mut Option<(u64, SystemTime)>,
+) -> WatchProbeOutcome {
+    let Ok(meta) = fs::metadata(asar_path) else {
+        *prev_valid_hash = None;
+        *last_unchanged_meta = None;
+        return WatchProbeOutcome::Continue;
+    };
+    if prev_valid_hash.is_none() {
+        // 仅当 modified() 成功时允许元数据短路，避免缺失时间戳导致误跳过
+        if let Ok(mtime) = meta.modified() {
+            if *last_unchanged_meta == Some((meta.len(), mtime)) {
+                return WatchProbeOutcome::Continue;
+            }
+        }
+    }
+
+    let Ok(file) = File::open(asar_path) else {
+        *prev_valid_hash = None;
+        return WatchProbeOutcome::Continue;
+    };
+    let Ok(handle_meta) = file.metadata() else {
+        *prev_valid_hash = None;
+        return WatchProbeOutcome::Continue;
+    };
+    let file_len = handle_meta.len();
+    let handle_mtime = handle_meta.modified().ok();
+
+    let Ok(mut reader) = AsarFileReader::from_file(file) else {
+        *prev_valid_hash = None;
+        return WatchProbeOutcome::Continue;
+    };
+    if reader.validate_all_bounds().is_err() {
+        *prev_valid_hash = None;
+        return WatchProbeOutcome::Continue;
+    }
+
+    let Ok((cur_hash, hashed_bytes)) = reader.sha256_all() else {
+        *prev_valid_hash = None;
+        return WatchProbeOutcome::Continue;
+    };
+    // 强校验流式读入字节数等于初始文件长度，防范并发更新写入 TOCTOU
+    if hashed_bytes != file_len {
+        *prev_valid_hash = None;
+        return WatchProbeOutcome::Continue;
+    }
+
+    if cur_hash.eq_ignore_ascii_case(old_hash) {
+        *prev_valid_hash = None;
+        *last_unchanged_meta = handle_mtime.map(|m| (file_len, m));
+        return WatchProbeOutcome::Continue;
+    }
+    *last_unchanged_meta = None;
+
+    if prev_valid_hash.as_deref() != Some(cur_hash.as_str()) {
+        *prev_valid_hash = Some(cur_hash);
+        return WatchProbeOutcome::Continue;
+    }
+
+    // 双轮同哈希确认后，直接用当前句柄读取 overlay 判重，避免二次开包
+    if let Ok(Some(overlay)) = reader.read_file("dist/loadingOverlay.js") {
+        if is_overlay_patched(&overlay) {
+            return WatchProbeOutcome::AlreadyPatched;
+        }
+    }
+
+    // 显式释放读句柄，杜绝 Windows 同进程调用 patch_asar_in_place 时触发 ERROR_SHARING_VIOLATION (32)
+    drop(reader);
+    WatchProbeOutcome::ReadyToPatch
+}
+
 /// 官方 quitAndInstall 接力监听：等待官方安装程序写入新版 app.asar 后第一时间自动就地重注入
 pub fn handle_watch_update(
     asar_path: &Path,
@@ -120,51 +207,21 @@ pub fn handle_watch_update(
     timeout_secs: u64,
 ) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(timeout_secs.max(30));
-    let mut consecutive_valid = 0u8;
-    let mut last_unchanged_meta: Option<(u64, Option<std::time::SystemTime>)> = None;
+    let mut prev_valid_hash: Option<String> = None;
+    let mut last_unchanged_meta: Option<(u64, SystemTime)> = None;
 
     while Instant::now() < deadline {
         thread::sleep(Duration::from_millis(500));
 
-        let Ok(meta) = fs::metadata(asar_path) else {
-            consecutive_valid = 0;
-            last_unchanged_meta = None;
-            continue;
-        };
-        let meta_sig = (meta.len(), meta.modified().ok());
-        if consecutive_valid == 0 && last_unchanged_meta.as_ref() == Some(&meta_sig) {
-            continue;
-        }
-
-        let Ok(raw) = fs::read(asar_path) else {
-            consecutive_valid = 0;
-            continue;
-        };
-        let cur_hash = sha256_bytes(&raw);
-        if cur_hash == old_hash {
-            consecutive_valid = 0;
-            last_unchanged_meta = Some(meta_sig);
-            continue;
-        }
-        last_unchanged_meta = None;
-        let Ok(archive) = AsarArchive::parse(&raw) else {
-            consecutive_valid = 0;
-            continue;
-        };
-        if archive.validate_all_bounds().is_err() {
-            consecutive_valid = 0;
-            continue;
-        }
-
-        consecutive_valid += 1;
-        if consecutive_valid < 2 {
-            continue;
-        }
-
-        if let Ok(info) = inspect_asar(asar_path) {
-            if info.patched {
-                return Ok(());
-            }
+        match watch_update_probe_step(
+            asar_path,
+            old_hash,
+            &mut prev_valid_hash,
+            &mut last_unchanged_meta,
+        ) {
+            WatchProbeOutcome::Continue => continue,
+            WatchProbeOutcome::AlreadyPatched => return Ok(()),
+            WatchProbeOutcome::ReadyToPatch => {}
         }
 
         if let Ok(root) = plugin_root() {
@@ -188,29 +245,6 @@ pub fn handle_watch_update(
     Ok(())
 }
 
-fn is_pid_alive(pid: u32) -> bool {
-    #[cfg(windows)]
-    {
-        if let Ok(out) = Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-        {
-            let text = String::from_utf8_lossy(&out.stdout);
-            return text.contains(&pid.to_string());
-        }
-        false
-    }
-    #[cfg(unix)]
-    {
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-}
-
 /// 重启延迟原子替换：等待旧 Antigravity 退出释放文件锁 -> 替换 staged app.asar 与新二进制 -> 重新拉起 Antigravity
 pub fn handle_deferred_swap(
     target_asar: &Path,
@@ -222,31 +256,21 @@ pub fn handle_deferred_swap(
     pid: Option<u32>,
 ) -> Result<()> {
     if let Some(p) = pid {
-        let wait_deadline = Instant::now() + Duration::from_secs(15);
-        while Instant::now() < wait_deadline && is_pid_alive(p) {
-            thread::sleep(Duration::from_millis(250));
-        }
+        let _ = wait_for_pid_exit(p, Duration::from_secs(15));
     } else {
         thread::sleep(Duration::from_millis(1000));
     }
 
-    // 1. 替换 staged app.asar
+    // 1. 流式替换 staged app.asar（跨卷免疫 ERROR_NOT_SAME_DEVICE，成功前绝不删除 staged）
     if let Some(staged) = staged_asar {
         if staged.exists() {
-            let bytes = fs::read(staged)
-                .with_context(|| format!("读取 staged ASAR {} 失败", staged.display()))?;
-            for attempt in 0..10 {
-                if write_asar_safely(target_asar, &bytes).is_ok() {
-                    let _ = fs::remove_file(staged);
-                    if let Ok(root) = plugin_root() {
-                        let mut state = read_state(&root);
-                        state.last_repaired_fingerprint = Some(sha256_bytes(&bytes));
-                        let _ = write_state(&root, &state);
-                    }
-                    break;
-                }
-                if attempt < 9 {
-                    thread::sleep(Duration::from_millis(350));
+            if let Ok(sha256) =
+                apply_staged_asar_file(target_asar, staged, 10, Duration::from_millis(350))
+            {
+                if let Ok(root) = plugin_root() {
+                    let mut state = read_state(&root);
+                    state.last_repaired_fingerprint = Some(sha256);
+                    let _ = write_state(&root, &state);
                 }
             }
         }
@@ -330,6 +354,112 @@ mod tests {
         )
         .unwrap();
         assert!(!is_plugin_legitimately_installed_in(&root, &cfg_dir));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn watch_update_probe_handles_truncated_old_hash_double_pass_and_release() {
+        let base = std::env::temp_dir().join(format!(
+            "shittim_watch_probe_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+
+        let old_raw = crate::asar::tests::build_test_asar(&[
+            ("package.json", br#"{"version":"2.38.0"}"# as &[u8]),
+            (
+                "dist/loadingOverlay.js",
+                b"exports.attachLoadingOverlay = function() { return 'old'; };",
+            ),
+        ]);
+        let new_raw = crate::asar::tests::build_test_asar(&[
+            ("package.json", br#"{"version":"2.39.0"}"# as &[u8]),
+            (
+                "dist/loadingOverlay.js",
+                b"exports.attachLoadingOverlay = function() { return 'new'; };",
+            ),
+        ]);
+        let old_hash_upper = crate::patcher::sha256_bytes(&old_raw).to_ascii_uppercase();
+        let asar_path = base.join("app.asar");
+        fs::write(&asar_path, &old_raw).unwrap();
+
+        let mut prev_valid_hash: Option<String> = None;
+        let mut last_unchanged_meta: Option<(u64, SystemTime)> = None;
+
+        // 1. 大小写不敏感命中 old_hash，写入 last_unchanged_meta 且 prev_valid_hash 为 None
+        assert_eq!(
+            watch_update_probe_step(
+                &asar_path,
+                &old_hash_upper,
+                &mut prev_valid_hash,
+                &mut last_unchanged_meta
+            ),
+            WatchProbeOutcome::Continue
+        );
+        assert!(prev_valid_hash.is_none());
+        assert!(last_unchanged_meta.is_some());
+
+        // 2. 写入半截截断 ASAR，必须重置 prev_valid_hash 且不误放行
+        fs::write(&asar_path, &new_raw[..new_raw.len() - 10]).unwrap();
+        assert_eq!(
+            watch_update_probe_step(
+                &asar_path,
+                &old_hash_upper,
+                &mut prev_valid_hash,
+                &mut last_unchanged_meta
+            ),
+            WatchProbeOutcome::Continue
+        );
+        assert!(prev_valid_hash.is_none());
+
+        // 3. 写入完整新版 ASAR：首轮记录哈希 Continue，次轮同哈希确认 ReadyToPatch
+        fs::write(&asar_path, &new_raw).unwrap();
+        assert_eq!(
+            watch_update_probe_step(
+                &asar_path,
+                &old_hash_upper,
+                &mut prev_valid_hash,
+                &mut last_unchanged_meta
+            ),
+            WatchProbeOutcome::Continue
+        );
+        assert!(prev_valid_hash.is_some());
+        assert_eq!(
+            watch_update_probe_step(
+                &asar_path,
+                &old_hash_upper,
+                &mut prev_valid_hash,
+                &mut last_unchanged_meta
+            ),
+            WatchProbeOutcome::ReadyToPatch
+        );
+
+        // 4. 读句柄已释放，Windows 下立即就地 patch 不触发 ERROR_SHARING_VIOLATION
+        let report = patch_asar_in_place(&asar_path).unwrap();
+        assert!(!report.patched_files.is_empty());
+
+        // 5. 已注入后两轮探测返回 AlreadyPatched
+        prev_valid_hash = None;
+        assert_eq!(
+            watch_update_probe_step(
+                &asar_path,
+                &old_hash_upper,
+                &mut prev_valid_hash,
+                &mut last_unchanged_meta
+            ),
+            WatchProbeOutcome::Continue
+        );
+        assert_eq!(
+            watch_update_probe_step(
+                &asar_path,
+                &old_hash_upper,
+                &mut prev_valid_hash,
+                &mut last_unchanged_meta
+            ),
+            WatchProbeOutcome::AlreadyPatched
+        );
 
         let _ = fs::remove_dir_all(&base);
     }
