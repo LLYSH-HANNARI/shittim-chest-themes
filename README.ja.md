@@ -37,9 +37,9 @@
 
 | クライアント | 昼 · アロナの青空教室 | 夜 · プラナの星夜教室 |
 | --- | --- | --- |
-| **Antigravity 2.0** | ![Antigravity 昼](docs/previews/antigravity-day.png) | ![Antigravity 夜](docs/previews/antigravity-night.png) |
-| **OpenAI Codex** | ![Codex 昼](docs/previews/codex-day.png) | ![Codex 夜](docs/previews/codex-night.png) |
-| **DeepSeek Harness** | ![DeepSeek Harness 昼](docs/previews/dsh-day.png) | ![DeepSeek Harness 夜](docs/previews/dsh-night.png) |
+| **Antigravity 2.0** | ![Antigravity 昼](previews/antigravity-day.png) | ![Antigravity 夜](previews/antigravity-night.png) |
+| **OpenAI Codex** | ![Codex 昼](previews/codex-day.png) | ![Codex 夜](previews/codex-night.png) |
+| **DeepSeek Harness** | ![DeepSeek Harness 昼](previews/dsh-day.png) | ![DeepSeek Harness 夜](previews/dsh-night.png) |
 
 ---
 

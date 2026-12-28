@@ -37,9 +37,9 @@
 
 | 客户端 | 白天 · 阿罗娜晴空教室 | 黑夜 · 普拉娜星夜教室 |
 | --- | --- | --- |
-| **Antigravity 2.0** | ![Antigravity 白天](docs/previews/antigravity-day.png) | ![Antigravity 黑夜](docs/previews/antigravity-night.png) |
-| **OpenAI Codex** | ![Codex 白天](docs/previews/codex-day.png) | ![Codex 黑夜](docs/previews/codex-night.png) |
-| **DeepSeek Harness** | ![DeepSeek Harness 白天](docs/previews/dsh-day.png) | ![DeepSeek Harness 黑夜](docs/previews/dsh-night.png) |
+| **Antigravity 2.0** | ![Antigravity 白天](previews/antigravity-day.png) | ![Antigravity 黑夜](previews/antigravity-night.png) |
+| **OpenAI Codex** | ![Codex 白天](previews/codex-day.png) | ![Codex 黑夜](previews/codex-night.png) |
+| **DeepSeek Harness** | ![DeepSeek Harness 白天](previews/dsh-day.png) | ![DeepSeek Harness 黑夜](previews/dsh-night.png) |
 
 ---
 

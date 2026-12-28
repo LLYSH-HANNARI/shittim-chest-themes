@@ -37,9 +37,9 @@
 
 | Client | Day · Arona's Daylight Classroom | Night · Plana's Starlight Classroom |
 | --- | --- | --- |
-| **Antigravity 2.0** | ![Antigravity Day](docs/previews/antigravity-day.png) | ![Antigravity Night](docs/previews/antigravity-night.png) |
-| **OpenAI Codex** | ![Codex Day](docs/previews/codex-day.png) | ![Codex Night](docs/previews/codex-night.png) |
-| **DeepSeek Harness** | ![DeepSeek Harness Day](docs/previews/dsh-day.png) | ![DeepSeek Harness Night](docs/previews/dsh-night.png) |
+| **Antigravity 2.0** | ![Antigravity Day](previews/antigravity-day.png) | ![Antigravity Night](previews/antigravity-night.png) |
+| **OpenAI Codex** | ![Codex Day](previews/codex-day.png) | ![Codex Night](previews/codex-night.png) |
+| **DeepSeek Harness** | ![DeepSeek Harness Day](previews/dsh-day.png) | ![DeepSeek Harness Night](previews/dsh-night.png) |
 
 ---
 
