@@ -625,19 +625,39 @@ mod win_proc {
     }
 }
 
-/// 高速跨平台进程存活检测（Windows 走内核句柄与权限错误区分，非 Windows 保留 kill -0）
+/// 高速跨平台进程存活检测（Windows 走内核句柄与权限错误区分，Linux 走 /proc 排除僵尸进程，macOS 走 kill -0）
 pub fn is_process_pid_alive_fast(pid: u32) -> bool {
     #[cfg(windows)]
     {
         win_proc::is_process_pid_alive_fast(pid)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        if pid == 0 {
+            return false;
+        }
+        let stat_path = format!("/proc/{pid}/stat");
+        match std::fs::read_to_string(&stat_path) {
+            Ok(content) => {
+                // /proc/<pid>/stat 格式为 "<pid> (<comm>) <state> ..."，进程名可能含括号与空格，取最后一个 ')'
+                let state = content
+                    .rfind(')')
+                    .and_then(|idx| content[idx + 1..].trim_start().chars().next());
+                !matches!(state, Some('Z' | 'X' | 'x'))
+            }
+            Err(_) => false,
+        }
+    }
+    #[cfg(all(not(windows), not(target_os = "linux")))]
     {
         if pid == 0 {
             return false;
         }
         Command::new("kill")
             .args(["-0", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .status()
             .map(|s| s.success())
             .unwrap_or(false)
@@ -889,37 +909,42 @@ mod tests {
 
     #[test]
     fn safe_plugin_dir_guard_rejects_roots_and_traversal() {
+        let test_home = if cfg!(windows) {
+            PathBuf::from(r"C:\Users\test")
+        } else {
+            PathBuf::from("/home/test")
+        };
+        let plugins_dir = test_home.join(".gemini").join("config").join("plugins");
+        let traversal_dir = plugins_dir.join("..").join(PLUGIN_ID);
+        let valid_plugin_dir = plugins_dir.join(PLUGIN_ID);
+
         assert!(!is_safe_plugin_dir_to_delete(Path::new("")));
         assert!(!is_safe_plugin_dir_to_delete(Path::new("/")));
         assert!(!is_safe_plugin_dir_to_delete(Path::new("C:\\")));
-        assert!(!is_safe_plugin_dir_to_delete(Path::new(
-            "C:\\Users\\test\\.gemini\\config\\plugins"
-        )));
-        assert!(!is_safe_plugin_dir_to_delete(Path::new(
-            "C:\\Users\\test\\.gemini\\config\\plugins\\..\\antigravity-shittim-chest"
-        )));
+        assert!(!is_safe_plugin_dir_to_delete(&plugins_dir));
+        assert!(!is_safe_plugin_dir_to_delete(&traversal_dir));
         if let Some(home) = dirs::home_dir() {
             assert!(!is_safe_plugin_dir_to_delete(&home));
         }
-        assert!(is_safe_plugin_dir_to_delete(Path::new(
-            "C:\\Users\\test\\.gemini\\config\\plugins\\antigravity-shittim-chest"
-        )));
+        assert!(is_safe_plugin_dir_to_delete(&valid_plugin_dir));
     }
 
     #[test]
     fn delete_guard_blocks_parent_and_other_plugins() {
-        assert!(is_safe_plugin_dir_to_delete(Path::new(
-            r"C:\Users\Test\.gemini\config\plugins\antigravity-shittim-chest"
-        )));
-        assert!(!is_safe_plugin_dir_to_delete(Path::new(
-            r"C:\Users\Test\.gemini\config\plugins"
-        )));
-        assert!(!is_safe_plugin_dir_to_delete(Path::new(
-            r"C:\Users\Test\.gemini\config\plugins\antigravity-effort-slider"
-        )));
-        assert!(!is_safe_plugin_dir_to_delete(Path::new(
-            r"C:\Users\Test\.gemini\config\plugins\codex-effort-slider"
-        )));
+        let plugins_dir = if cfg!(windows) {
+            PathBuf::from(r"C:\Users\Test\.gemini\config\plugins")
+        } else {
+            PathBuf::from("/home/test/.gemini/config/plugins")
+        };
+
+        assert!(is_safe_plugin_dir_to_delete(&plugins_dir.join(PLUGIN_ID)));
+        assert!(!is_safe_plugin_dir_to_delete(&plugins_dir));
+        assert!(!is_safe_plugin_dir_to_delete(
+            &plugins_dir.join("antigravity-effort-slider")
+        ));
+        assert!(!is_safe_plugin_dir_to_delete(
+            &plugins_dir.join("codex-effort-slider")
+        ));
     }
 
     #[test]
@@ -934,7 +959,7 @@ mod tests {
             assert_eq!(win_proc::clamp_wait_timeout_ms(Duration::from_millis(1500)), 1500);
         }
 
-        // 派生瞬时退出的子进程，验证内核等待瞬时返回 true（不等待整个 5s 超时）
+        // 派生瞬时退出的子进程，验证等待函数及时返回 true（Unix 下由后台线程回收防僵尸态阻塞 kill -0）
         #[cfg(windows)]
         let mut child = Command::new("cmd")
             .args(["/C", "exit", "0"])
@@ -945,7 +970,8 @@ mod tests {
             .spawn()
             .unwrap();
         #[cfg(not(windows))]
-        let mut child = Command::new("true")
+        let mut child = Command::new("sh")
+            .args(["-c", "sleep 0.05"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -953,10 +979,19 @@ mod tests {
             .unwrap();
 
         let child_pid = child.id();
+        #[cfg(not(windows))]
+        let reaper = std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+
         let start = std::time::Instant::now();
         let exited = wait_for_pid_exit(child_pid, Duration::from_secs(5));
         let elapsed = start.elapsed();
+
+        #[cfg(windows)]
         let _ = child.wait();
+        #[cfg(not(windows))]
+        let _ = reaper.join();
 
         assert!(exited, "已退出子进程应立即触发退出信号");
         assert!(
