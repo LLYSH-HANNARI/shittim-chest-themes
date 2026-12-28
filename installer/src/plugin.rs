@@ -11,7 +11,7 @@ use zip::ZipArchive;
 /// 编译期内嵌的离线运行时包（构建时由 package-runtime.mjs 生成）
 pub const EMBEDDED_RUNTIME_ZIP: &[u8] = include_bytes!(env!("SHITTIM_RUNTIME_ZIP_PATH"));
 pub const DEFAULT_VERSION: &str = "1.8.3";
-pub const REPO_URL: &str = "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation";
+pub const REPO_URL: &str = "https://github.com/LLYSH-HANNARI/shittim-chest-themes";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

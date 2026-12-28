@@ -1,5 +1,9 @@
 # 什亭之匣 · Shittim Chest
 
+<p align="center">
+  <b>简体中文</b> &nbsp;|&nbsp; <a href="README.ja.md">日本語</a> &nbsp;|&nbsp; <a href="README.en.md">English</a>
+</p>
+
 > 欢迎回到夏莱，老师。
 > 这是一个面向 **Antigravity**、**DeepSeek Harness** 与 **ChatGPT / Codex 桌面端** 的纯本地《蔚蓝档案》主题美化项目——白天由阿罗娜值守海蓝教室，入夜自动切给普拉娜的星空与微光。
 
@@ -8,13 +12,14 @@
 
 ---
 
-## 支持哪三端？先选你正在用的软件
+## 支持哪些客户端与配套生态？
 
-| 客户端 | 当前状态 | 适配方式 | 上手入口 |
+| 项目 / 客户端 | 当前状态 | 适配方式 | 上手入口 |
 | --- | --- | --- | --- |
-| **Antigravity 桌面端** | 主力维护 · 支持 `2.x` – `2.42.0` | 一键安装包 + 后台静默更新 | [下方直接安装](#antigravity-快速上手) |
+| **Antigravity 桌面端** | 主力维护 · 支持 `2.x` – `2.43.x` | 一键安装包 + 后台静默更新 | [下方直接安装](#antigravity-快速上手) |
 | **DeepSeek Harness** | 原生插件 · `v0.8.0` | 官方插件页 / `npm` 安装，零改包 | [查看 DSH 指南](adapters/dsh/README.md) |
 | **ChatGPT / Codex 桌面端** | 零改包版 · 已合入主线 | 独立快捷方式拉起，零改商店原版文件 | [查看 Codex 指南](adapters/codex/README.md) |
+| **什亭额度挂件（配套桌面应用）** | 独立开源 · 昼夜联动 | 多端额度总览 + Spine 实时互动 + 自动换班 | [前往挂件仓库](https://github.com/LLYSH-HANNARI/shittim-quota-widget) |
 
 ---
 
@@ -24,7 +29,17 @@
 - **日夜双人格教室**：默认跟随客户端明暗自动在阿罗娜与普拉娜之间切换，也可以手动固定白天或黑夜教室。
 - **整套 UI 统一换肤**：半透明分层玻璃侧栏、斜切文件夹与按钮、吸顶标题防穿透遮罩、对话头像光环、输入框手绘蜡笔涂鸦，以及菜单里的随机小猫贴纸。
 - **蔚蓝档案鼠标特效**：点击扩散圆环、碎片爆发与光标拖尾，鼠标停下来时自动静默不耗资源。
-- **桌面挂件联动**：如果你同时在用独立桌面版 [**什亭额度挂件**](https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget)，设置面板会自动识别它的运行状态和版本号，支持日夜自动同步与角色/显示模式快捷切换。
+- **桌面挂件联动**：如果你同时在用独立桌面版 [**什亭额度挂件**](https://github.com/LLYSH-HANNARI/shittim-quota-widget)，设置面板会自动识别它的运行状态和版本号，支持日夜自动同步与角色/显示模式快捷切换。
+
+---
+
+## 三端昼夜效果一览
+
+| 客户端 | 白天 · 阿罗娜晴空教室 | 黑夜 · 普拉娜星夜教室 |
+| --- | --- | --- |
+| **Antigravity 2.0** | ![Antigravity 白天](docs/previews/antigravity-day.png) | ![Antigravity 黑夜](docs/previews/antigravity-night.png) |
+| **OpenAI Codex** | ![Codex 白天](docs/previews/codex-day.png) | ![Codex 黑夜](docs/previews/codex-night.png) |
+| **DeepSeek Harness** | ![DeepSeek Harness 白天](docs/previews/dsh-day.png) | ![DeepSeek Harness 黑夜](docs/previews/dsh-night.png) |
 
 ---
 
@@ -32,7 +47,7 @@
 
 ### 1. 安装
 
-1. 前往 [**GitHub Releases**](https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/releases/latest) 下载对应系统的安装包：
+1. 前往 [**GitHub Releases**](https://github.com/LLYSH-HANNARI/shittim-chest-themes/releases/latest) 下载对应系统的安装包：
    - Windows：`ag-shittim-chest-win-x64.exe`
    - macOS：`ag-shittim-chest-macos-arm64` / `ag-shittim-chest-macos-x64`
    - Linux：`ag-shittim-chest-linux-x64`
@@ -108,16 +123,18 @@
 
 ---
 
-## 另外两端怎么装？
+## 配套客户端与生态扩展
 
 - **DeepSeek Harness**：完全不改客户端文件，在 DSH 插件页搜索或命令行安装 `dsh-skin-shittim-chest` 即可，详细步骤与排障见 [**DSH 适配指南**](adapters/dsh/README.md)。
 - **ChatGPT / Codex 桌面端**：专为 Windows 微软商店版设计的零改包方案，通过独立快捷方式启动、退出即 100% 恢复官方原版，详细说明见 [**Codex 适配指南**](adapters/codex/README.md)。
+- **什亭额度挂件（独立桌面应用）**：与本主题无缝联动的桌面实时额度与状态浮窗，支持多端额度总览、阿罗娜 / 普拉娜 Spine 实时互动及随前台窗口昼夜自动换班，开源地址与下载见 [**shittim-quota-widget**](https://github.com/LLYSH-HANNARI/shittim-quota-widget)。
 
 ---
 
-## 版权与合规声明
+## 版权与免责声明
 
-- 本项目为非商业性质的第三方开源粉丝项目，与 **Google / Antigravity**、**DeepSeek**、**OpenAI** 以及 **NEXON Games / Yostar** 无任何官方隶属、授权或赞助关系，不含任何付费与广告内容。
-- 本仓库原创代码采用 **MIT License** 开源，第三方组件许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
-- `core/assets/` 中涉及《蔚蓝档案》的角色立绘、背景与图标版权归原权利人所有，**不适用 MIT 协议**，仅限个人学习与本地非商业美化，禁止商用或单独提取再分发。
-- 如原版权方或权利人认为存在侵权内容，请通过 **GitHub Issues** 或联系 **`LLYSH_Official@outlook.com`** 告知，核实后将第一时间移除或替换。
+> [!IMPORTANT]
+> - **设计来源与致敬声明**：本项目的视觉美学、昼夜双人格教室主题及启动动画交互灵感，均致敬《蔚蓝档案》（Blue Archive）中的「什亭之匣 / A.R.O.N.A / P.L.A.N.A」世界观设定。本项目为非商业性质的第三方开源粉丝二次创作，与 **Google / Antigravity**、**DeepSeek**、**OpenAI** 以及 **NEXON Games / Yostar** 无任何官方隶属、授权或赞助关系，不含任何付费与广告内容。
+> - **无官方专有源码**：本项目所有客户端逻辑、逆向拦截中间件与物理动画引擎均由作者自主独立设计与编写，不包含上述公司的任何官方闭源商业代码、受保护源码或专有二进制资产。
+> - **风险自负**：本项目代码仅供前端工程交流、交互设计探索与个人学习研究使用。使用者在自行安装、运行或注入本插件时，需自行评估对本地软件运行环境的潜在影响，作者不对任何软件异常或使用后果承担担保责任。
+> - **开源协议与素材版权边界**：本仓库原创代码采用 **MIT License** 开源，第三方组件许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)；`core/assets/` 中涉及《蔚蓝档案》的角色立绘、背景与图标版权归原权利人所有，**不适用 MIT 协议**，仅限个人学习与本地非商业美化，禁止商用或单独提取再分发。如原版权方或权利人认为存在侵权内容，请通过 **GitHub Issues** 或联系 **`LLYSH_Official@outlook.com`** 告知，核实后将第一时间移除或替换。

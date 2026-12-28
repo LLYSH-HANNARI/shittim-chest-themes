@@ -28,7 +28,7 @@ const MAX_CONCURRENT_CONNS: usize = 32;
 const CUSTOM_AVATAR_RELEASE_URL: &str =
     "https://github.com/LLYSH-HANNARI/antigravity-geminichat-avatar/releases/latest";
 const QUOTA_WIDGET_RELEASE_URL: &str =
-    "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest";
+    "https://github.com/LLYSH-HANNARI/shittim-quota-widget/releases/latest";
 
 #[derive(Clone)]
 struct CachedAsset {

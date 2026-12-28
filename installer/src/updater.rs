@@ -221,7 +221,7 @@ fn fetch_manifest(agent: &ureq::Agent, mirror_prefix: &str) -> Result<ReleaseMan
 
     // 直连兜底：查询 GitHub Releases API 获取最新 tag 再拉取 manifest.json
     if mirror_prefix.trim().is_empty() {
-        let api_url = "https://api.github.com/repos/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/releases/latest";
+        let api_url = "https://api.github.com/repos/LLYSH-HANNARI/shittim-chest-themes/releases/latest";
         if let Ok(api_bytes) = fetch_bytes(agent, api_url) {
             if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&api_bytes) {
                 if let Some(tag) = val.get("tag_name").and_then(|t| t.as_str()) {

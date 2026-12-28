@@ -1214,7 +1214,7 @@ function readQuotaWidgetStatus() {
         enabled: false,
         characterMode: "auto",
         displayMode: "host",
-        downloadUrl: "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest",
+        downloadUrl: "https://github.com/LLYSH-HANNARI/shittim-quota-widget/releases/latest",
     };
     try {
         const qwCfgPath = getQuotaWidgetConfigPath();
@@ -5174,7 +5174,7 @@ function setupSettingsPanelController(win) {
                     }
                 }
                 else if (payload.cmd === "openQuotaWidgetDownload") {
-                    const url = "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget/releases/latest";
+                    const url = "https://github.com/LLYSH-HANNARI/shittim-quota-widget/releases/latest";
                     if (electron_1.shell && typeof electron_1.shell.openExternal === "function") {
                         void electron_1.shell.openExternal(url).catch(() => {});
                     }

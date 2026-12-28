@@ -35,12 +35,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation.git",
+    "url": "git+https://github.com/LLYSH-HANNARI/shittim-chest-themes.git",
     "directory": "adapters/dsh"
   },
-  "homepage": "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/tree/main/adapters/dsh#readme",
+  "homepage": "https://github.com/LLYSH-HANNARI/shittim-chest-themes/tree/main/adapters/dsh#readme",
   "bugs": {
-    "url": "https://github.com/LLYSH-HANNARI/antigravity-Shittim-Chest-animation/issues"
+    "url": "https://github.com/LLYSH-HANNARI/shittim-chest-themes/issues"
   },
   "publishConfig": {
     "access": "public",
